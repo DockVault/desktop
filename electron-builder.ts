@@ -66,7 +66,7 @@ const rcloneResources = (target, binary) => [
 // out entirely rather than writing a nonsense value into a shipped artifact's metadata. The check is
 // the APP'S OWN (src/main/build-stamp.js) rather than a copy of it: what may be written and what may be
 // read back are then one rule, and cannot drift into a build that bakes in a value the app will refuse.
-const { stampMetadata } = require('./src/main/build-stamp');
+const { stampMetadata } = require('./src/main/core/build-stamp');
 const stamp = () => stampMetadata({ commit: process.env.DOCKVAULT_BUILD_COMMIT, date: process.env.DOCKVAULT_BUILD_DATE });
 
 module.exports = {

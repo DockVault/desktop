@@ -34,7 +34,7 @@ const { runBisync, credPrepareOutcome, SYNC_LOG_ARGS, SYNC_INACTIVITY_MS, SYNC_H
 // the same one-transfer/one-checker concurrency the bisync run uses, so nothing ever queues up on the one connection.
 const REMOTE_ARGS = Object.freeze([...CONNECT_BOUND_ARGS, ...SINGLE_CONNECTION_ARGS, '--transfers', '1', '--checkers', '1']);
 const { RESULT, classifyConnectionFailure } = require('./bisync-outcome');
-const { recordRun } = require('../main/state-db');
+const { recordRun } = require('../main/utils/state-db');
 
 // `rclone lsf -R --files-only` -> sorted rel paths (forward slashes, rclone's form).
 function parseLsf(stdout) {

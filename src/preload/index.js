@@ -1,4 +1,6 @@
-/**
+'use strict';
+
+/*
  * The typed capability preload — the primary control on how far a renderer compromise can reach.
  *
  * Invariants enforced here:
@@ -26,232 +28,140 @@
  * answer. Only the shell's own wizard page, in its own window, passes the sender gate for these channels.
  */
 
-import { contextBridge, ipcRenderer } from "electron";
-import type { EventChannelTypes } from "./types";
+const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENT_CHANNELS = Object.freeze([
-  "deeplink",
-  "lockstate",
-  "syncstatus",
-  "wizard",
-  "manage",
-  "status",
-  "troubleshoot",
-]);
+// Enumerated event channels the renderer may subscribe to (main -> renderer). No wildcard.
+const EVENT_CHANNELS = Object.freeze(['deeplink', 'lockstate', 'syncstatus', 'wizard', 'manage']);
 
-/**
- * Subscribe to an event channel with type-safe payload.
- *
- * @param channel - The event channel to subscribe to (must be a valid channel name).
- * @param cb - Callback function that receives the typed payload.
- * @returns Unsubscribe function to remove the listener.
- */
-function subscribe<T extends keyof EventChannelTypes>(
-  channel: T,
-  cb: (payload: EventChannelTypes[T]) => void
-): () => void {
-  if (!EVENT_CHANNELS.includes(channel as string))
-    throw new Error("unknown event channel");
-  if (typeof cb !== "function") throw new Error("callback required");
-  const listener = (_event: unknown, payload: EventChannelTypes[T]) => {
-    try {
-      cb(payload);
-    } catch {
-      /* a renderer callback error is not ours to handle */
-    }
-  };
+function subscribe(channel, cb) {
+  if (!EVENT_CHANNELS.includes(channel)) throw new Error('unknown event channel');
+  if (typeof cb !== 'function') throw new Error('callback required');
+  const listener = (_event, payload) => { try { cb(payload); } catch { /* a renderer callback error is not ours to handle */ } };
   ipcRenderer.on(`dockvault:evt:${channel}`, listener);
   return () => ipcRenderer.removeListener(`dockvault:evt:${channel}`, listener);
 }
 
 const api = Object.freeze({
   app: Object.freeze({
-    /**
-     * Get app information.
-     * @returns Promise resolving to app info object.
-     */
-    info: () => ipcRenderer.invoke("dockvault:app.info"),
-    /**
-     * Subscribe to deep-link events.
-     * @param cb - Callback for deep-link events.
-     */
-    onDeepLink: <T extends keyof EventChannelTypes>(
-      cb: (payload: EventChannelTypes["deeplink"]) => void
-    ) => subscribe("deeplink" as T, cb as (payload: EventChannelTypes[T]) => void),
+    // Non-secret app facts. Returns { version, platform, channel, keyProtection, persistence } for any
+    // page, and for the SHELL'S OWN pages only, WHICH BUILD this is: `build` ({ version, commit, date,
+    // stamped }), `buildLine` (the one line main already composed for showing, build-stamp.js) and
+    // `buildNote` (what "not stamped" means, or null). Those three are gated because the interface the
+    // server supplies runs on this same origin with this same preload, and the commit would tell it
+    // exactly which build a computer runs; a page that is not the shell's simply gets the fields absent.
+    // Still never a path, host, credential, or build-machine detail — a short commit and a date only.
+    info: () => ipcRenderer.invoke('dockvault:app.info'),
+    // Deep-link (dockvault://) events. Handling is benign navigation only and is default-deny in the
+    // main process; it never auto-triggers a confirmation-gated action. Returns an unsubscribe fn.
+    onDeepLink: (cb) => subscribe('deeplink', cb),
   }),
   lock: Object.freeze({
-    /**
-     * Subscribe to lock state changes.
-     * @param cb - Callback for lock state events.
-     */
-    onState: <T extends keyof EventChannelTypes>(
-      cb: (payload: EventChannelTypes["lockstate"]) => void
-    ) => subscribe("lockstate" as T, cb as (payload: EventChannelTypes[T]) => void),
+    // Observe the authoritative lock state (main -> renderer). The main process is the single source
+    // of truth; the renderer only reflects it and never holds a divergent unlocked state. The payload
+    // carries no key material — only { state, reason }. Returns an unsubscribe fn.
+    onState: (cb) => subscribe('lockstate', cb),
   }),
   server: Object.freeze({
-    /**
-     * Get current server state.
-     * @returns Promise resolving to server state object.
-     */
-    state: () => ipcRenderer.invoke("dockvault:server.state"),
-    /**
-     * Check server configuration.
-     * @param input - Optional input value.
-     * @param sftp - Optional SFTP value.
-     * @returns Promise resolving to check result.
-     */
-    check: (input: null | string, sftp: null | string) =>
-      ipcRenderer.invoke("dockvault:server.check", {
-        input: String(input == null ? "" : input),
-        sftp: String(sftp == null ? "" : sftp),
-      }),
-    /**
-     * Connect to a new server configuration.
-     * @param input - Input value for connection.
-     * @param sftp - SFTP value for connection.
-     * @param options - Options for connection, including whether to replace unreadable files.
-     * @returns Promise resolving to connection result.
-     */
-    connect: (input: null | string, sftp: null | string, options: { replaceUnreadable: boolean }) =>
-      ipcRenderer.invoke("dockvault:server.connect", {
-        input: String(input == null ? "" : input),
-        sftp: String(sftp == null ? "" : sftp),
-        replaceUnreadable: options.replaceUnreadable,
-      }),
+    // The setup screen's view of the server setting: { mode, status, host, sftp } — mode 'first-run' |
+    // 'change', status 'absent' | 'unreadable' | 'ok' | 'env', the host of the origin in force and the
+    // saved SFTP address as "host:port" (both for pre-filling). Never the file's contents, never whether
+    // the file exists beyond that status.
+    state: () => ipcRenderer.invoke('dockvault:server.state'),
+    // The verify step: main normalises the typed address and checks it against the fixed health route,
+    // asks the fixed device route whether the server supports syncing, and reaches the typed SFTP
+    // address for its host key (no other URL or port is ever contacted). Writes nothing. Returns
+    // { api: { kind, host? }, sync: { kind }, sftp: { kind, host, port, fingerprint? }, proceed } — kinds
+    // and hosts only, never an error, a key, or a credential.
+    check: (input, sftp) => ipcRenderer.invoke('dockvault:server.check', { input: String(input == null ? '' : input), sftp: String(sftp == null ? '' : sftp) }),
+    // Hand the typed address and SFTP address to the main process, which verifies them again (it never
+    // trusts the page's lights) and saves them only when both verified. The renderer never touches the
+    // file. Returns the typed outcome { kind, origin?, host?, verify }; kind 'needs-confirm' means a saved
+    // setting exists that could not be read and the person must confirm replacing it (replaceUnreadable:
+    // true) before anything is written; 'not-verified' means the SFTP door did not check out. On
+    // ok/degraded, main then loads the sign-in page from the new server; the page just shows "Connected".
+    connect: (input, sftp, options) => ipcRenderer.invoke('dockvault:server.connect', { input: String(input == null ? '' : input), sftp: String(sftp == null ? '' : sftp), replaceUnreadable: !!(options && options.replaceUnreadable) }),
   }),
   sync: Object.freeze({
-    /**
-     * Get current sync status.
-     * @returns Promise resolving to sync status object.
-     */
-    status: () => ipcRenderer.invoke("dockvault:sync.status"),
-    /**
-     * Subscribe to sync status changes.
-     * @param cb - Callback for sync status events.
-     */
-    onStatus: <T extends keyof EventChannelTypes>(
-      cb: (payload: EventChannelTypes["syncstatus"]) => void
-    ) => subscribe("syncstatus" as T, cb as (payload: EventChannelTypes[T]) => void),
+    // Read the current computed sync status on demand. Cred-free: { state, label, reason, vaults[],
+    // condition } — never a credential, host key, or token. Observe-only, no control surface.
+    status: () => ipcRenderer.invoke('dockvault:sync.status'),
+    // Observe status changes (main -> renderer), same cred-free shape. Returns an unsubscribe fn.
+    onStatus: (cb) => subscribe('syncstatus', cb),
+    // Observe-only by design: there is deliberately NO renderer method to start, configure, or list
+    // sync. Enabling/stopping is driven from the tray in the main process, so a compromised page can
+    // neither initiate the native flow nor supply a folder or config.
   }),
   wizard: Object.freeze({
-    /**
-     * Get current wizard state.
-     * @returns Promise resolving to wizard state.
-     */
-    state: () => ipcRenderer.invoke("dockvault:wizard.state"),
-    /**
-     * Answer a wizard question.
-     * @param id - The question ID.
-     * @param value - The answer value.
-     */
-    answer: (id: string | number, value: unknown) =>
-      ipcRenderer.invoke("dockvault:wizard.answer", { id: Number(id), value }),
-    /**
-     * Close the wizard window.
-     */
-    close: () => ipcRenderer.invoke("dockvault:wizard.close"),
-    /**
-     * Open the app from the wizard.
-     */
-    openApp: () => ipcRenderer.invoke("dockvault:wizard.open-app"),
-    /**
-     * Subscribe to wizard questions.
-     * @param cb - Callback for wizard questions.
-     */
-    onQuestion: <T extends keyof EventChannelTypes>(
-      cb: (payload: EventChannelTypes["wizard"]) => void
-    ) => subscribe("wizard" as T, cb as (payload: EventChannelTypes[T]) => void),
+    // The question the wizard is currently posing ({ id, kind, ...facts } or null) — for the page's first
+    // paint and after a reload. Facts are names, hosts, ports, a folder path main itself picked, and flags.
+    state: () => ipcRenderer.invoke('dockvault:wizard.state'),
+    // Answer the question with this id. The value is a choice among what the question offered (a vault id
+    // from its list, a boolean, a fixed word, or a typed address for the file-transfer question); an answer
+    // to any other id is ignored. Resolves true when it was taken.
+    answer: (id, value) => ipcRenderer.invoke('dockvault:wizard.answer', { id: Number(id), value }),
+    // End the wizard where it stands and close its window. Nothing is written after this.
+    close: () => ipcRenderer.invoke('dockvault:wizard.close'),
+    // Bring the main DockVault window forward (to sign in, or to open a vault) — the app's own window, nothing else.
+    openApp: () => ipcRenderer.invoke('dockvault:wizard.open-app'),
+    // Each new question (main -> renderer). Returns an unsubscribe fn.
+    onQuestion: (cb) => subscribe('wizard', cb),
   }),
   manage: Object.freeze({
-    /**
-     * Get current manage model.
-     * @returns Promise resolving to manage model.
-     */
-    model: () => ipcRenderer.invoke("dockvault:manage.model"),
-    /**
-     * Perform a manage action.
-     * @param action - The action to perform.
-     */
-    act: (action: string) => ipcRenderer.invoke("dockvault:manage.act", action),
-    /**
-     * Open the setup view.
-     */
-    openSetup: () => ipcRenderer.invoke("dockvault:manage.open-setup"),
-    /**
-     * Open the status view.
-     */
-    openStatus: () => ipcRenderer.invoke("dockvault:manage.open-status"),
-    /**
-     * Close the manage view.
-     */
-    close: () => ipcRenderer.invoke("dockvault:manage.close"),
-    /**
-     * Subscribe to manage changes.
-     * @param cb - Callback for manage changes.
-     */
-    onChanged: <T extends keyof EventChannelTypes>(
-      cb: (payload: EventChannelTypes["manage"]) => void
-    ) => subscribe("manage" as T, cb as (payload: EventChannelTypes[T]) => void),
+    // The Computers view's model, built by main (manage-view.js): the account's registered computers, this
+    // computer's vault cards (with their local folder — shown here, never sent anywhere), the others' metadata.
+    // Names, ids, dates, states, and the folder paths main itself holds; never a credential or a raw error.
+    model: () => ipcRenderer.invoke('dockvault:manage.model'),
+    // Carry out an action the person confirmed on the page: { kind, deviceId?, vaultId? } with kind one of
+    // revoke-grant | revoke-computer | remove-computer | stop-sync | sync-now | relocate-folder. Main checks the ids' shape and
+    // decides; the server is the authority. Resolves { ok, reason?, retryInSec? } (retryInSec rides with a sync-now turned
+    // away for its cooldown or the server's refusal back-off).
+    act: (action) => ipcRenderer.invoke('dockvault:manage.act', { kind: String(action && action.kind), deviceId: action && action.deviceId != null ? String(action.deviceId) : undefined, vaultId: action && action.vaultId != null ? String(action.vaultId) : undefined }),
+    // Open the sync setup wizard (the app's own window), and close this one.
+    openSetup: () => ipcRenderer.invoke('dockvault:manage.open-setup'),
+    // Open the dedicated sync-status window (main owns it; this only asks).
+    openStatus: () => ipcRenderer.invoke('dockvault:manage.open-status'),
+    close: () => ipcRenderer.invoke('dockvault:manage.close'),
+    // Something the view shows changed (a sync ran, a set-up finished): reload. Returns an unsubscribe fn.
+    onChanged: (cb) => subscribe('manage', cb),
   }),
   status: Object.freeze({
-    /**
-     * Get current status model.
-     * @returns Promise resolving to status model.
-     */
-    model: () => ipcRenderer.invoke("dockvault:status.model"),
-    /**
-     * Subscribe to status changes.
-     * @param cb - Callback for status changes.
-     */
-    onChanged: <T extends keyof EventChannelTypes>(
-      cb: (payload: EventChannelTypes["status"]) => void
-    ) => subscribe("status" as T, cb as (payload: EventChannelTypes[T]) => void),
+    // The dedicated sync-status view's model, built by main (status-view.js): one row per synced folder with
+    // its state, the honest sentence for that state, its transfer numbers and when it last finished.
+    //
+    // A SEPARATE CHANNEL from `sync.status()` on purpose. That one is reachable from the window hosting the
+    // vault's own web interface, which is why it strips each vault's outcome DETAIL — the file that would not
+    // go, the size the server stated. The sentence below is composed FROM that detail, so it travels only
+    // here, on a channel main gates to this page and this window.
+    //
+    // Read-only, like the Computers model. There is deliberately no way from this page to start, stop or
+    // change a sync: those live in the tray, and a renderer that could reach them would be attack surface
+    // for a convenience that already exists.
+    model: () => ipcRenderer.invoke('dockvault:status.model'),
+    // A sync ran, or a set-up finished: re-ask for the model. Returns an unsubscribe fn.
+    onChanged: (cb) => subscribe('manage', cb),
   }),
   troubleshoot: Object.freeze({
-    /**
-     * Get troubleshoot checks.
-     * @returns Promise resolving to checks array.
-     */
-    checks: () => ipcRenderer.invoke("dockvault:troubleshoot.checks"),
-    /**
-     * Describe a troubleshoot issue.
-     * @param id - The issue ID.
-     * @returns Promise resolving to description.
-     */
-    describe: (id: string | number) =>
-      ipcRenderer.invoke("dockvault:troubleshoot.describe", id),
-    /**
-     * Probe a troubleshoot issue.
-     * @param id - The issue ID.
-     * @returns Promise resolving to probe result.
-     */
-    probe: (id: string | number) => ipcRenderer.invoke("dockvault:troubleshoot.probe", id),
-    /**
-     * Open server setup from troubleshoot.
-     */
-    openServerSetup: () => ipcRenderer.invoke("dockvault:troubleshoot.open-server-setup"),
-    /**
-     * Relocate the data folder.
-     */
-    relocateFolder: () => ipcRenderer.invoke("dockvault:troubleshoot.relocate-folder"),
-    /**
-     * Close the troubleshoot view.
-     */
-    close: () => ipcRenderer.invoke("dockvault:troubleshoot.close"),
-    /**
-     * Subscribe to troubleshoot changes.
-     * @param cb - Callback for troubleshoot changes.
-     */
-    onChanged: <T extends keyof EventChannelTypes>(
-      cb: (payload: EventChannelTypes["troubleshoot"]) => void
-    ) => subscribe("troubleshoot" as T, cb as (payload: EventChannelTypes[T]) => void),
+    // The Troubleshoot view. Main owns the list of checks and everything each one does; the page only names a
+    // check by the id main gave it and renders what comes back. Nothing here writes, and nothing takes an
+    // address from the page. The server check reaches the SAVED server setting and nothing else; the folder
+    // check reaches no network at all and names LOCAL FOLDER PATHS, which is the one place this channel does
+    // — a missing folder cannot be answered without saying which folder and where it was expected. Gated to
+    // this page and this window, the same as the Computers view, which shows the same paths for the same reason.
+    // The checks on offer: [{ id, title }].
+    checks: () => ipcRenderer.invoke('dockvault:troubleshoot.checks'),
+    // What is set up, for one check: { id, title, intro, facts: [{ label, value, mono }], legs: [{ id, label }],
+    // canProbe, note, action } — the saved server host and ports, never a credential or a local path.
+    describe: (id) => ipcRenderer.invoke('dockvault:troubleshoot.describe', { id: String(id) }),
+    // Run the check's live probe from this computer now. Resolves { id, ran, legs: [{ id, label, state, text,
+    // detail }], notes, verdict: { state, text } } — kinds and sentences, a public host-key fingerprint at most.
+    probe: (id) => ipcRenderer.invoke('dockvault:troubleshoot.probe', { id: String(id) }),
+    // Open the server setup (the same screen the app opens with, or the change-server flow with its consent).
+    openServerSetup: () => ipcRenderer.invoke('dockvault:troubleshoot.open-server-setup'),
+    // Point DockVault at a synced folder again, or stop syncing it — the same confirmed flow the tray
+    // offers. The page names only a vault id a check gave it; main checks its shape and owns the flow.
+    relocateFolder: (vaultId) => ipcRenderer.invoke('dockvault:troubleshoot.relocate', { vaultId: String(vaultId) }),
+    close: () => ipcRenderer.invoke('dockvault:troubleshoot.close'),
   }),
 });
 
-/**
- * Expose the dockvault API to the renderer process.
- */
-contextBridge.exposeInMainWorld("dockvault", api);
-
-export type DockvaultAPI = typeof api;
-export { subscribe };
+contextBridge.exposeInMainWorld('dockvault', api);

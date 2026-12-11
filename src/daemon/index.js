@@ -43,7 +43,7 @@
  */
 
 const path = require('node:path');
-const stateDb = require(path.join(__dirname, '..', 'main', 'state-db'));
+const stateDb = require(path.join(__dirname, '..', 'main', 'utils', 'state-db'));
 const { RcloneRunner } = require('./rclone-runner');
 const ephemeralConfig = require('./ephemeral-config');
 const { deriveCredSub } = require('./helper-sub');

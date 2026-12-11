@@ -24,7 +24,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { getRunState, recordRun } = require('../main/state-db');
+const { getRunState, recordRun } = require('../main/utils/state-db');
 const { classifyBisyncOutcome } = require('./bisync-outcome');
 const { JSON_LOG_ARGS } = require('./rclone-log');
 
