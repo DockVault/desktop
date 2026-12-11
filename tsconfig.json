@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "outDir": "./built",
+
+    // Gradual JS → TS migration
+    "allowJs": true,
+    "checkJs": true,
+
+    // Modern Node / Electron support
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+
+    // Compatibility
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // TypeScript safety
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noEmit": true
+  },
+  "include": [
+    "src/**/*",
+    "scripts/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "built",
+    "dist"
+  ]
+}
