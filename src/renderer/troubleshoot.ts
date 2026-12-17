@@ -9,36 +9,44 @@
  */
 
 (function troubleshoot() {
+  type Check = import('../preload/types').TroubleshootCheck;
+  type Picture = import('../preload/types').TroubleshootPicture;
+  type Result = import('../preload/types').TroubleshootResult;
+  type Leg = import('../preload/types').TroubleshootLeg;
+  /** A result as the page keeps it, stamped with when it came back. */
+  type ShownResult = Omit<Result, 'id'> & { at?: number };
+
   const api = (window.dockvault && window.dockvault.troubleshoot) || null;
-  const checksEl = document.getElementById('checks');
-  const pane = document.getElementById('pane');
-  const btnClose = document.getElementById('close');
+  const checksEl = document.getElementById('checks') as HTMLElement;
+  const pane = document.getElementById('pane') as HTMLElement;
+  const btnClose = document.getElementById('close') as HTMLButtonElement;
 
-  let current = null;     // the chosen check id
-  const running = new Set(); // the check ids whose probes are in flight (each check runs on its own)
-  let lastRun = new Map(); // check id -> the last probe result shown, so switching back keeps it
+  let current: string | null = null;     // the chosen check id
+  const running = new Set<string>(); // the check ids whose probes are in flight (each check runs on its own)
+  const lastRun = new Map<string, ShownResult>(); // check id -> the last probe result shown, so switching back keeps it
 
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const para = (text, cls) => el('p', cls, text);
-  function button(label, { primary = false, onClick, disabled = false } = {}) {
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const para = (text: string, cls?: string) => el('p', cls, text);
+  function button(label: string, { primary = false, onClick, disabled = false }: { primary?: boolean; onClick: (b: HTMLButtonElement) => void; disabled?: boolean }) {
     const b = el('button', `btn${primary ? ' primary' : ''}`, label);
     b.type = 'button'; b.disabled = disabled;
     b.addEventListener('click', () => onClick(b));
     return b;
   }
 
-  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function clear(node: Node) { while (node.firstChild) node.removeChild(node.firstChild); }
 
+  type LightState = 'ok' | 'warn' | 'bad' | 'skip' | 'off' | 'checking';
   // The states the page knows how to draw. Anything else is a problem by definition — a colour it cannot
   // show must never come out looking neutral.
-  const LEG_STATES = new Set(['ok', 'warn', 'bad', 'skip', 'off', 'checking']);
-  const VERDICT_STATES = new Set(['ok', 'partial', 'bad', 'checking']);
-  const legState = (s) => (LEG_STATES.has(s) ? s : 'bad');
-  const verdictState = (s) => (VERDICT_STATES.has(s) ? s : 'bad');
+  const LEG_STATES: ReadonlySet<string> = new Set(['ok', 'warn', 'bad', 'skip', 'off', 'checking']);
+  const VERDICT_STATES: ReadonlySet<string> = new Set(['ok', 'partial', 'bad', 'checking']);
+  const legState = (s: string) => (LEG_STATES.has(s) ? s as LightState : 'bad');
+  const verdictState = (s: string) => (VERDICT_STATES.has(s) ? s : 'bad');
   // The state in words, for readers who do not see the dot.
-  const STATE_WORDS = { ok: 'OK', warn: 'Warning', bad: 'Problem', skip: 'Not needed', off: 'Not checked', checking: 'Checking' };
+  const STATE_WORDS: Record<LightState, string> = { ok: 'OK', warn: 'Warning', bad: 'Problem', skip: 'Not needed', off: 'Not checked', checking: 'Checking' };
 
-  function renderChecks(list) {
+  function renderChecks(list: Check[]) {
     clear(checksEl);
     for (const c of list) {
       const b = el('button', null, c.title);
@@ -54,7 +62,7 @@
   }
 
   // One light: a dot, the leg's name, its sentence, and an optional small detail line.
-  function light(leg, rawState, text, detail) {
+  function light(leg: Pick<Leg, 'id' | 'label'>, rawState: string, text: string, detail?: string) {
     const state = legState(rawState);
     const l = el('div', 'light'); l.dataset.state = state; l.dataset.leg = leg.id;
     const dot = el('span', 'dot'); dot.appendChild(el('span', 'sr', STATE_WORDS[state])); l.appendChild(dot);
@@ -66,9 +74,9 @@
     return l;
   }
 
-  function renderPane(picture, result, state, { focusRun = false } = {}) {
+  function renderPane(picture: Picture | null, result: ShownResult | null, state: 'checking' | 'idle', { focusRun = false } = {}) {
     clear(pane);
-    let runButton = null;
+    let runButton: HTMLButtonElement | null = null;
     if (!picture) { pane.appendChild(para("This check isn't available.")); return; }
     pane.appendChild(el('h2', null, picture.title));
     if (picture.intro) pane.appendChild(para(picture.intro));
@@ -104,8 +112,9 @@
       const legs = picture.legs || [];
       const byId = new Map(((result && result.legs) || []).map((l) => [l.id, l]));
       for (const leg of legs) {
+        const r = byId.get(leg.id);
         if (isRunning) lights.appendChild(light(leg, 'checking', 'Checking…'));
-        else if (byId.has(leg.id)) { const r = byId.get(leg.id); lights.appendChild(light(leg, r.state, r.text, r.detail)); }
+        else if (r) lights.appendChild(light(leg, r.state, r.text, r.detail));
         else lights.appendChild(light(leg, 'off', 'Not checked yet.'));
       }
       pane.appendChild(lights);
@@ -132,11 +141,11 @@
     if (focusRun && runButton) runButton.focus();
   }
 
-  async function show(id) {
+  async function show(id: string) {
     current = id;
     markCurrent();
-    let picture = null;
-    try { picture = await api.describe(id); } catch { picture = null; }
+    let picture: Picture | null;
+    try { picture = (await api?.describe(id)) || null; } catch { picture = null; }
     if (current !== id) return;
     const result = lastRun.get(id) || null;
     renderPane(picture, result, running.has(id) ? 'checking' : 'idle');
@@ -146,22 +155,22 @@
     if (picture && picture.canProbe && !result && !running.has(id)) void run(id);
   }
 
-  async function run(id, { focusRun = false } = {}) {
+  async function run(id: string, { focusRun = false } = {}) {
     if (running.has(id)) return;
     running.add(id);
-    let picture = null;
-    try { picture = await api.describe(id); } catch { picture = null; }
+    let picture: Picture | null;
+    try { picture = (await api?.describe(id)) || null; } catch { picture = null; }
     if (current === id) renderPane(picture, lastRun.get(id) || null, 'checking', { focusRun });
-    let result = null;
-    try { result = await api.probe(id); } catch { result = null; }
+    let result: ShownResult | null;
+    try { result = (await api?.probe(id)) || null; } catch { result = null; }
     running.delete(id);
     if (result && result.ran) { result.at = Date.now(); lastRun.set(id, result); }
     else lastRun.set(id, { ran: false, at: Date.now(), legs: [], notes: [], verdict: { state: 'bad', text: "This check couldn't run. Try again." } });
     if (current === id) {
       // What is set up may have changed while the probe ran (a server change lands mid-run): describe again.
       let fresh = picture;
-      try { fresh = await api.describe(id); } catch { /* keep the earlier picture */ }
-      if (current === id) renderPane(fresh, lastRun.get(id), 'idle', { focusRun }); // the person may have moved on meanwhile
+      try { fresh = (await api?.describe(id)) || null; } catch { /* keep the earlier picture */ }
+      if (current === id) renderPane(fresh, lastRun.get(id) || null, 'idle', { focusRun }); // the person may have moved on meanwhile
     }
   }
 
@@ -170,10 +179,11 @@
 
   (async () => {
     if (!api) { clear(pane); pane.appendChild(para('This page is only available inside DockVault.')); return; }
-    let list = [];
+    let list: Check[];
     try { list = (await api.checks()) || []; } catch { list = []; }
-    if (!list.length) { clear(pane); pane.appendChild(para('No checks are available.')); return; }
-    current = list[0].id;
+    const first = list[0];
+    if (!first) { clear(pane); pane.appendChild(para('No checks are available.')); return; }
+    current = first.id;
     renderChecks(list);
     await show(current);
   })();

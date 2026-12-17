@@ -10,37 +10,55 @@
  */
 
 (function manage() {
+  type Action = import('../preload/types').ManageAction;
+  type Result = import('../preload/types').ManageResult;
+  type Model = import('../preload/types').ManageModel;
+  type Computer = import('../preload/types').Computer;
+  type UnlistedComputer = import('../preload/types').UnlistedComputer;
+  type VaultCard = import('../preload/types').VaultCard;
+  type LocalVault = import('../preload/types').LocalVault;
+  type SyncStatus = import('../preload/types').SyncStatus;
+  type AppInfo = import('../preload/types').AppInfo;
+
+  /** A transfer as the card shows it: one percentage, one line of detail, a small bar per moving file. */
+  interface Transfer { pct: number | null; detail: string; inFlight: number; bars: number[] }
+  type Icon = 'ok' | 'xfer' | 'busy' | 'pause' | 'ask' | 'bad' | 'idle';
+  /** The state chip on a card. */
+  interface Face { text: string; tone: string; icon: Icon | ''; title?: string; transfer?: Transfer }
+  /** What an action's failure sentence turns on. */
+  interface Refused { kind: Action['kind']; retryInSec?: number | undefined; cause?: Result['cause'] | undefined }
+
   const api = (window.dockvault && window.dockvault.manage) || null;
-  const body = document.getElementById('body');
-  const sub = document.getElementById('sub');
-  const btnRefresh = document.getElementById('refresh');
-  const btnStatus = document.getElementById('status');
-  const btnSetup = document.getElementById('setup');
-  const btnClose = document.getElementById('close');
+  const body = document.getElementById('body') as HTMLElement;
+  const sub = document.getElementById('sub') as HTMLElement;
+  const btnRefresh = document.getElementById('refresh') as HTMLButtonElement;
+  const btnStatus = document.getElementById('status') as HTMLButtonElement;
+  const btnSetup = document.getElementById('setup') as HTMLButtonElement;
+  const btnClose = document.getElementById('close') as HTMLButtonElement;
   const buildEl = document.getElementById('build');
 
   let busy = false;
-  let lastModel = null;
-  const FOLDER_LOST = new Set(['folder-missing', 'folder-marker-missing', 'folder-other-vault', 'folder-marker-unreadable', 'folder-ambiguous', 'folder-moved-rejected', 'folder-found-elsewhere', 'folder-marker-unwritable']);
+  let lastModel: Model | null = null;
+  const FOLDER_LOST: ReadonlySet<string | null> = new Set(['folder-missing', 'folder-marker-missing', 'folder-other-vault', 'folder-marker-unreadable', 'folder-ambiguous', 'folder-moved-rejected', 'folder-found-elsewhere', 'folder-marker-unwritable']);
 
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const para = (text, cls) => el('p', cls, text);
-  function button(label, { primary = false, danger = false, quiet = false, onClick, disabled = false } = {}) {
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const para = (text: string, cls?: string) => el('p', cls, text);
+  function button(label: string, { primary = false, danger = false, quiet = false, onClick, disabled = false }: { primary?: boolean; danger?: boolean; quiet?: boolean; onClick: (b: HTMLButtonElement) => void; disabled?: boolean }) {
     const b = el('button', `btn${primary ? ' primary' : ''}${danger ? ' danger' : ''}${quiet ? ' quiet' : ''}`, label);
     b.type = 'button'; b.disabled = disabled;
     b.addEventListener('click', () => { if (!busy) onClick(b); });
     return b;
   }
-  function row(k, v, mono = false, title = null) {
+  function row(k: string, v: string, mono = false, title: string | null = null) {
     const r = el('div', 'row'); r.appendChild(el('span', 'k', k)); const val = el('span', `v${mono ? ' mono' : ''}`, v); if (title) val.title = title; r.appendChild(val); return r;
   }
   // Dates: a day for things that happened once; "x ago" for things that keep happening, with the exact time on hover.
-  function dayOf(iso) {
+  function dayOf(iso: string | null) {
     if (!iso) return '—';
     const d = new Date(iso); if (Number.isNaN(d.getTime())) return '—';
     return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   }
-  function agoOf(value) {
+  function agoOf(value: string | number | null) {
     if (!value) return { text: 'never', exact: '' };
     const d = new Date(value); if (Number.isNaN(d.getTime())) return { text: 'never', exact: '' };
     const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
@@ -49,7 +67,7 @@
   }
 
   // Sizes for the transfer detail: binary steps, a round number below 10 of a unit, one decimal otherwise.
-  function fmtBytes(n) {
+  function fmtBytes(n: number | null) {
     if (typeof n !== 'number' || !(n > 0)) return null;
     const units = ['B', 'KB', 'MB', 'GB', 'TB']; let v = n; let i = 0;
     while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
@@ -57,10 +75,10 @@
   }
   // The transfer in flight, as numbers only (main hands over counts, totals and percentages — never a name):
   // the headline percentage, a one-line detail for the hover, and how many files are moving.
-  function transferOf(p) {
+  function transferOf(p: LocalVault['progress']): Transfer | null {
     if (!p || typeof p !== 'object') return null;
-    const pct = Number.isInteger(p.percent) && p.percent >= 0 && p.percent <= 100 ? p.percent : null;
-    const parts = [];
+    const pct = p.percent != null && Number.isInteger(p.percent) && p.percent >= 0 && p.percent <= 100 ? p.percent : null;
+    const parts: string[] = [];
     if (pct != null) parts.push(`${pct}%`);
     const moved = fmtBytes(p.bytes); const total = fmtBytes(p.bytesTotal);
     if (moved && total) parts.push(`${moved} of ${total}`); else if (moved) parts.push(moved);
@@ -77,8 +95,8 @@
   // Faces that outrank a plain "syncing": a run may be moving bytes under one of these (a Repair transfers while
   // it still "needs your decision"). Then the face stays, and the transfer strip shows the numbers underneath —
   // so the window never reads a bare "Syncing" while the tray reads "Needs your decision" for the same vault.
-  const OUTRANKS_SYNCING = new Set(['paused', 'needs-decision', 'sync-problem', 'unavailable']);
-  function faceOf(state) {
+  const OUTRANKS_SYNCING: ReadonlySet<LocalVault['state']> = new Set(['paused', 'needs-decision', 'sync-problem', 'unavailable']);
+  function faceOf(state: LocalVault['state'] | undefined): Face {
     switch (state) {
       case 'up-to-date': return { text: 'Up to date', tone: 'ok', icon: 'ok', title: 'Everything in this folder matches the vault.' };
       case 'waiting': return { text: 'Waiting to start', tone: '', icon: 'idle', title: 'Set up, but it has not synced yet.' };
@@ -91,13 +109,13 @@
       default: return { text: 'Checking…', tone: '', icon: 'idle', title: '' }; // an unknown state never shows a raw token
     }
   }
-  function stateOf(local) {
+  function stateOf(local: Pick<LocalVault, 'state' | 'running' | 'progress'> | null): Face {
     if (!local) return { text: '', tone: '', icon: '', title: '' };
     const t = local.running ? transferOf(local.progress) : null;
     if (t) {
       // Bytes are moving. If nothing higher-ranked is outstanding, this is the plain syncing face; otherwise the
       // higher face (a Repair, say) stays and the strip carries the numbers.
-      const higher = OUTRANKS_SYNCING.has(local.state) ? faceOf(local.state) : { text: 'Syncing', tone: 'run', icon: 'xfer' };
+      const higher: Face = OUTRANKS_SYNCING.has(local.state) ? faceOf(local.state) : { text: 'Syncing', tone: 'run', icon: 'xfer' };
       return { ...higher, title: `Transferring — ${t.detail}${t.inFlight ? ` · ${t.inFlight} ${t.inFlight === 1 ? 'file' : 'files'} at once` : ''}`, transfer: t };
     }
     if (local.running && local.state !== 'syncing' && !OUTRANKS_SYNCING.has(local.state)) {
@@ -107,10 +125,10 @@
     }
     return faceOf(local.state);
   }
-  const ICON_GLYPH = { ok: '\u2713', xfer: '\u2191', busy: '\u21bb', pause: '\u2016', ask: '?', bad: '!', idle: '\u00b7' };
+  const ICON_GLYPH: Record<Icon, string> = { ok: '\u2713', xfer: '\u2191', busy: '\u21bb', pause: '\u2016', ask: '?', bad: '!', idle: '\u00b7' };
 
   // How a configured vault stands with this computer (the scheduler's own rule), as a badge and a sentence.
-  function standingOf(v) {
+  function standingOf(v: VaultCard) {
     switch (v.standing) {
       case 'device': return null;
       case 'account': return { badge: 'syncs using your sign-in', tone: 'warn', text: 'Syncs using your account sign-in; it pauses when you sign out. Run Set up sync… to give this computer its own key.' };
@@ -122,7 +140,7 @@
 
   // An inline confirmation under a card: the sentence, and Cancel / the confirming verb. Focus lands on Cancel;
   // after the box closes it returns to the button that opened it.
-  function confirmBox(host, opener, { text, mono = null, verb, danger = true, onConfirm }) {
+  function confirmBox(host: HTMLElement, opener: HTMLElement, { text, mono = null, verb, danger = true, onConfirm }: { text: string; mono?: string | null; verb: string; danger?: boolean; onConfirm: (box: HTMLElement, opener: HTMLElement) => Promise<void> }) {
     const existing = host.querySelector('.confirm'); if (existing) existing.remove();
     const box = el('div', `confirm${danger ? ' danger' : ''}`);
     box.setAttribute('aria-live', 'polite');
@@ -137,10 +155,10 @@
     setTimeout(() => { try { cancel.focus(); } catch { /* ignore */ } }, 0);
   }
 
-  async function act(action, box, opener) {
+  async function act(action: Action, box: HTMLElement, opener: HTMLElement) {
     if (!api) return;
     busy = true;
-    let r;
+    let r: Result;
     try { r = await api.act(action); } catch { r = { ok: false, reason: 'refused' }; }
     if (!r || !r.ok) {
       busy = false;
@@ -157,14 +175,14 @@
   }
 
   // A wait, in words a person can act on: whole seconds under a minute and a half, else whole minutes rounded up.
-  function waitWords(sec) {
+  function waitWords(sec: number | undefined) {
     const n = Math.max(1, Math.ceil(Number(sec) || 0));
     if (n < 90) return n === 1 ? '1 second' : n + ' seconds';
     const m = Math.ceil(n / 60);
     return 'about ' + (m === 1 ? '1 minute' : m + ' minutes');
   }
 
-  function failureText(reason, action) {
+  function failureText(reason: string | undefined, action: Refused) {
     const what = action && action.kind === 'sync-now' ? 'start a sync' : 'make that change';
     switch (reason) {
       // "Sync now" was used a moment ago: the scheduler turned this press away without a run, and says when the
@@ -192,7 +210,7 @@
   }
 
   // "Sync now": immediate feedback on the card; the live status restores the button when the run ends.
-  function syncNow(card, v, btn) {
+  function syncNow(card: HTMLElement, v: VaultCard, btn: HTMLButtonElement) {
     if (!api) return;
     btn.disabled = true; btn.textContent = 'Syncing…';
     setChip(card, { text: 'Checking…', tone: 'run', icon: 'busy', title: 'Checking for changes…' });
@@ -205,21 +223,21 @@
       card.appendChild(note); setTimeout(() => note.remove(), waiting ? 9000 : 6000);
     }).catch(() => { btn.disabled = false; btn.textContent = 'Sync now'; });
   }
-  function setChip(card, s) {
-    const st = card.querySelector('.state');
+  function setChip(card: HTMLElement, s: Face) {
+    const st = card.querySelector<HTMLElement>('.state');
     const dot = card.querySelector('.state .dot'); const txt = card.querySelector('.state .meta'); const ico = card.querySelector('.state .ico');
     if (dot) dot.className = `dot ${s.tone}`;
     if (txt) txt.textContent = s.text;
-    if (ico) { ico.className = `ico ${s.icon || 'idle'}`; ico.textContent = ICON_GLYPH[s.icon] || ''; }
+    if (ico) { ico.className = `ico ${s.icon || 'idle'}`; ico.textContent = (s.icon && ICON_GLYPH[s.icon]) || ''; }
     if (st) st.title = s.title || '';
     setTransfer(card, s.transfer || null);
   }
   // The transfer strip under the title while bytes move: an overall bar, how many files are in flight, and a
   // small bar per file (numbers only — the files are not named here). Removed the moment nothing is moving.
-  function setTransfer(card, t) {
+  function setTransfer(card: HTMLElement, t: Transfer | null) {
     // The card's own row only: the state chip's icon wears the class `xfer` too while transferring, and a
     // lookup by class alone found that icon and built the bar and its text inside it.
-    let strip = card.querySelector(':scope > .xfer');
+    let strip = card.querySelector<HTMLElement>(':scope > .xfer');
     if (!t) { if (strip) strip.remove(); return; }
     if (!strip) { strip = el('div', 'xfer'); const title = card.querySelector('.title'); if (title && title.nextSibling) card.insertBefore(strip, title.nextSibling); else card.appendChild(strip); }
     strip.replaceChildren();
@@ -236,7 +254,7 @@
     strip.appendChild(line);
   }
 
-  function vaultCard(computer, v) {
+  function vaultCard(computer: Pick<Computer, 'label' | 'isThis'> & { deviceId: string | null }, v: VaultCard) {
     const c = el('div', 'card'); c.dataset.vault = v.vaultId;
     const t = el('div', 'title');
     t.appendChild(el('span', 'vault', v.name));
@@ -259,6 +277,7 @@
     if (v.granted && v.grantedAt) c.appendChild(row('Permission since', dayOf(v.grantedAt)));
     const acts = el('div', 'actions');
     if (v.local) {
+      const { folder } = v.local;
       // A folder that cannot be found (or is not the one at its path) is answered by main's own relocate-or-stop
       // offer: the card only opens that door.
       if (FOLDER_LOST.has(v.local.reason)) {
@@ -269,7 +288,7 @@
       acts.appendChild(syncBtn);
       acts.appendChild(button('Stop syncing here', { onClick: (b) => confirmBox(c, b, {
         text: `Stop syncing ${v.name} on this computer? The files already in the folder are left as they are.${v.granted ? " This computer keeps its permission for the vault; use Revoke permission to take that away too." : ''}`,
-        mono: v.local.folder, verb: 'Stop syncing', danger: false, onConfirm: (box, opener) => act({ kind: 'stop-sync', vaultId: v.vaultId }, box, opener),
+        mono: folder, verb: 'Stop syncing', danger: false, onConfirm: (box, opener) => act({ kind: 'stop-sync', vaultId: v.vaultId }, box, opener),
       }) }));
     }
     if (v.granted) {
@@ -284,7 +303,7 @@
     return c;
   }
 
-  function computerBlock(cmp) {
+  function computerBlock(cmp: Computer) {
     const wrap = el('section', `computer${cmp.isActive ? '' : ' revoked'}`);
     const head = el('div', 'head');
     const names = el('div', 'names');
@@ -313,11 +332,12 @@
     head.appendChild(headActs);
     wrap.appendChild(head);
     if (cmp.isThis && cmp.identityNote) {
-      wrap.appendChild(el('div', 'note', {
+      const notes: Partial<Record<string, string>> = {
         stale: "This computer's sync identity was retired by the server, so its vaults are held. Run Set up sync… to set it up again.",
         rechecking: "This computer's sync identity is being re-checked with the server. Its vaults are held until that finishes.",
         unreadable: "This computer's sync identity can't be read right now, so its vaults are held. This usually clears up after unlocking your login keychain, then closing DockVault and starting it again.",
-      }[cmp.identityNote] || "This computer's sync identity is unavailable right now, so its vaults are held."));
+      };
+      wrap.appendChild(el('div', 'note', notes[cmp.identityNote] || "This computer's sync identity is unavailable right now, so its vaults are held."));
     }
     if (cmp.isThis) {
       if (Array.isArray(cmp.vaults)) {
@@ -335,16 +355,16 @@
   }
 
   // This computer's local side when it is not one of the listed, identity-live computers.
-  function localBlock(local) {
+  function localBlock(local: UnlistedComputer) {
     const wrap = el('section', 'computer');
     const head = el('div', 'head');
     const names = el('div', 'names');
     names.appendChild(el('span', 'name', 'This computer'));
-    const badge = { 'not-listed': 'not in your account\u2019s list', absent: 'not set up to sync on its own', stale: 'sync identity retired', rechecking: 'sync identity being re-checked', unreadable: 'sync identity can\u2019t be read right now', 'absent-for-this-server': 'set up with a different server', 'no-secure-store': 'no secure store for a sync identity' }[local.status] || 'sync identity unavailable';
-    names.appendChild(el('span', 'badge warn', badge));
+    const badges: Partial<Record<UnlistedComputer['status'], string>> = { 'not-listed': 'not in your account\u2019s list', absent: 'not set up to sync on its own', stale: 'sync identity retired', rechecking: 'sync identity being re-checked', unreadable: 'sync identity can\u2019t be read right now', 'absent-for-this-server': 'set up with a different server', 'no-secure-store': 'no secure store for a sync identity' };
+    names.appendChild(el('span', 'badge warn', badges[local.status] || 'sync identity unavailable'));
     head.appendChild(names);
     wrap.appendChild(head);
-    const note = {
+    const notes: Partial<Record<UnlistedComputer['status'], string>> = {
       'not-listed': 'This computer has a sync identity, but your account no longer lists it — it was probably removed from another computer. Run Set up sync… to set it up again.',
       absent: 'Vaults here sync using your account sign-in. Run Set up sync… to give this computer its own key, so they keep syncing even while DockVault or the screen is locked.',
       stale: "This computer's sync identity was retired by the server. Run Set up sync… to set it up again.",
@@ -352,24 +372,24 @@
       unreadable: "This computer's sync identity can't be read right now. This usually clears up after unlocking your login keychain, then closing DockVault and starting it again.",
       'absent-for-this-server': 'This computer is set up to sync with a different server. Run Set up sync… to switch it to this one.',
       'no-secure-store': "This computer has no secure place to keep a sync identity, so it can't sync on its own.",
-    }[local.status] || "This computer's sync identity is unavailable right now.";
-    wrap.appendChild(el('div', 'note', note));
+    };
+    wrap.appendChild(el('div', 'note', notes[local.status] || "This computer's sync identity is unavailable right now."));
     if (local.vaults.length) { const cards = el('div', 'cards'); for (const v of local.vaults) cards.appendChild(vaultCard({ label: 'This computer', isThis: true, deviceId: null }, v)); wrap.appendChild(cards); }
     return wrap;
   }
 
   // A live sync status (observe-only, pushed by main) patches the cards' state in place: no reload, no redraw.
-  function applyLive(status) {
+  function applyLive(status: SyncStatus) {
     if (!lastModel || lastModel.kind !== 'ok' || !status || !Array.isArray(status.vaults)) return;
     for (const live of status.vaults) {
-      const card = body.querySelector(`.card[data-vault="${cssEscape(live.vault)}"]`);
+      const card = body.querySelector<HTMLElement>(`.card[data-vault="${cssEscape(live.vault)}"]`);
       if (!card) continue;
       const local = { state: live.state, reason: live.reason, running: !!live.running, lastSyncedAt: live.lastSyncedAt, progress: live.progress || null };
       setChip(card, stateOf(local));
-      const syncBtn = card.querySelector('button[data-role="sync-now"]');
+      const syncBtn = card.querySelector<HTMLButtonElement>('button[data-role="sync-now"]');
       if (syncBtn && !card.querySelector('.confirm')) { syncBtn.disabled = !!live.running; if (!live.running) syncBtn.textContent = 'Sync now'; }
       const rows = card.querySelectorAll('.row');
-      for (const r of rows) { if (r.firstChild && r.firstChild.textContent === 'Last synced') { const last = agoOf(live.lastSyncedAt); r.lastChild.textContent = last.text; r.lastChild.title = last.exact; } }
+      for (const r of rows) { if (r.firstChild && r.firstChild.textContent === 'Last synced') { const value = r.lastChild as HTMLElement; const last = agoOf(live.lastSyncedAt); value.textContent = last.text; value.title = last.exact; } }
       setReason(card, live.reasonText);
     }
   }
@@ -377,7 +397,7 @@
   // state it explains, so a live patch never leaves the chip saying one thing and the sentence beside it
   // saying another — or, when a failure clears, an explanation of something that is no longer true. Added,
   // replaced, or removed in place, right after the standing note.
-  function setReason(card, text) {
+  function setReason(card: HTMLElement, text: string | null | undefined) {
     const existing = card.querySelector('p.reason');
     if (!text) { if (existing) existing.remove(); return; }
     if (existing) { existing.textContent = text; return; }
@@ -387,9 +407,9 @@
     const after = card.querySelector(':scope > p.standing') || card.querySelector(':scope > .xfer') || card.querySelector(':scope > .title');
     if (after && after.nextSibling) card.insertBefore(p, after.nextSibling); else card.appendChild(p);
   }
-  function cssEscape(s) { return (window.CSS && CSS.escape) ? CSS.escape(String(s)) : String(s).replace(/["\\]/g, '\\$&'); }
+  function cssEscape(s: string) { return (window.CSS && CSS.escape) ? CSS.escape(String(s)) : String(s).replace(/["\\]/g, '\\$&'); }
 
-  function render(m) {
+  function render(m: Model | null) {
     lastModel = m;
     body.replaceChildren();
     sub.textContent = '';
@@ -415,7 +435,7 @@
   async function load() {
     if (!api) { body.replaceChildren(para('This screen is unavailable.')); return; }
     btnRefresh.disabled = true;
-    let m = null;
+    let m: Model | null;
     try { m = await api.model(); } catch { m = null; }
     btnRefresh.disabled = false;
     render(m);
@@ -429,7 +449,7 @@
   btnClose.addEventListener('click', () => { if (!busy && api) void api.close(); });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    const open = body.querySelector('.confirm');
+    const open = body.querySelector<HTMLElement>('.confirm');
     if (open) { if (open.dataset.working !== 'true') open.remove(); return; }
     if (!busy && api) void api.close();
   });
@@ -439,7 +459,7 @@
   async function showBuild() {
     const appApi = (window.dockvault && window.dockvault.app) || null;
     if (!appApi || !buildEl) return;
-    let info = null;
+    let info: AppInfo | null;
     try { info = await appApi.info(); } catch { info = null; }
     if (info && typeof info.buildLine === 'string') buildEl.textContent = info.buildLine;
     // "build not stamped" is only half an answer on a line with no room to explain itself, so the

@@ -27,7 +27,8 @@ function isCopiedAsIs(file: string) {
 rmSync(OUT, { recursive: true, force: true });
 
 const tsc = fileURLToPath(import.meta.resolve("typescript/bin/tsc"));
-for (const project of ["tsconfig.build.json", "src/renderer/tsconfig.json"]) {
+// The pages first: both projects compile preload/types.ts, and main's CommonJS copy is the one to keep.
+for (const project of ["src/renderer/tsconfig.json", "tsconfig.build.json"]) {
   const { status } = spawnSync(
     process.execPath,
     [tsc, "--project", resolve(ROOT, project)],

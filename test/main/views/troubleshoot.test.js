@@ -418,7 +418,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..', '..');
 const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
-const page = fs.readFileSync(path.join(root, 'src', 'renderer', 'troubleshoot.js'), 'utf8');
+const page = fs.readFileSync(path.join(root, 'src', 'renderer', 'troubleshoot.ts'), 'utf8');
 
 // The page used to call openServerSetup() for ANY action, whatever its kind said. That was invisible while
 // every check was about the server — and it would have sent a person with a missing folder to the server

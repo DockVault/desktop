@@ -12,24 +12,31 @@
  */
 
 (function setup() {
+  type ServerState = import('../preload/types').ServerState;
+  type ServerCheck = import('../preload/types').ServerCheck;
+  type ApiCheck = import('../preload/types').ApiCheck;
+  type SftpCheck = import('../preload/types').SftpCheck;
+  type SyncSupport = import('../preload/types').SyncSupport;
+  type ConnectOutcome = import('../preload/types').ConnectOutcome;
+
   const api = (window.dockvault && window.dockvault.server) || null;
-  const field = document.getElementById('server');
-  const sftpField = document.getElementById('sftp');
-  const line = document.getElementById('line');
-  const button = document.getElementById('connect');
-  const form = document.getElementById('form');
-  const confirmBox = document.getElementById('confirm');
-  const confirmText = document.getElementById('confirm-text');
-  const replace = document.getElementById('replace');
-  const title = document.getElementById('title');
-  const intro = document.getElementById('intro');
-  const lights = document.getElementById('lights');
-  const lightApi = document.getElementById('light-api');
-  const lightSftp = document.getElementById('light-sftp');
-  const apiWhat = document.getElementById('api-what');
-  const sftpWhat = document.getElementById('sftp-what');
-  const sftpFp = document.getElementById('sftp-fp');
-  const syncLine = document.getElementById('sync');
+  const field = document.getElementById('server') as HTMLInputElement;
+  const sftpField = document.getElementById('sftp') as HTMLInputElement;
+  const line = document.getElementById('line') as HTMLElement;
+  const button = document.getElementById('connect') as HTMLButtonElement;
+  const form = document.getElementById('form') as HTMLFormElement;
+  const confirmBox = document.getElementById('confirm') as HTMLElement;
+  const confirmText = document.getElementById('confirm-text') as HTMLElement;
+  const replace = document.getElementById('replace') as HTMLInputElement;
+  const title = document.getElementById('title') as HTMLElement;
+  const intro = document.getElementById('intro') as HTMLElement;
+  const lights = document.getElementById('lights') as HTMLElement;
+  const lightApi = document.getElementById('light-api') as HTMLElement;
+  const lightSftp = document.getElementById('light-sftp') as HTMLElement;
+  const apiWhat = document.getElementById('api-what') as HTMLElement;
+  const sftpWhat = document.getElementById('sftp-what') as HTMLElement;
+  const sftpFp = document.getElementById('sftp-fp') as HTMLElement;
+  const syncLine = document.getElementById('sync') as HTMLElement;
 
   // The port a standard DockVault install PUBLISHES SFTP on (its SFTP_HOST_PORT default). The server
   // listens on 2222 inside its container, but no client can reach that port, so suggesting it sent every
@@ -43,20 +50,20 @@
   let needsConfirm = false;
   let verified = false;       // the last check passed for the addresses as they stand now
   let verifiedAt = 0;
-  let suggestedHost = null;   // the host the SFTP field was last filled with by the screen (not the person)
+  let suggestedHost: string | null = null;   // the host the SFTP field was last filled with by the screen (not the person)
 
-  function say(text, tone) {
+  function say(text: string, tone: 'ok' | 'note' | 'error' | null) {
     line.textContent = text || '';
     if (tone) line.dataset.tone = tone; else delete line.dataset.tone;
   }
 
   // Each field is marked invalid on its own leg's verdict, never on the other's.
-  function markFields(apiBad, sftpBad) {
+  function markFields(apiBad: boolean, sftpBad: boolean) {
     field.setAttribute('aria-invalid', apiBad ? 'true' : 'false');
     sftpField.setAttribute('aria-invalid', sftpBad ? 'true' : 'false');
   }
 
-  function setButton(label, enabled) {
+  function setButton(label: string, enabled: boolean) {
     button.textContent = label;
     button.disabled = !enabled;
   }
@@ -73,17 +80,18 @@
   // converts it where a connection is made. The parser only confirms that it is an address at all and that the
   // spelling shown names the same host; a plain ASCII name is taken from the parser exactly as before.
   const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
-  function typedHostOf(withScheme) {
-    const authority = withScheme.replace(SCHEME, '').split(/[\/?#\\]/)[0].replace(/^.*@/, '');
+  function typedHostOf(withScheme: string) {
+    const authority = (withScheme.replace(SCHEME, '').split(/[/?#\\]/)[0] || '').replace(/^.*@/, '');
     if (authority.startsWith('[')) return authority.slice(0, authority.indexOf(']') + 1);
     return authority.replace(/:\d*$/, '').trim();
   }
-  function hostnameOf(typed) {
+  function hostnameOf(typed: string) {
     const withScheme = SCHEME.test(typed) ? typed : `https://${typed}`;
     let ascii;
     try { ascii = new URL(withScheme).hostname; } catch { return ''; }
     if (!ascii) return '';
     const asTyped = typedHostOf(withScheme);
+    // eslint-disable-next-line no-control-regex
     if (!/[^\x00-\x7f]/.test(asTyped) || asTyped.includes('%')) return ascii;
     // Lower-cased when that still names the same host (a few letters lower-case differently from the way host
     // names are folded); otherwise exactly as typed.
@@ -96,7 +104,7 @@
   function splitSftpField() {
     const v = sftpField.value.trim();
     const m = v.match(/^(\[[^\]]*\]|[^:]*)(?::(\d{1,5}))?$/);
-    return m ? { host: m[1], port: m[2] || null } : { host: v, port: null };
+    return m ? { host: m[1] || '', port: m[2] || null } : { host: v, port: null };
   }
 
   // The SFTP address is almost always the server's own name on the default port: suggest it as the
@@ -116,14 +124,14 @@
     suggestedHost = hostname;
   }
 
-  function setLight(el, whatEl, state, text) {
+  function setLight(el: HTMLElement, whatEl: HTMLElement, state: 'ok' | 'bad' | 'skip' | 'checking', text: string) {
     el.dataset.state = state;
     whatEl.textContent = text;
   }
 
   // The SFTP address a light names: readable, with the ASCII form the network uses beside it when main says
   // the two differ ("τεστ:2322 (xn--qxa2abc:2322)"), so a look-alike name is exposed where the door is trusted.
-  function endpointText(leg) {
+  function endpointText(leg: SftpCheck) {
     if (!leg || !leg.host) return 'that address';
     const h = leg.host.includes(':') ? `[${leg.host}]` : leg.host;
     const ascii = typeof leg.ascii === 'string' && leg.ascii && leg.ascii !== leg.host ? ` (${leg.ascii}:${leg.port})` : '';
@@ -132,7 +140,7 @@
 
   // The API leg's sentence. Only the host of the normalised origin is ever shown (main gives it with its ASCII
   // form beside it when the two differ), never an error.
-  function apiSentence(outcome) {
+  function apiSentence(outcome: ApiCheck) {
     const host = (outcome && outcome.host) || '';
     // Said whenever plain http was used without the person asking for it (a server on this computer that
     // offers no https).
@@ -157,7 +165,7 @@
     }
   }
 
-  function sftpSentence(leg) {
+  function sftpSentence(leg: SftpCheck) {
     const at = endpointText(leg);
     switch (leg && leg.kind) {
       case 'ok': return `Reachable at ${at}, and it answered as an SFTP server.`;
@@ -172,7 +180,7 @@
     }
   }
 
-  function syncSentence(kind) {
+  function syncSentence(kind: SyncSupport['kind']) {
     switch (kind) {
       case 'supported': return 'This server can sync folders from this computer. Nothing is syncing yet — you can set that up later from the DockVault tray menu.';
       case 'unsupported': return "This server doesn't support syncing folders from this computer. You can still sign in and use your files in the app.";
@@ -181,7 +189,7 @@
     }
   }
 
-  function renderLights(verify) {
+  function renderLights(verify: ServerCheck | null | undefined) {
     if (!verify) { lights.hidden = true; markFields(false, false); return; }
     lights.hidden = false;
     const api = verify.api || {};
@@ -208,7 +216,7 @@
   }
 
   // "Connected", and unmissably so when a redirect changed the server the person typed.
-  function connectedLine(outcome) {
+  function connectedLine(outcome: ConnectOutcome) {
     const host = outcome.host || '';
     return outcome.from && outcome.from !== host
       ? `${outcome.from} sent us to ${host} — connected there.`
@@ -216,7 +224,7 @@
   }
 
   // The words for each outcome of Connect. Only the host of the normalised origin is ever shown, never an error.
-  function render(outcome) {
+  function render(outcome: ConnectOutcome) {
     renderLights(outcome.verify);
     switch (outcome.kind) {
       case 'http-refused':
@@ -274,7 +282,7 @@
     say('', null);
     showChecking();
     setButton('Checking…', false);
-    let verify;
+    let verify: ServerCheck | null;
     try { verify = await api.check(field.value.trim(), sftpField.value.trim()); } catch { verify = null; }
     busy = false;
     // Typed while the check ran: the verdict is for addresses no longer on screen, so it is dropped.
@@ -300,7 +308,7 @@
     busy = true;
     say('Connecting…', 'note');
     setButton('Connecting…', false);
-    let outcome;
+    let outcome: ConnectOutcome;
     try { outcome = await api.connect(field.value.trim(), sftpField.value.trim(), { replaceUnreadable: needsConfirm && replace.checked }); }
     catch { outcome = { kind: 'failed' }; }
     busy = false;
@@ -314,7 +322,7 @@
     render(outcome || { kind: 'failed' });
   }
 
-  function submit(event) {
+  function submit(event: SubmitEvent) {
     if (event) event.preventDefault();
     if (busy || !api) return;
     if (!field.value.trim()) return;
@@ -334,7 +342,7 @@
 
   async function start() {
     if (!api) { say('This screen is unavailable.', 'error'); return; }
-    let state = null;
+    let state: ServerState | null;
     try { state = await api.state(); } catch { state = null; }
     if (state && state.mode === 'change') {
       title.textContent = 'Change your DockVault server';

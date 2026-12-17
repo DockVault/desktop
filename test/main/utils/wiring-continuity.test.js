@@ -35,10 +35,10 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 
-const preload = read('src', 'preload', 'index.js');
+const preload = read('src', 'preload', 'index.ts');
 const main = read('src', 'main', 'index.js');
 
-const RENDERERS = ['manage.js', 'sync-wizard.js', 'troubleshoot.js', 'status.js', 'server-setup.js'];
+const RENDERERS = ['manage.ts', 'sync-wizard.ts', 'troubleshoot.ts', 'status.ts', 'server-setup.ts'];
 
 // ---------------------------------------------------------------------------------------------
 // 1. The IPC wire
@@ -62,11 +62,11 @@ test('every channel main registers is reachable through the preload', () => {
 // The end that actually threw. A page calling something the preload does not expose is a TypeError at the
 // moment a person presses the button, which is the worst time to find out.
 test('every preload member a first-party page calls actually exists on the preload', () => {
-  const surfaces = [...preload.matchAll(/^\s{2}([a-zA-Z]+): Object\.freeze\(\{/gm)].map((m) => m[1]);
+  const surfaces = [...preload.matchAll(/^\s{2}([a-zA-Z]+): Object\.freeze<[^>]*>\(\{/gm)].map((m) => m[1]);
   assert.ok(surfaces.length >= 5, `the preload's surfaces were found: ${surfaces.join(', ')}`);
 
   const membersOf = (surface) => {
-    const start = preload.indexOf(`  ${surface}: Object.freeze({`);
+    const start = preload.indexOf(`  ${surface}: Object.freeze<`);
     const end = preload.indexOf('\n  }),', start);
     const block = preload.slice(start, end);
     return new Set([...block.matchAll(/^\s{4}([a-zA-Z][a-zA-Z0-9]*):/gm)].map((m) => m[1]));
@@ -74,13 +74,14 @@ test('every preload member a first-party page calls actually exists on the prelo
 
   const problems = [];
   for (const file of RENDERERS) {
-    let src;
-    try { src = read('src', 'renderer', file); } catch { continue; }
+    const src = read('src', 'renderer', file);
     // WHICH surface each local name is bound to. A page binds one — `const api = window.dockvault.manage`
     // — and may bind others under different names. Checking a page's api.* calls against every surface it
     // merely mentions reports failures that are not real, which is what the first version of this did. A
     // test that fails for the wrong reason costs about as much as one that passes for the wrong reason.
-    for (const b of src.matchAll(/const\s+(\w+)\s*=\s*\(?window\.dockvault\s*&&\s*window\.dockvault\.(\w+)\)?/g)) {
+    const bound = [...src.matchAll(/const\s+(\w+)\s*=\s*\(?window\.dockvault\s*&&\s*window\.dockvault\.(\w+)\)?/g)];
+    assert.ok(bound.length > 0, `${file} was found to use the preload`);
+    for (const b of bound) {
       const local = b[1];
       const surface = b[2];
       if (!surfaces.includes(surface)) continue;
@@ -124,7 +125,7 @@ test('the re-use consent is wired, not merely written', () => {
     assert.match(wizard, new RegExp(`\\b${member}:`), `the wizard must supply ${member}, or the whole step is skipped`);
   }
   // And the page can render the question it asks.
-  const page = read('src', 'renderer', 'sync-wizard.js');
+  const page = read('src', 'renderer', 'sync-wizard.ts');
   assert.match(page, /'confirm-reuse':/, 'a question nothing renders is a flow that hangs');
 });
 
@@ -132,7 +133,7 @@ test('the re-use consent is wired, not merely written', () => {
 // waiting for an answer nobody can give.
 test('every question the wizard asks has something that draws it', () => {
   const wizard = read('src', 'main', 'sync', 'sync-wizard.js');
-  const page = read('src', 'renderer', 'sync-wizard.js');
+  const page = read('src', 'renderer', 'sync-wizard.ts');
   const asked = new Set([...wizard.matchAll(/\bask\(\s*'([a-z-]+)'/g)].map((m) => m[1]));
   assert.ok(asked.size >= 4, `the wizard's questions were found: ${[...asked].join(', ')}`);
   // View keys are written both quoted ('confirm-cloud', because of the hyphen) and bare (consent), so both

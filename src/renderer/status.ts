@@ -16,17 +16,22 @@
  */
 
 (function statusPage() {
+  type StatusModel = import('../preload/types').StatusModel;
+  type StatusItem = import('../preload/types').StatusItem;
+  type StatusTransfer = import('../preload/types').StatusTransfer;
+
   const api = (window.dockvault && window.dockvault.status) || null;
-  const listEl = document.getElementById('list');
-  const headlineEl = document.getElementById('headline');
-  const footEl = document.getElementById('foot');
+  const listEl = document.getElementById('list') as HTMLElement;
+  const headlineEl = document.getElementById('headline') as HTMLElement;
+  const footEl = document.getElementById('foot') as HTMLElement;
 
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const clear = (node) => { while (node.firstChild) node.removeChild(node.firstChild); };
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const clear = (node: Node) => { while (node.firstChild) node.removeChild(node.firstChild); };
 
+  type Face = readonly [text: string, tone: string];
   // The state, as a person reads it. One phrase and one tone each; an unknown state never leaks its raw
   // token onto the screen, because an internal symbol in front of someone is worse than a vague word.
-  const FACE = {
+  const FACE: Record<NonNullable<StatusItem['state']>, Face> = {
     'up-to-date': ['Up to date', 'ok'],
     syncing: ['Syncing', 'run'],
     waiting: ['Waiting to start', ''],
@@ -36,13 +41,13 @@
     unavailable: ['Unavailable', 'bad'],
     off: ['Sync off', 'off'],
   };
-  function faceOf(state, running) {
-    if (Object.prototype.hasOwnProperty.call(FACE, state)) return FACE[state];
+  function faceOf(state: StatusItem['state'], running: boolean): Face {
+    if (state != null && Object.prototype.hasOwnProperty.call(FACE, state)) return FACE[state];
     if (running) return ['Checking…', 'run'];
     return state == null ? ['Not run yet', ''] : ['Checking…', ''];
   }
 
-  function bytes(n) {
+  function bytes(n: number | null) {
     if (typeof n !== 'number' || !(n > 0)) return null;
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
     let v = n; let i = 0;
@@ -51,8 +56,8 @@
   }
 
   // The numbers under the bar, in the order a person wants them: how far, how much, how many.
-  function numbersFor(t) {
-    const parts = [];
+  function numbersFor(t: StatusTransfer) {
+    const parts: string[] = [];
     if (t.percent != null) parts.push(`${t.percent}%`);
     const moved = bytes(t.bytes); const total = bytes(t.bytesTotal);
     if (moved && total) parts.push(`${moved} of ${total}`); else if (moved) parts.push(moved);
@@ -61,7 +66,7 @@
     return parts.join(' · ');
   }
 
-  function renderItem(item) {
+  function renderItem(item: StatusItem) {
     const row = el('div', 'item');
 
     const top = el('div', 'top');
@@ -108,7 +113,7 @@
     return row;
   }
 
-  function render(model) {
+  function render(model: StatusModel | null) {
     clear(listEl);
     headlineEl.textContent = (model && model.headline) || '';
     if (!model) {
@@ -134,7 +139,7 @@
 
   async function refresh() {
     if (!api || typeof api.model !== 'function') { render(null); return; }
-    let model = null;
+    let model: StatusModel | null;
     try { model = await api.model(); } catch { model = null; }
     render(model);
   }

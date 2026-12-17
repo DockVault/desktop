@@ -71,7 +71,7 @@ test('tray formatBytes / progressDetail: counts only, singular/plural, omit what
 });
 
 test('the manage page: the state chip carries an icon per face and the percentage on hover; a transfer strip only while bytes move', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'renderer', 'manage.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'renderer', 'manage.ts'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'renderer', 'manage.html'), 'utf8');
   assert.match(src, /icon: 'xfer'/, 'a transferring icon face');
   assert.match(src, /icon: 'ok'/, 'an idle (up to date) face');
@@ -111,9 +111,9 @@ test('model: the transfer numbers ride along while bytes move whatever face the 
 
 test('the manage page: a Repair that is transferring keeps its "Needs your decision" face and shows the strip (consistent with the tray), not a bare "Syncing"', () => {
   const fs = require('node:fs'); const path = require('node:path');
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'renderer', 'manage.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'renderer', 'manage.ts'), 'utf8');
   // The higher-ranked faces keep their identity while transferring.
-  assert.match(src, /OUTRANKS_SYNCING = new Set\(\['paused', 'needs-decision', 'sync-problem', 'unavailable'\]\)/);
+  assert.match(src, /OUTRANKS_SYNCING: [^=]+ = new Set\(\['paused', 'needs-decision', 'sync-problem', 'unavailable'\]\)/);
   assert.match(src, /OUTRANKS_SYNCING\.has\(local\.state\) \? faceOf\(local\.state\) : \{ text: 'Syncing'/, 'a higher face is kept; only an idle/syncing face becomes "Syncing"');
   // The pre-transfer scan reads "Checking…", not a near-duplicate "Syncing now".
   assert.match(src, /text: 'Checking…', tone: 'run', icon: 'busy'/);

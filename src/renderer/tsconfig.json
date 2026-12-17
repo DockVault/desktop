@@ -2,8 +2,9 @@
   // The pages run in a browser window as plain scripts: no Node types, and no CommonJS in the output.
   "extends": "../../tsconfig.build.json",
   "compilerOptions": {
-    "rootDir": ".",
-    "outDir": "../../built/renderer",
+    // The pages name their types from ../preload/types.ts, so that file is part of this project too.
+    "rootDir": "..",
+    "outDir": "../../built",
     "module": "ES2022",
     "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],

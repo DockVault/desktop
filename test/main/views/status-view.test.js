@@ -202,7 +202,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
-const preload = fs.readFileSync(path.join(root, 'src', 'preload', 'index.js'), 'utf8');
+const preload = fs.readFileSync(path.join(root, 'src', 'preload', 'index.ts'), 'utf8');
 
 test('the status channel is gated to its own window and its own page, like every other first-party page', () => {
   // The shared preload is NOT what keeps the vault's own web interface out of these channels — this
@@ -250,7 +250,7 @@ test('it is reachable from the app itself, not only from the tray', () => {
   assert.match(main, /ipcMain\.handle\('dockvault:manage\.open-status'/, 'the Computers window can open it');
   const page = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.html'), 'utf8');
   assert.match(page, /id="status"/, 'and there is a button on that page to do it');
-  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.js'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.ts'), 'utf8');
   assert.match(js, /btnStatus\.addEventListener\('click'/, 'that is actually wired');
   // And from the tray as well, for the person who never opens a window.
   assert.match(main, /label: 'Sync status\u2026', click: \(\) => \{ void openStatusView\(\); \}/);
@@ -314,7 +314,7 @@ test('the id is matched however it is cased, so a watched folder is never report
 });
 
 test('the page says it, and only when the answer is actually "not watched"', () => {
-  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'status.js'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'status.ts'), 'utf8');
   assert.match(js, /item\.live === false/, 'strictly false — null means unknown and must say nothing');
   assert.match(js, /next check rather than straight away/);
   const main2 = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
@@ -335,7 +335,7 @@ test('a change reaches the status window, not only the Computers window', () => 
   assert.match(fn, /statusWindow/, 'and so does the status window');
   // Both are sent the same channel the page subscribes to.
   assert.match(fn, /'dockvault:evt:manage'/);
-  const page = fs.readFileSync(path.join(root, 'src', 'renderer', 'status.js'), 'utf8');
+  const page = fs.readFileSync(path.join(root, 'src', 'renderer', 'status.ts'), 'utf8');
   assert.match(page, /api\.onChanged\(/, 'the page really does subscribe');
   // And the page no longer claims the poll is a backstop while being the only mechanism.
   assert.ok(!/the push is the same one the tray listens to/.test(page), 'the untrue claim is gone');

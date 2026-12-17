@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The typed capability preload — the primary control on how far a renderer compromise can reach.
  *
@@ -28,21 +26,28 @@
  * answer. Only the shell's own wizard page, in its own window, passes the sender gate for these channels.
  */
 
-const { contextBridge, ipcRenderer } = require('electron');
+import { contextBridge, ipcRenderer as electronIpc, type IpcRenderer, type IpcRendererEvent } from 'electron';
+import type { DockvaultApi, IpcEvents, IpcRequests, Unsubscribe } from './types';
+
+// Electron's own object, narrowed to the messages in ./types: a channel that is not listed there, or is sent
+// the wrong thing, does not compile.
+const ipcRenderer: Pick<IpcRenderer, 'on' | 'removeListener'> & {
+  invoke<C extends keyof IpcRequests>(channel: C, ...args: Parameters<IpcRequests[C]>): Promise<ReturnType<IpcRequests[C]>>;
+} = electronIpc;
 
 // Enumerated event channels the renderer may subscribe to (main -> renderer). No wildcard.
-const EVENT_CHANNELS = Object.freeze(['deeplink', 'lockstate', 'syncstatus', 'wizard', 'manage']);
+const EVENT_CHANNELS: readonly (keyof IpcEvents)[] = Object.freeze(['deeplink', 'lockstate', 'syncstatus', 'wizard', 'manage']);
 
-function subscribe(channel, cb) {
+function subscribe<E extends keyof IpcEvents>(channel: E, cb: (payload: IpcEvents[E]) => void): Unsubscribe {
   if (!EVENT_CHANNELS.includes(channel)) throw new Error('unknown event channel');
   if (typeof cb !== 'function') throw new Error('callback required');
-  const listener = (_event, payload) => { try { cb(payload); } catch { /* a renderer callback error is not ours to handle */ } };
+  const listener = (_event: IpcRendererEvent, payload: IpcEvents[E]) => { try { cb(payload); } catch { /* a renderer callback error is not ours to handle */ } };
   ipcRenderer.on(`dockvault:evt:${channel}`, listener);
   return () => ipcRenderer.removeListener(`dockvault:evt:${channel}`, listener);
 }
 
-const api = Object.freeze({
-  app: Object.freeze({
+const api: DockvaultApi = Object.freeze({
+  app: Object.freeze<DockvaultApi['app']>({
     // Non-secret app facts. Returns { version, platform, channel, keyProtection, persistence } for any
     // page, and for the SHELL'S OWN pages only, WHICH BUILD this is: `build` ({ version, commit, date,
     // stamped }), `buildLine` (the one line main already composed for showing, build-stamp.js) and
@@ -55,13 +60,13 @@ const api = Object.freeze({
     // main process; it never auto-triggers a confirmation-gated action. Returns an unsubscribe fn.
     onDeepLink: (cb) => subscribe('deeplink', cb),
   }),
-  lock: Object.freeze({
+  lock: Object.freeze<DockvaultApi['lock']>({
     // Observe the authoritative lock state (main -> renderer). The main process is the single source
     // of truth; the renderer only reflects it and never holds a divergent unlocked state. The payload
     // carries no key material — only { state, reason }. Returns an unsubscribe fn.
     onState: (cb) => subscribe('lockstate', cb),
   }),
-  server: Object.freeze({
+  server: Object.freeze<DockvaultApi['server']>({
     // The setup screen's view of the server setting: { mode, status, host, sftp } — mode 'first-run' |
     // 'change', status 'absent' | 'unreadable' | 'ok' | 'env', the host of the origin in force and the
     // saved SFTP address as "host:port" (both for pre-filling). Never the file's contents, never whether
@@ -81,7 +86,7 @@ const api = Object.freeze({
     // ok/degraded, main then loads the sign-in page from the new server; the page just shows "Connected".
     connect: (input, sftp, options) => ipcRenderer.invoke('dockvault:server.connect', { input: String(input == null ? '' : input), sftp: String(sftp == null ? '' : sftp), replaceUnreadable: !!(options && options.replaceUnreadable) }),
   }),
-  sync: Object.freeze({
+  sync: Object.freeze<DockvaultApi['sync']>({
     // Read the current computed sync status on demand. Cred-free: { state, label, reason, vaults[],
     // condition } — never a credential, host key, or token. Observe-only, no control surface.
     status: () => ipcRenderer.invoke('dockvault:sync.status'),
@@ -91,7 +96,7 @@ const api = Object.freeze({
     // sync. Enabling/stopping is driven from the tray in the main process, so a compromised page can
     // neither initiate the native flow nor supply a folder or config.
   }),
-  wizard: Object.freeze({
+  wizard: Object.freeze<DockvaultApi['wizard']>({
     // The question the wizard is currently posing ({ id, kind, ...facts } or null) — for the page's first
     // paint and after a reload. Facts are names, hosts, ports, a folder path main itself picked, and flags.
     state: () => ipcRenderer.invoke('dockvault:wizard.state'),
@@ -106,7 +111,7 @@ const api = Object.freeze({
     // Each new question (main -> renderer). Returns an unsubscribe fn.
     onQuestion: (cb) => subscribe('wizard', cb),
   }),
-  manage: Object.freeze({
+  manage: Object.freeze<DockvaultApi['manage']>({
     // The Computers view's model, built by main (manage-view.js): the account's registered computers, this
     // computer's vault cards (with their local folder — shown here, never sent anywhere), the others' metadata.
     // Names, ids, dates, states, and the folder paths main itself holds; never a credential or a raw error.
@@ -115,7 +120,7 @@ const api = Object.freeze({
     // revoke-grant | revoke-computer | remove-computer | stop-sync | sync-now | relocate-folder. Main checks the ids' shape and
     // decides; the server is the authority. Resolves { ok, reason?, retryInSec? } (retryInSec rides with a sync-now turned
     // away for its cooldown or the server's refusal back-off).
-    act: (action) => ipcRenderer.invoke('dockvault:manage.act', { kind: String(action && action.kind), deviceId: action && action.deviceId != null ? String(action.deviceId) : undefined, vaultId: action && action.vaultId != null ? String(action.vaultId) : undefined }),
+    act: (action: { kind?: unknown; deviceId?: unknown; vaultId?: unknown }) => ipcRenderer.invoke('dockvault:manage.act', { kind: String(action && action.kind), deviceId: action && action.deviceId != null ? String(action.deviceId) : undefined, vaultId: action && action.vaultId != null ? String(action.vaultId) : undefined }),
     // Open the sync setup wizard (the app's own window), and close this one.
     openSetup: () => ipcRenderer.invoke('dockvault:manage.open-setup'),
     // Open the dedicated sync-status window (main owns it; this only asks).
@@ -124,7 +129,7 @@ const api = Object.freeze({
     // Something the view shows changed (a sync ran, a set-up finished): reload. Returns an unsubscribe fn.
     onChanged: (cb) => subscribe('manage', cb),
   }),
-  status: Object.freeze({
+  status: Object.freeze<DockvaultApi['status']>({
     // The dedicated sync-status view's model, built by main (status-view.js): one row per synced folder with
     // its state, the honest sentence for that state, its transfer numbers and when it last finished.
     //
@@ -140,7 +145,7 @@ const api = Object.freeze({
     // A sync ran, or a set-up finished: re-ask for the model. Returns an unsubscribe fn.
     onChanged: (cb) => subscribe('manage', cb),
   }),
-  troubleshoot: Object.freeze({
+  troubleshoot: Object.freeze<DockvaultApi['troubleshoot']>({
     // The Troubleshoot view. Main owns the list of checks and everything each one does; the page only names a
     // check by the id main gave it and renders what comes back. Nothing here writes, and nothing takes an
     // address from the page. The server check reaches the SAVED server setting and nothing else; the folder

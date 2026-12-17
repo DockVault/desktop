@@ -80,8 +80,8 @@ test('a sync problem points at Computers & synced folders, by that exact name', 
 test('no shipped sentence tells a person to open or reopen the app', () => {
   const files = [
     'src/main/index.js', 'src/main/views/tray-presentation.js', 'src/main/sync/manual-sync-copy.js',
-    'src/main/sync/sync-status-hub.js', 'src/renderer/manage.js', 'src/renderer/sync-wizard.js',
-    'src/renderer/server-setup.js',
+    'src/main/sync/sync-status-hub.js', 'src/renderer/manage.ts', 'src/renderer/sync-wizard.ts',
+    'src/renderer/server-setup.ts',
   ];
   let scanned = 0;
   for (const rel of files) {

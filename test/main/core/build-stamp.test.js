@@ -233,7 +233,7 @@ test('the workflow refuses to build without a stamp, and refuses a build the sta
 // packaged build as well as from source. Deleting `void showBuild();` passes this file and fails those.
 test('the app shows the build where a person can find it, in both places', () => {
   const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.html'), 'utf8');
-  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.js'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.ts'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
   // The Computers window: a footer element, a function that fills it, and the CALL that runs it.
   assert.match(html, /<span class="build" id="build">/);

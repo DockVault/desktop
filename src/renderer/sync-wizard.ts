@@ -10,24 +10,31 @@
  */
 
 (function wizard() {
-  const api = (window.dockvault && window.dockvault.wizard) || null;
-  const title = document.getElementById('title');
-  const body = document.getElementById('body');
-  const footer = document.getElementById('footer');
-  const steps = { computer: document.getElementById('step-computer'), vault: document.getElementById('step-vault'), folder: document.getElementById('step-folder') };
+  type Question = import('../preload/types').WizardQuestion;
+  type QuestionOf<K extends Question['kind']> = import('../preload/types').WizardQuestionOf<K>;
+  type Answer = import('../preload/types').WizardAnswer;
+  type MovedVault = import('../preload/types').MovedVault;
+  type Address = QuestionOf<'sftp-address'>['previous'];
+  type Step = 'computer' | 'vault' | 'folder';
 
-  let current = null;   // the question on screen
+  const api = (window.dockvault && window.dockvault.wizard) || null;
+  const title = document.getElementById('title') as HTMLElement;
+  const body = document.getElementById('body') as HTMLElement;
+  const footer = document.getElementById('footer') as HTMLElement;
+  const steps: Record<Step, HTMLElement> = { computer: document.getElementById('step-computer') as HTMLElement, vault: document.getElementById('step-vault') as HTMLElement, folder: document.getElementById('step-folder') as HTMLElement };
+
+  let current: Question | null = null;   // the question on screen
   let answering = false;
-  let escapeAction = null; // what Escape does on this screen (the screen's own "leave" button), if anything
+  let escapeAction: (() => void) | null = null; // what Escape does on this screen (the screen's own "leave" button), if anything
 
   // --- small builders (textContent only) -----------------------------------------------------------
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const para = (text, cls) => el('p', cls, text);
-  const box = (tone, ...children) => { const b = el('div', `box${tone ? ` ${tone}` : ''}`); for (const c of children) b.appendChild(c); return b; };
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const para = (text: string, cls?: string) => el('p', cls, text);
+  const box = (tone: string, ...children: Node[]) => { const b = el('div', `box${tone ? ` ${tone}` : ''}`); for (const c of children) b.appendChild(c); return b; };
   // `busy` is the label the button takes while its answer is being acted on (a network call, a save), so the
   // screen shows that something is happening rather than a row of greyed buttons. `escape` marks the button
   // the Escape key presses.
-  function button(label, { primary = false, danger = false, onClick, disabled = false, autofocus = false, busy = null, escape = false } = {}) {
+  function button(label: string, { primary = false, danger = false, onClick, disabled = false, autofocus = false, busy = null, escape = false }: { primary?: boolean; danger?: boolean; onClick: () => void; disabled?: boolean; autofocus?: boolean; busy?: string | null; escape?: boolean }) {
     const b = el('button', `btn${primary ? ' primary' : ''}${danger ? ' danger' : ''}`, label);
     b.type = 'button'; b.disabled = disabled;
     b.addEventListener('click', () => { if (answering) return; if (busy) { b.textContent = busy; b.setAttribute('aria-busy', 'true'); } onClick(); });
@@ -35,20 +42,20 @@
     if (escape) escapeAction = () => { if (!answering && !b.disabled) b.click(); };
     return b;
   }
-  function endpointText(leg) {
+  function endpointText(leg: Address) {
     if (!leg || !leg.host) return 'that address';
     const h = leg.host.includes(':') ? `[${leg.host}]` : leg.host;
     return `${h}:${leg.port}`;
   }
 
-  function setSteps(state) {
-    for (const [k, node] of Object.entries(steps)) {
+  function setSteps(state: Partial<Record<Step, 'current' | 'done'>>) {
+    for (const [k, node] of Object.entries(steps) as [Step, HTMLElement][]) {
       const s = state[k];
       if (s) node.dataset.state = s; else delete node.dataset.state;
     }
   }
 
-  function render(q) {
+  function render(q: Question | null) {
     current = q;
     answering = false;
     escapeAction = null;
@@ -56,11 +63,11 @@
     body.replaceChildren();
     footer.replaceChildren();
     if (!q) { title.textContent = 'Getting things ready…'; setSteps({}); return; }
-    const view = VIEWS[q.kind] || VIEWS.failed;
+    const view = (VIEWS[q.kind] || VIEWS.failed) as (q: Question) => void;
     view(q);
   }
 
-  async function answer(value) {
+  async function answer(value: Answer) {
     if (!api || !current || answering) return;
     answering = true;
     const id = current.id;
@@ -78,7 +85,7 @@
   }
 
   // The results of moving already-syncing vaults onto this computer, as one list.
-  function movedList(moved) {
+  function movedList(moved: MovedVault[]) {
     const wrap = el('div');
     wrap.appendChild(para('Vaults that already synced here:'));
     const l = el('ul', 'plain');
@@ -88,7 +95,7 @@
   }
 
   // The SFTP failure sentences — the same words the setup screen uses.
-  function sftpSentence(prev) {
+  function sftpSentence(prev: Address) {
     const at = endpointText(prev);
     switch (prev && prev.kind) {
       case 'empty': return 'Enter the file transfer address (SFTP).';
@@ -101,7 +108,8 @@
     }
   }
 
-  const VIEWS = {
+  // One view per kind of question, each given the facts that kind carries. Leaving one out does not compile.
+  const VIEWS: { [K in Question['kind']]: (q: QuestionOf<K>) => void } = {
     'sign-in': () => {
       setSteps({});
       title.textContent = 'Sign in first';
@@ -187,7 +195,7 @@
     'register-failed': (q) => {
       setSteps({ computer: 'current' });
       title.textContent = "This computer couldn't be set up to sync";
-      const lines = [];
+      const lines: string[] = [];
       if (q.switched) lines.push('This computer is no longer set up with its previous server.');
       if (q.reason === 'device-cap-reached') lines.push("You've reached this server's limit of synced computers, so it couldn't be added here. Remove a computer you no longer use from your account, then try again.");
       else if (q.reason === 'registered-elsewhere') lines.push('This computer turned out to be set up with another server. Run Set up sync again to switch it to this one.');
@@ -230,9 +238,9 @@
       title.textContent = 'Which vault do you want to sync to this computer?';
       body.appendChild(para('Its files will be kept in a folder you choose in the next step.'));
       const list = el('ul', 'vaults'); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', 'Vaults');
-      let chosen = null;
+      let chosen: string | null = null;
       const go = button('Continue', { primary: true, disabled: true, onClick: () => { if (chosen) answer(chosen); } });
-      const select = (v, b) => {
+      const select = (v: { vaultId: string }, b: HTMLElement) => {
         chosen = v.vaultId;
         for (const other of list.querySelectorAll('.vault')) other.setAttribute('aria-checked', other === b ? 'true' : 'false');
         go.disabled = false;
@@ -247,9 +255,9 @@
         b.addEventListener('dblclick', () => { select(v, b); answer(chosen); });
         // Keyboard: arrows move between vaults, Enter picks the focused one and continues.
         b.addEventListener('keydown', (e) => {
-          const items = [...list.querySelectorAll('.vault')];
+          const items = [...list.querySelectorAll<HTMLElement>('.vault')];
           const at = items.indexOf(b);
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]; n.focus(); }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]; n?.focus(); }
           if (e.key === 'Enter') { e.preventDefault(); select(v, b); answer(chosen); }
         });
         li.appendChild(b); list.appendChild(li);
@@ -337,7 +345,7 @@
     if (!api) { title.textContent = 'This screen is unavailable.'; return; }
     let seen = false;
     api.onQuestion((q) => { seen = true; render(q); });
-    let q = null;
+    let q: Question | null;
     try { q = await api.state(); } catch { q = null; }
     if (!seen) render(q); // a question pushed meanwhile is newer than this read
   }
