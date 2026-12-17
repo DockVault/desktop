@@ -8,5 +8,5 @@
     "allowImportingTsExtensions": false
   },
   "include": ["src/**/*"],
-  "exclude": ["src/renderer", "src/web-ui/download-sw.js"]
+  "exclude": ["src/renderer"]
 }

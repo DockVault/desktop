@@ -31,7 +31,7 @@ function buildCsp(opts?: { serverHttpsOrigin?: string | null | undefined; server
     `connect-src ${connect.join(' ')}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    "form-action 'none'",
   ].join('; ');
 }
 

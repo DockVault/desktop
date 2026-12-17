@@ -21,7 +21,7 @@ Windows, macOS, and Linux are treated as first-class targets.
 
 ## Server requirements
 
-- **The main window** runs the web interface of DockVault vault 0.33.2, bundled with the app. Against vault
+- **The main window** runs the web interface of DockVault vault 0.38.2, bundled with the app. Against vault
   0.33.2 or later it works as it does in a browser, including the changes to a zero-knowledge vault's keys:
   creating one, sharing it, rotating its key, and removing a member (which rotates it). From 0.33.2 the
   server accepts those changes only with a proof the interface makes on this computer, so earlier previews

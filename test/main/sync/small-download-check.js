@@ -7,24 +7,19 @@
  * The bundled interface streams a download through its download worker: it opens a slot, writes the
  * file into it, says it is done, and a hidden frame asks the worker for the slot. A small
  * zero-knowledge file is decrypted and written at once, so the page says "done" before the frame's
- * request reaches the worker; the pinned worker had already dropped the slot by then and answered 404,
- * and nothing downloaded, with no error. The app serves its own copy of the worker, which keeps a
- * finished slot until its request comes.
+ * request reaches the worker. The worker of vault 0.33.2 had already dropped the slot by then and
+ * answered 404, and nothing downloaded, with no error. The pinned worker keeps a finished slot until its
+ * request comes.
  *
- * Each run uses a window like the main window (the app's scheme handler, policy and in-memory
+ * The run uses a window like the main window (the app's scheme handler, policy and in-memory
  * partition, a sandboxed page) and drives the bundled interface as a person would: sign in through the
  * form, set up the account's encryption key, create a zero-knowledge vault, upload files of 10 B, 1 KB
  * and 30 KB through the file picker, and download each one twice through the interface's own
  * downloadFile. A download passes when the browser saved it from the worker's address and its bytes
- * equal the upload.
- *   - bundle:  the app's worker. Every download must pass, from the zero-knowledge vault and from a
- *              Standard vault (the same sizes, through the same window).
- *   - control: the zero-knowledge part again, with the pinned worker served in its place. At least one
- *              of those downloads must be lost, or the check could not have seen the defect, and it
- *              fails.
+ * equal the upload. Every download must pass, from the zero-knowledge vault and from a Standard vault
+ * (the same sizes, through the same window).
  *
- * Isolation: two throwaway accounts (one per run) created through the admin API, their vaults, and
- * in-memory partitions; all deleted at the end (Electron keeps its own profile in .local). If
+ * Isolation: a throwaway account created through the admin API, its vaults, and an in-memory partition; all deleted at the end (Electron keeps its own profile in .local). If
  * zero-knowledge vaults are off on the server they are switched on for the run and off again after.
  *
  *   DOCKVAULT_PROOF_API            the vault's origin, for example http://localhost:8080 (required)
@@ -43,7 +38,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { APP_ORIGIN, APP_SCHEME } = require('../../../built/main/core/config');
+const { APP_ORIGIN } = require('../../../built/main/core/config');
 const schemeMod = require('../../../built/main/network/scheme');
 const { buildCsp } = require('../../../built/main/security/csp');
 
@@ -55,7 +50,6 @@ const ADMIN_USER = process.env.DOCKVAULT_PROOF_ADMIN_USER || 'admin';
 const ADMIN_PW = process.env.DOCKVAULT_PROOF_ADMIN_PW_FILE ? fs.readFileSync(process.env.DOCKVAULT_PROOF_ADMIN_PW_FILE, 'utf8').trim() : '';
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'small-download-check.json');
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
-const PINNED_WORKER = path.join(STATIC_ROOT, 'js', 'download-sw.js');
 const ZK_SIZES = [10, 1000, 30000];
 const STANDARD_SIZES = [10, 1000, 30000];
 const REPEATS = 2;
@@ -123,13 +117,6 @@ async function fill(win, sel, value) {
     e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
 }
 
-// The pinned worker, answered the way the scheme answers the app's own (the control only).
-function pinnedWorkerResponse() {
-  return new Response(fs.readFileSync(PINNED_WORKER), {
-    headers: { 'content-type': 'text/javascript; charset=utf-8', 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' },
-  });
-}
-
 async function makeAccount(adminJwt, label) {
   const username = `smalldl-${label}-${crypto.randomBytes(4).toString('hex')}`;
   const password = `Dv-${crypto.randomBytes(12).toString('hex')}-9aA!`;
@@ -184,19 +171,12 @@ async function download(win, recorder, fileId, name) {
   return { outcome, rec };
 }
 
-async function runFlow(label, adminJwt, { pinnedWorker, standard }) {
+async function runFlow(label, adminJwt) {
   const result = { label, downloads: [] };
   const account = await makeAccount(adminJwt, label);
   const partition = `small-download-${label}`;
   const ses = session.fromPartition(partition);   // in-memory, like the main window's
-  if (pinnedWorker) {
-    let inner = null;
-    schemeMod.installHandler(STATIC_ROOT, buildCsp(), () => API, { protocol: { handle: (_s, h) => { inner = h; } } });
-    ses.protocol.handle(APP_SCHEME, (request) => (new URL(request.url).pathname === schemeMod.DOWNLOAD_WORKER_PATH
-      ? pinnedWorkerResponse() : inner(request)));
-  } else {
-    schemeMod.installHandler(STATIC_ROOT, buildCsp(), () => API, ses);
-  }
+  schemeMod.installHandler(STATIC_ROOT, buildCsp(), () => API, ses);
   const dir = path.join(tmp, label);
   fs.mkdirSync(dir, { recursive: true });
   const recorder = { list: [] };
@@ -249,15 +229,12 @@ async function runFlow(label, adminJwt, { pinnedWorker, standard }) {
     if (!zk) throw new Error('zero-knowledge vault not created');
     cleanup.push(() => post(`/vaults/${zk.id}/delete`, account.jwt, {}));
 
-    const vaults = [{ kind: 'zero-knowledge', id: zk.id, sizes: ZK_SIZES }];
-    if (standard) {
-      const made = await post('/vaults', account.jwt, { name: `smalldl-std-${crypto.randomBytes(3).toString('hex')}`, type: 'standard' });
-      const sid = made.body && made.body.id;
-      row(`${label}: Standard vault created`, !!sid, made.status);
-      if (!sid) throw new Error('Standard vault not created');
-      cleanup.push(() => post(`/vaults/${sid}/delete`, account.jwt, {}));
-      vaults.push({ kind: 'standard', id: sid, sizes: STANDARD_SIZES });
-    }
+    const made = await post('/vaults', account.jwt, { name: `smalldl-std-${crypto.randomBytes(3).toString('hex')}`, type: 'standard' });
+    const sid = made.body && made.body.id;
+    row(`${label}: Standard vault created`, !!sid, made.status);
+    if (!sid) throw new Error('Standard vault not created');
+    cleanup.push(() => post(`/vaults/${sid}/delete`, account.jwt, {}));
+    const vaults = [{ kind: 'zero-knowledge', id: zk.id, sizes: ZK_SIZES }, { kind: 'standard', id: sid, sizes: STANDARD_SIZES }];
 
     for (const vault of vaults) {
       await openVault(win, vault.id);
@@ -303,17 +280,12 @@ app.whenReady().then(async () => {
       cleanup.push(() => api('/settings', { method: 'PUT', headers: auth(adminJwt, jsonBody()), body: JSON.stringify({ zero_knowledge_enabled: false }) }));
     }
 
-    const bundle = await runFlow('bundle', adminJwt, { pinnedWorker: false, standard: true });
-    const control = await runFlow('control', adminJwt, { pinnedWorker: true, standard: false });
+    const bundle = await runFlow('bundle', adminJwt);
 
     out.bundleAllDownloaded = bundle.downloads.length === (ZK_SIZES.length + STANDARD_SIZES.length) * REPEATS
       && bundle.downloads.every((d) => d.ok);
-    out.controlLost = control.downloads.filter((d) => !d.ok).length;
-    out.controlShowsDefect = out.controlLost > 0;
     row('bundle: every small download arrived whole, through the worker', out.bundleAllDownloaded,
       `${bundle.downloads.filter((d) => d.ok).length}/${bundle.downloads.length}`);
-    row('control: the pinned worker lost a small zero-knowledge download', out.controlShowsDefect,
-      `${out.controlLost}/${control.downloads.length} lost`);
   } catch (e) {
     row('fatal', false, scrub(String((e && e.message) || e)));
   }
@@ -321,6 +293,6 @@ app.whenReady().then(async () => {
   out.ok = out.rows.every((r) => r.ok);
   clearTimeout(watchdog);
   dump();
-  console.log(scrub(JSON.stringify({ ok: out.ok, bundleAllDownloaded: out.bundleAllDownloaded, controlShowsDefect: out.controlShowsDefect, controlLost: out.controlLost })));
+  console.log(scrub(JSON.stringify({ ok: out.ok, bundleAllDownloaded: out.bundleAllDownloaded })));
   app.exit(out.ok ? 0 : 1);
 }).catch(async (e) => { row('fatal', false, scrub(String((e && e.stack) || e))); await teardown(); dump(); app.exit(2); });

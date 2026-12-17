@@ -11,17 +11,16 @@
 
 import { spawnSync } from "node:child_process";
 import { cpSync, rmSync, statSync } from "node:fs";
-import { basename, extname, resolve } from "node:path";
+import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SRC = resolve(ROOT, "src");
 const OUT = resolve(ROOT, "built");
 
-// Shipped byte for byte, never compiled: the pages, and the download worker, which must stay the
-// vault's own file plus one known change (test/main/utils/download-worker.test.js).
+// The pages are shipped as they are; everything else is compiled.
 function isCopiedAsIs(file: string) {
-  return extname(file) === ".html" || basename(file) === "download-sw.js";
+  return extname(file) === ".html";
 }
 
 rmSync(OUT, { recursive: true, force: true });

@@ -21,7 +21,6 @@ src/
 ├── daemon/                  # ✅ ~12 files (manageable)
 ├── preload/                 # ✅ 2 files
 ├── renderer/                # ✅ 5 files
-├── web-ui/                  # ✅ 1-2 files
 └── scripts/                 # ✅ Utility scripts
 ```
 
@@ -97,8 +96,7 @@ src/
 │   └── docs/
 ├── daemon/                        # Background sync
 ├── preload/                       # Security boundary
-├── renderer/                      # DOM rendering
-└── web-ui/                        # Embedded web app
+└── renderer/                      # DOM rendering
 ```
 
 ---
@@ -145,13 +143,9 @@ The DockVault desktop client uses a **multi-context Electron architecture**:
 | `sync-wizard.ts` | Setup wizard UI |
 | `troubleshoot.ts` | Diagnostic checks |
 
-### 4. Web UI Context (`src/web-ui/`)
+### 4. Web UI (`vendor/vault/static/`)
 
-**Role**: Embedded web application in separate context (iframe/window)
-
-| File | Purpose |
-|------|---------|
-| `download-sw.ts` | Service worker download & registration |
+**Role**: The vault's own web interface, shown in the main window. It comes from the pinned submodule, and `src/main/network/scheme.ts` serves it.
 
 ### 5. Daemon (`src/daemon/`)
 
@@ -193,7 +187,6 @@ The DockVault desktop client uses a **multi-context Electron architecture**:
 | `wizard:*` | Main → Renderer | Setup wizard |
 | `manage:*` | Main → Renderer | Vault management |
 | `troubleshoot:*` | Main → Renderer | Diagnostics |
-| `webui:*` | Main ↔ Web UI | Web UI IPC |
 
 ---
 
@@ -278,11 +271,6 @@ device/device-refresh (rotation)
 │  ├─ No direct filesystem access                                 │
 │  └─ Can only use exposed window.dockvault API                   │
 │                                                                  │
-│  L4: WEB UI (src/web-ui)                                        │
-│  ├─ Separate context (iframe/window)                            │
-│  ├─ Isolated IPC (window.webui)                                 │
-│  └─ Service worker for offline capability                       │
-│                                                                  │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -317,10 +305,6 @@ src/
 │   ├── sync-wizard.ts             # Setup wizard
 │   ├── troubleshoot.ts            # Diagnostics
 │   └── docs/                      # Renderer codemap
-│
-├── web-ui/                        # Embedded web application
-│   ├── download-sw.ts             # Service worker download
-│   └── docs/                      # Web UI codemap
 │
 ├── daemon/                        # Background rclone sync
 │   ├── index.ts                   # Entry point
