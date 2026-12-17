@@ -35,6 +35,8 @@ test('buildBisyncArgs bakes in the safety controls and never emits --force/--ign
   assert.ok(wi >= 0 && a[wi + 1] === '/wd', 'the short controlled workdir is passed');
   const mi = a.indexOf('--max-delete');
   assert.ok(mi >= 0 && a[mi + 1] === String(MAX_DELETE_PERCENT), 'the delete guard is pinned explicitly');
+  const li = a.indexOf('--max-lock');
+  assert.ok(li >= 0 && a[li + 1] === '2m', 'a killed run\'s lock lapses instead of blocking the vault for good');
   assert.ok(!a.includes('--force'), 'never --force');
   assert.ok(!a.includes('--ignore-errors'), 'never --ignore-errors');
   assert.ok(!a.includes('--resync'), 'no resync unless asked');

@@ -158,6 +158,10 @@ function buildBisyncArgs({ local, remote, workdir, resync = false }: { local: st
   const args = ['bisync', String(local), String(remote),
     '--workdir', String(workdir),
     '--max-delete', String(MAX_DELETE_PERCENT),
+    // bisync locks the pair while it runs, and by default that lock never expires: a run that was killed (the app
+    // closed, a crash, a power cut) would leave the vault refusing every later run. With a limit, a running bisync
+    // keeps renewing its lock and an abandoned one lapses. Two minutes is the shortest rclone accepts.
+    '--max-lock', '2m',
     // Compare by SIZE, not modtime. This server cannot store a client mtime (SETSTAT is unsupported; every file's
     // mtime is the server's own upload timestamp), so a modtime compare re-reads a different mtime than the
     // baseline recorded and reports EVERY file "changed" — tripping the all-changed safety abort on every run so
