@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The sync setup wizard — the flow behind the in-app "Set up sync" window, as one testable sequence.
  *
@@ -32,11 +30,92 @@
  * confirmed (a save, a grant) completes rather than being torn in half.
  */
 
-const { runEnableFlow } = require('./sync-enable');
-const { runDeviceRegistration, runDeviceGrant } = require('../device/device-enable');
+import { runEnableFlow } from './sync-enable';
+import type { EnableFlowIo, VaultChoice } from './sync-enable';
+import type { SyncConfigEntry } from './sync-config';
+import { runDeviceRegistration, runDeviceGrant } from '../device/device-enable';
+import type { DeviceSetupIo, SetupOutcome } from '../device/device-enable';
+
+/** One question, or the closing statement, as the page receives it. */
+export interface WizardQuestion {
+  id: number;
+  kind: string;
+  terminal: boolean;
+  [fact: string]: unknown;
+}
+
+type Facts = Record<string, unknown>;
+
+/** How the conversation ended. */
+export interface WizardEnd {
+  kind: string;
+  [fact: string]: unknown;
+}
+
+/** A vault already syncing through the sign-in on this computer. */
+export interface ExistingVault {
+  vaultId: string;
+  vaultName: string;
+  hasPassword?: boolean;
+}
+
+/** What is known before the first question. */
+export interface WizardFacts {
+  signedIn: boolean;
+  support: string;
+  deviceStatus: string;
+  otherServerHost?: string | null;
+  sftpSaved: boolean;
+  sftpSuggestion?: string;
+  configUnreadable: boolean;
+  label: string;
+  existing?: ExistingVault[];
+}
+
+/** What happened to a vault moved onto this computer's own identity. */
+export interface MovedVault {
+  vaultId: string;
+  vaultName: string;
+  outcome: string;
+  reason: string | null;
+  message: string;
+}
+
+// The enable flow's members that are not questions, so the app supplies them directly. The re-use step's three are
+// required here: the flow skips that step without a word when they are missing.
+type EnableActions = Pick<EnableFlowIo, 'listVaults' | 'resolveReal' | 'classifyCtx' | 'inspectFolderSharing' | 'makePrivate' | 'isNonEmptyDir' | 'ensureFolder' | 'markFolder' | 'save'>
+  & { [K in 'readMarker' | 'knownFolderFor' | 'vaultNameFor']: NonNullable<EnableFlowIo[K]> };
+
+/** Every side effect of the wizard. The comment on createSyncWizard says what each one does. */
+export interface SyncWizardIo {
+  gather(): Promise<WizardFacts>;
+  verifySftp(text: string): Promise<{ kind: string; host: string; port: number; fingerprint?: string } | null>;
+  saveSftp(endpoint: { host: string; port: number }): unknown;
+  registration: Pick<DeviceSetupIo, 'probe' | 'readStatus' | 'forget' | 'register'>;
+  grantVault: DeviceSetupIo['grantVault'];
+  addPending(vaultId: string): unknown;
+  enable: EnableActions & {
+    someExcluded(): boolean;
+    configuredFolder(vaultId: string): string | null;
+    vaultHasPassword(vaultId: string): boolean;
+  };
+  pickFolderNative(): Promise<string | null>;
+  consentNotes(info: { vaultId: string; folder: string }): { priorFolder?: string | null; outsideProfile?: boolean } | null;
+  cloudServiceName(folder: string): string;
+  copy: {
+    refuse(reason: string): string;
+    cloud(service: string): string;
+    consent(vaultName: string, folder: string, opts: { nonEmpty: boolean }): string;
+    deviceOutcome(result: SetupOutcome, ctx: { vaultName: string; hasPassword: boolean }): string;
+  };
+  afterSave(entry: SyncConfigEntry): void;
+  onIdentityChanged(): void;
+}
+
+type ComputerSetup = { ok: true } | { ok: false; outcome: Omit<SetupOutcome, 'via'> };
 
 const CANCELLED = Symbol('cancelled');
-class Cancelled extends Error { constructor() { super('sync setup cancelled'); this.cancelled = true; } }
+class Cancelled extends Error { readonly cancelled: boolean; constructor() { super('sync setup cancelled'); this.cancelled = true; } }
 
 /**
  * @param {object} io  every side effect, injected (see index.js for the app's wiring):
@@ -63,14 +142,14 @@ class Cancelled extends Error { constructor() { super('sync setup cancelled'); t
  *   onIdentityChanged()           -> refresh whatever reads the identity
  * @param {(question: object) => void} [onQuestion]  told each time a new question is posed
  */
-function createSyncWizard(io, onQuestion = () => {}) {
+function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestion) => void = () => {}) {
   let nextId = 1;
-  let pending = null;   // { id, resolve }
-  let current = null;   // the question the page should be showing
+  let pending: { id: number; resolve: (value: unknown) => void } | null = null;   // { id, resolve }
+  let current: WizardQuestion | null = null;   // the question the page should be showing
   let cancelled = false;
   let finished = false;
 
-  function pose(kind, facts = {}, terminal = false) {
+  function pose(kind: string, facts: Facts = {}, terminal = false): WizardQuestion {
     const q = { id: nextId++, kind, terminal, ...facts };
     current = q;
     try { onQuestion(q); } catch { /* the page's problem */ }
@@ -78,7 +157,7 @@ function createSyncWizard(io, onQuestion = () => {}) {
   }
 
   // Ask the page and wait for its answer. Resolves the answer's value; throws Cancelled once cancel() ran.
-  function ask(kind, facts) {
+  function ask(kind: string, facts: Facts): Promise<unknown> {
     if (cancelled) return Promise.reject(new Cancelled());
     const q = pose(kind, facts);
     return new Promise((resolve, reject) => {
@@ -87,27 +166,27 @@ function createSyncWizard(io, onQuestion = () => {}) {
   }
 
   // A terminal statement: the page shows it with a single way out; nothing more is asked.
-  function end(kind, facts) { finished = true; pose(kind, facts, true); return { kind, ...facts }; }
+  function end(kind: string, facts: Facts): WizardEnd { finished = true; pose(kind, facts, true); return { kind, ...facts }; }
 
   /** The page's initial read, and its refresh after a reload: the question currently posed (or null). */
-  function currentQuestion() { return current; }
+  function currentQuestion(): WizardQuestion | null { return current; }
 
   /** The page's answer to question `id`. An answer to any other id is ignored (a stale click). */
-  function answer(id, value) {
+  function answer(id: unknown, value: unknown): boolean {
     if (!pending || pending.id !== id) return false;
     pending.resolve(value);
     return true;
   }
 
   /** End the flow wherever it stands: the pending question is dropped, and no further step starts. */
-  function cancel() {
+  function cancel(): void {
     cancelled = true;
     if (pending) pending.resolve(CANCELLED);
   }
   // Between steps: a cancel that arrived while a step was in flight takes effect here, before the next one.
-  function checkpoint() { if (cancelled) throw new Cancelled(); }
+  function checkpoint(): void { if (cancelled) throw new Cancelled(); }
 
-  async function setUpComputer(facts) {
+  async function setUpComputer(facts: WizardFacts): Promise<ComputerSetup> {
     // One question carries the register consent and, for a computer bound to another server, the switch
     // consent too: the permanent name, the can't-rename truth, the under-lock disclosure, and the other server.
     // The switch is keyed on the identity's STATUS, so the irreversible forget can only follow a question that
@@ -127,7 +206,7 @@ function createSyncWizard(io, onQuestion = () => {}) {
   }
 
   // The account-path outcomes of a registration that did not happen, as the wizard's own terminal statements.
-  function endForRegistration(outcome) {
+  function endForRegistration(outcome: Partial<SetupOutcome> | undefined): WizardEnd {
     const o = outcome || {};
     if (o.outcome === 'sign-in') return end('sign-in', {});
     if (o.outcome === 'account-only') {
@@ -139,13 +218,13 @@ function createSyncWizard(io, onQuestion = () => {}) {
     return end('register-failed', { reason: o.reason || 'register-refused', switched: !!o.switched, outcome: o.outcome || 'register-failed' });
   }
 
-  async function moveExisting(existing) {
+  async function moveExisting(existing: ExistingVault[]): Promise<MovedVault[]> {
     const move = await ask('move-existing', { vaults: existing.map((v) => ({ vaultId: v.vaultId, vaultName: v.vaultName, hasPassword: !!v.hasPassword })) });
     if (move !== true) return [];
-    const results = [];
+    const results: MovedVault[] = [];
     for (const v of existing) {
       checkpoint();
-      let r;
+      let r: SetupOutcome;
       try { r = await runDeviceGrant({ grantVault: io.grantVault }, v); } catch { r = { via: 'account', outcome: 'grant-failed', reason: 'device-step-error' }; }
       if (r.outcome === 'grant-deferred') { try { io.addPending(v.vaultId); } catch { /* the resume sweep is best-effort */ } }
       results.push({ vaultId: v.vaultId, vaultName: v.vaultName, outcome: r.outcome, reason: r.reason || null, message: io.copy.deviceOutcome(r, { vaultName: v.vaultName, hasPassword: !!v.hasPassword }) });
@@ -157,9 +236,9 @@ function createSyncWizard(io, onQuestion = () => {}) {
   // The enable flow's questions, answered by the page. The flow itself (order, checks, what is saved) is
   // sync-enable.js, unchanged.
   let currentVaultName = '';
-  let currentVaultId = null;
-  function enableIo(vaultsShown) {
-    let refusal = null; // the last refused folder's reason, shown with the next folder question
+  let currentVaultId: string | null = null;
+  function enableIo(vaultsShown: VaultChoice[]): EnableFlowIo {
+    let refusal: string | null = null; // the last refused folder's reason, shown with the next folder question
     const e = io.enable;
     return {
       listVaults: async () => vaultsShown,
@@ -222,7 +301,7 @@ function createSyncWizard(io, onQuestion = () => {}) {
   }
 
   /** Run the whole conversation. Resolves the terminal statement, or { kind: 'cancelled' }. */
-  async function run() {
+  async function run(): Promise<WizardEnd> {
     try {
       const facts = await io.gather();
       if (facts.configUnreadable) return end('failed', { reason: 'config-unreadable' });
@@ -232,7 +311,7 @@ function createSyncWizard(io, onQuestion = () => {}) {
 
       // Step 1: the file transfer address, when none was verified for this server yet.
       if (!facts.sftpSaved) {
-        let previous = null;
+        let previous: { kind: string; host: string; port: number; text: string } | null = null;
         for (;;) {
           const typed = await ask('sftp-address', { suggestion: facts.sftpSuggestion || '', previous });
           if (typeof typed !== 'string') throw new Cancelled();
@@ -258,7 +337,7 @@ function createSyncWizard(io, onQuestion = () => {}) {
 
       // Step 2b: vaults already syncing through the sign-in here can move onto this computer now. What happened to
       // each is shown right away — the person may have come for exactly this — with a way out or a way on.
-      let moved = [];
+      let moved: MovedVault[] = [];
       if (Array.isArray(facts.existing) && facts.existing.length) {
         moved = await moveExisting(facts.existing);
         if (moved.length) {
@@ -284,14 +363,15 @@ function createSyncWizard(io, onQuestion = () => {}) {
       // The grant comes BEFORE the first run is kicked (afterSave), so that run already takes this computer's own
       // path; a deferred or failed grant leaves the saved config syncing through the sign-in meanwhile, as before.
       const vault = { vaultId: r.entry.vaultId, vaultName: r.entry.vaultName, hasPassword: io.enable.vaultHasPassword(r.entry.vaultId) };
-      let g;
+      let g: SetupOutcome;
       try { g = await runDeviceGrant({ grantVault: io.grantVault }, vault); } catch { g = { via: 'account', outcome: 'grant-failed', reason: 'device-step-error' }; }
       if (g.outcome === 'grant-deferred') { try { io.addPending(vault.vaultId); } catch { /* best-effort */ } }
       try { io.afterSave(r.entry); } catch { /* the saved config is what matters; the reaction is best-effort */ }
       try { io.onIdentityChanged(); } catch { /* best-effort */ }
       checkpoint(); // the window went away while the confirmed step completed: it landed, but nobody is reading
       return end('done', { vaultName: vault.vaultName, folder: r.entry.localFolder, via: g.via, outcome: g.outcome, reason: g.reason || null, message: io.copy.deviceOutcome(g, { vaultName: vault.vaultName, hasPassword: vault.hasPassword }), moved });
-    } catch (e) {
+    } catch (err) {
+      const e = err as { cancelled?: unknown; reason?: unknown; code?: unknown } | null;
       if (e && e.cancelled) { finished = true; current = null; return { kind: 'cancelled' }; }
       if (e && e.reason === 'no-session') return end('sign-in', {}); // the session ended mid-flow
       if (e && e.code === 'CONFIG_UNREADABLE') return end('failed', { reason: 'config-unreadable' }); // the save refused to clobber
@@ -302,4 +382,4 @@ function createSyncWizard(io, onQuestion = () => {}) {
   return { run, answer, cancel, currentQuestion, isFinished: () => finished };
 }
 
-module.exports = { createSyncWizard };
+export { createSyncWizard };

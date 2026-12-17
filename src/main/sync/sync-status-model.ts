@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The single computed sync-status model — the one place that turns raw signals (the supervised
  * daemon's lifecycle, the app lock, network reachability, and each vault's last typed sync outcome)
@@ -29,6 +27,8 @@
  * notifications, channel, and scheduler consume it.
  */
 
+import type { CredentialPath } from './mint-path';
+
 // The running/active states plus the calm 'waiting' (set up, not run yet) and the two non-running
 // conditions.
 const STATE = Object.freeze({
@@ -43,10 +43,113 @@ const STATE = Object.freeze({
   NOT_CONFIGURED: 'not-configured', // no vault has been given a local folder yet
 });
 
+export type SyncState = (typeof STATE)[keyof typeof STATE];
+
+/** The numbers behind a "Syncing…" line. Never a path. */
+export interface TransferProgress {
+  files: number | null;
+  filesTotal: number | null;
+  bytes: number | null;
+  bytesTotal: number | null;
+  percent: number | null;
+  transferring: number;
+  fileProgress: number[];
+}
+
+/** What the last outcome was about: one file's checked name, its size, and the vault's room. */
+export interface OutcomeDetail {
+  file?: string | null;
+  maxBytes?: number | null;
+  bytes?: number | null;
+  limitBytes?: number | null;
+  freeBytes?: number | null;
+}
+
+/** A live reason a vault cannot run right now. */
+export interface VaultCondition {
+  state: SyncState;
+  reason: string | null;
+  sub?: string | null;
+  installed?: string | null;
+}
+
+/** One vault's signals, before they are folded into a state. */
+export interface VaultSignals {
+  vault: string;
+  running?: boolean;
+  transferring?: boolean;
+  progress?: TransferProgress | null;
+  lastResult?: string | null;
+  resyncRequired?: boolean;
+  condition?: VaultCondition | null;
+  detail?: OutcomeDetail | null;
+  retryAt?: number | null;
+  lastSyncedAt?: number | null;
+  via?: CredentialPath | null;
+}
+
+interface VaultFace {
+  vault: string;
+  state: SyncState;
+  reason: string | null;
+  sub?: string | null;
+  installed?: string | null;
+  running: boolean;
+  resyncRequired: boolean;
+}
+
+/** One vault's state, as the tray and the pages show it. */
+export interface VaultStatus extends VaultFace {
+  progress: TransferProgress | null;
+  detail: OutcomeDetail | null;
+  retryAt: number | null;
+  lastSyncedAt: number | null;
+  via?: CredentialPath;
+}
+
+/** The raw signals behind the aggregate. */
+export interface StatusSignals {
+  hasSecureStore?: boolean;
+  locked?: boolean;
+  online?: boolean;
+  deviceLive?: boolean;
+  daemon?: string;
+  crashLoopLatched?: boolean;
+  vaults?: VaultSignals[];
+}
+
+/** The one computed status. The early answers carry only the first five fields. */
+export interface SyncStatus {
+  state: SyncState;
+  label: string;
+  reason: string | null;
+  vaults: VaultStatus[];
+  condition: 'unavailable' | 'not-configured' | null;
+  sub?: string | null;
+  installed?: string | null;
+  detail?: OutcomeDetail | null;
+  retryAt?: number | null;
+  progress?: TransferProgress | null;
+  online?: boolean;
+}
+
+export type PublicStatus = Omit<SyncStatus, 'detail' | 'vaults'> & { vaults: Omit<VaultStatus, 'detail'>[] };
+
+interface Contributor {
+  state: SyncState;
+  reason: string | null;
+  vault?: string;
+  progress?: TransferProgress | null;
+  sub?: string | null;
+  installed?: string | null;
+  detail?: OutcomeDetail | null;
+  retryAt?: number | null;
+}
+
 // Higher wins the aggregate. The two non-running conditions are handled before ranking (they mean
 // "no running state applies"), so they carry no rank here. 'waiting' sits above up-to-date (a
 // never-run vault forbids the green "up to date" glance) and below syncing (a real in-flight run wins).
-const RANK = Object.freeze({
+const RANK: Readonly<Partial<Record<SyncState, number>>> = Object.freeze({
   [STATE.SYNC_PROBLEM]: 6,
   [STATE.NEEDS_DECISION]: 5,
   [STATE.PAUSED]: 4,
@@ -55,10 +158,15 @@ const RANK = Object.freeze({
   [STATE.UP_TO_DATE]: 1,
 });
 
+// The two unranked conditions give NaN, so every comparison with them is false.
+function rankOf(state: SyncState): number {
+  return RANK[state] ?? NaN;
+}
+
 // The human label for each state. The finer per-reason wording (paused-because-locked vs
 // waiting-to-reconnect vs can't-verify-yet, and the per-outcome sentences) is carried in
 // `reason`/`detail` and finalized alongside the rest of the human copy.
-const LABEL = Object.freeze({
+const LABEL: Readonly<Record<SyncState, string>> = Object.freeze({
   [STATE.UP_TO_DATE]: 'Up to date',
   [STATE.WAITING]: 'Sync set up — not running yet',
   [STATE.SYNCING]: 'Syncing',
@@ -81,7 +189,7 @@ const LABEL = Object.freeze({
  * host key that simply cannot be verified yet (an older server without the endpoint) is a calm
  * paused state, not a problem.
  */
-const OUTCOME_STATE = Object.freeze({
+const OUTCOME_STATE: Readonly<Record<string, { state: SyncState; reason?: string }>> = Object.freeze({
   'ok': { state: STATE.UP_TO_DATE },
   'resync-ok': { state: STATE.UP_TO_DATE },
   'conflict-keep-both': { state: STATE.NEEDS_DECISION, reason: 'conflict-keep-both' },
@@ -158,7 +266,7 @@ const EXPLAINS_ITSELF = new Set(['file-too-large', 'server-no-space', 'upload-no
  *   affects the state (a stale success time must not make a failing vault read green).
  * @returns {{vault:string, state:string, reason:(string|null), running:boolean, resyncRequired:boolean, lastSyncedAt:(number|null)}}
  */
-function vaultStateCore(v) {
+function vaultStateCore(v: VaultSignals): VaultStatus {
   const running = !!v.running;
   const transferring = !!v.transferring;
   const resyncRequired = !!v.resyncRequired;
@@ -167,7 +275,7 @@ function vaultStateCore(v) {
   // severe, so a persistent refusal (a decision or a problem) replaces a stale "up to date", while a
   // strictly more severe completed outcome (e.g. a prior sync problem) is not masked by it.
   const cond = v.condition && v.condition.state ? v.condition : null;
-  const out = (cond && RANK[cond.state] >= RANK[base.state])
+  const out: VaultFace = (cond && rankOf(cond.state) >= rankOf(base.state))
     ? { vault: v.vault, state: cond.state, reason: cond.reason || null, sub: cond.sub || null, installed: cond.installed || null, running, resyncRequired }
     : base;
   // progress rides along ONLY while the run in flight is actually transferring — whatever face the vault wears
@@ -185,7 +293,8 @@ function vaultStateCore(v) {
   return { ...out, running, progress, detail, retryAt, lastSyncedAt: v.lastSyncedAt != null ? v.lastSyncedAt : null };
 }
 
-function baseVaultState(v, transferring, running, resyncRequired) {
+function baseVaultState(v: VaultSignals, transferring: boolean, running: boolean, resyncRequired: boolean): VaultFace {
+  const last = v.lastResult != null ? OUTCOME_STATE[v.lastResult] : undefined;
   // A blocked latch (a resync is owed) is a decision the person must make, even mid-run: it never
   // silently clears and it never reads as green. It outranks the transient "syncing" face.
   //
@@ -196,21 +305,19 @@ function baseVaultState(v, transferring, running, resyncRequired) {
   // sentence that tells them what to actually do. So a self-explaining outcome KEEPS its reason and is lifted
   // to the decision tier the latch belongs to: the cause is named, the repair is still offered, and the
   // sentence for these reasons says the repair is the way back once the cause is dealt with.
-  if (resyncRequired && (v.lastResult == null || OUTCOME_STATE[v.lastResult] == null
-      || RANK[OUTCOME_STATE[v.lastResult].state] < RANK[STATE.NEEDS_DECISION])) {
-    const own = v.lastResult != null && EXPLAINS_ITSELF.has(v.lastResult) ? OUTCOME_STATE[v.lastResult] : null;
-    return { vault: v.vault, state: STATE.NEEDS_DECISION, reason: own ? own.reason : 'needs-repair', running, resyncRequired };
+  if (resyncRequired && (last == null || rankOf(last.state) < rankOf(STATE.NEEDS_DECISION))) {
+    const own = v.lastResult != null && EXPLAINS_ITSELF.has(v.lastResult) ? last : null;
+    return { vault: v.vault, state: STATE.NEEDS_DECISION, reason: own?.reason ?? 'needs-repair', running, resyncRequired };
   }
-  if (v.lastResult != null && OUTCOME_STATE[v.lastResult]) {
-    const m = OUTCOME_STATE[v.lastResult];
+  if (last) {
     // The "syncing" glance shows ONLY while bytes are actually moving (transferring) and nothing unresolved
     // outranks it. A run that is merely dispatched/scanning (running but not transferring) keeps the vault's
     // last real state — a routine no-op tick never flickers "syncing". An unresolved outcome (a decision or a
     // problem) keeps its face even while the next run moves.
-    if (transferring && RANK[m.state] <= RANK[STATE.SYNCING]) {
+    if (transferring && rankOf(last.state) <= rankOf(STATE.SYNCING)) {
       return { vault: v.vault, state: STATE.SYNCING, reason: null, running, resyncRequired };
     }
-    return { vault: v.vault, state: m.state, reason: m.reason || null, running, resyncRequired };
+    return { vault: v.vault, state: last.state, reason: last.reason || null, running, resyncRequired };
   }
   // Configured but no completed run yet. Only an actual transfer reads "syncing"; a dispatched-but-scanning
   // first run stays the calm "waiting to start" — never "syncing" while nothing is transferring, never green.
@@ -220,7 +327,7 @@ function baseVaultState(v, transferring, running, resyncRequired) {
 
 // The per-vault state, plus which credential path the run took ('device' | 'account') when known — a
 // presentation fact carried alongside the state, never an input to it.
-function vaultState(v) {
+function vaultState(v: VaultSignals): VaultStatus {
   const r = vaultStateCore(v);
   if (v && (v.via === 'device' || v.via === 'account')) r.via = v.via;
   return r;
@@ -233,9 +340,9 @@ function vaultState(v) {
 // paused-locked, not a stale "up to date", so the glance agrees with the dispatch gate by construction. An
 // account-path or not-yet-latched vault reads Paused (reason 'locked'). An unresolved item on the vault (a
 // decision or a problem, ranked above PAUSED) still shows: the lock never masks something that needs a person.
-function applyLockOverlay(v, deviceLive) {
+function applyLockOverlay(v: VaultStatus, deviceLive: boolean): VaultStatus {
   if (v.via === 'device' && deviceLive === true) return v; // the device path keeps syncing under the lock, while the identity is live
-  if (RANK[v.state] > RANK[STATE.PAUSED]) return v;        // a decision / problem on the vault outranks the overlay
+  if (rankOf(v.state) > rankOf(STATE.PAUSED)) return v;        // a decision / problem on the vault outranks the overlay
   return { ...v, state: STATE.PAUSED, reason: 'locked' };
 }
 
@@ -252,7 +359,7 @@ function applyLockOverlay(v, deviceLive) {
  * @param {Array}   [s.vaults]          per-vault signals (see vaultState)
  * @returns {{state:string, label:string, reason:(string|null), vaults:Array, condition:(string|null)}}
  */
-function computeStatus(s) {
+function computeStatus(s: StatusSignals): SyncStatus {
   const store = s.hasSecureStore !== false;
   if (!store) {
     return { state: STATE.UNAVAILABLE, label: LABEL[STATE.UNAVAILABLE], reason: 'no-secure-store', vaults: [], condition: 'unavailable' };
@@ -276,7 +383,7 @@ function computeStatus(s) {
   const vaults = s.locked ? rawVaults.map((v) => applyLockOverlay(v, s.deviceLive === true)) : rawVaults;
 
   // Global contributors, each carrying the reason that drives its wording.
-  const contributors = [];
+  const contributors: Contributor[] = [];
   // A helper that has given up (crash-loop ceiling) is a problem, and must never hide behind a calm
   // face. It outranks everything below and is surfaced until a deliberate restart.
   if (s.crashLoopLatched) contributors.push({ state: STATE.SYNC_PROBLEM, reason: 'sync-stopped' });
@@ -294,9 +401,9 @@ function computeStatus(s) {
 
   // The aggregate is the highest-precedence contributor; ties keep the first seen (global before
   // per-vault only where ranks are equal, which does not change the surfaced severity).
-  let winner = { state: STATE.UP_TO_DATE, reason: null };
+  let winner: Contributor = { state: STATE.UP_TO_DATE, reason: null };
   for (const c of contributors) {
-    if (RANK[c.state] > RANK[winner.state]) winner = c;
+    if (rankOf(c.state) > rankOf(winner.state)) winner = c;
   }
   return {
     state: winner.state,
@@ -331,13 +438,15 @@ function computeStatus(s) {
  * rule that keeps file names out of the live transfer progress. So the boundary is made explicit here, in one
  * function both renderer paths go through, rather than left to each caller to remember.
  */
-function publicStatus(model) {
+function publicStatus(model: SyncStatus): PublicStatus {
   if (!model || typeof model !== 'object') return model;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- named only to leave it out of `rest`
   const { detail, ...rest } = model;
   return {
     ...rest,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- named only to leave it out
     vaults: Array.isArray(model.vaults) ? model.vaults.map(({ detail: _d, ...v }) => v) : [],
   };
 }
 
-module.exports = { STATE, RANK, LABEL, OUTCOME_STATE, EXPLAINS_ITSELF, vaultState, computeStatus, publicStatus };
+export { STATE, RANK, LABEL, OUTCOME_STATE, EXPLAINS_ITSELF, vaultState, computeStatus, publicStatus };

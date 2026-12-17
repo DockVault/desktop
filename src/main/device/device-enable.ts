@@ -82,7 +82,7 @@ async function runDeviceSetup(io: DeviceSetupIo, vault: EnableVault): Promise<Se
  * caller that separates "set this computer up" from "grant a vault" (the setup wizard) reads the same truths.
  * @param {object} io  the probe / readStatus / confirmSwitchServer / forget / promptLabel / register members
  */
-async function runDeviceRegistration(io: DeviceSetupIo): Promise<RegistrationResult> {
+async function runDeviceRegistration(io: Omit<DeviceSetupIo, 'grantVault'>): Promise<RegistrationResult> {
   let probeReason: string | undefined;
   try { probeReason = (await io.probe()).reason; } catch { probeReason = 'indeterminate'; } // could not verify -> account path, honest
   let secretStatus: string;
@@ -131,7 +131,7 @@ async function runDeviceRegistration(io: DeviceSetupIo): Promise<RegistrationRes
  * @param {object} io  the grantVault member
  * @param {{vaultId:string, vaultName:string, hasPassword:boolean}} vault
  */
-async function runDeviceGrant(io: DeviceSetupIo, vault: EnableVault): Promise<SetupOutcome> {
+async function runDeviceGrant(io: Pick<DeviceSetupIo, 'grantVault'>, vault: EnableVault): Promise<SetupOutcome> {
   const g = await io.grantVault({ vaultId: vault.vaultId, vaultName: vault.vaultName, hasPassword: !!vault.hasPassword });
   // A granted vault is on the device path. `recordFailed` means the SERVER grant succeeded but the local record
   // write did not — surface it as a distinct outcome (not a silent 'granted') so the person is told the setup

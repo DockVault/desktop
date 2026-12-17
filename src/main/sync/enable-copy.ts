@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Human copy for the enable-sync flow, kept in one place so the wording is consistent and reviewable.
  * Every refusal says plainly what to do next and never blames the person; the cloud-storage case is a
@@ -7,8 +5,27 @@
  * land on the computer.
  */
 
+/** The result of the device step, as device-enable.ts returns it. */
+export interface DeviceStepResult {
+  via?: string;
+  outcome?: string;
+  reason?: string | null;
+  switched?: boolean;
+}
+
+export interface DeviceStepContext {
+  vaultName?: string | undefined;
+  otherServer?: string | undefined;
+  hasPassword?: boolean | undefined;
+}
+
+export interface DeviceStepCopy {
+  tone: 'ok' | 'info' | 'todo' | 'sign-in';
+  message: string;
+}
+
 // Refusal reasons (from the folder classifier) → a short, non-blaming, actionable sentence.
-const REFUSE_COPY = Object.freeze({
+const REFUSE_COPY: Readonly<Record<string, string>> = Object.freeze({
   'filesystem-root': "That's a whole drive. Pick a folder inside it instead, like a folder in Documents.",
   'home-root-or-above': "That's your whole home folder — pick a folder inside it instead, like Documents.",
   'app-data-dir': 'That folder belongs to DockVault. Pick a folder of your own.',
@@ -18,7 +35,7 @@ const REFUSE_COPY = Object.freeze({
   'no-folder': 'No folder was chosen.',
 });
 
-function refuseMessage(reason) {
+function refuseMessage(reason: string): string {
   return REFUSE_COPY[reason] || "That folder can't be used for sync. Please pick another folder.";
 }
 
@@ -30,20 +47,20 @@ const CLOUD_SERVICES = Object.freeze([
   { re: /icloud|clouddocs/i, name: 'iCloud Drive' },
 ]);
 
-function cloudServiceName(p) {
+function cloudServiceName(p: unknown): string {
   const s = String(p || '');
   for (const c of CLOUD_SERVICES) if (c.re.test(s)) return c.name;
   return 'a cloud storage app';
 }
 
-function cloudWarnMessage(service) {
+function cloudWarnMessage(service: string): string {
   return `This folder is inside ${service}. Syncing here can cause conflicts because two apps would sync the same files. We recommend a folder outside your cloud storage.`;
 }
 
 // Two-way consent: this is a bidirectional sync, so the person must know BOTH directions — vault
 // files are copied here readable, AND anything in this folder is uploaded into the (server-readable)
 // vault. When the folder already holds files, say plainly that those existing files will be uploaded.
-function consentMessage(vaultName, folder, opts = {}) {
+function consentMessage(vaultName: string, folder: string, opts: { nonEmpty?: boolean } = {}): string {
   let m = `DockVault will sync ${vaultName} with ${folder} on this computer, both ways: files in your vault are kept here as readable copies, and files you put in this folder are uploaded into the vault.`;
   if (opts && opts.nonEmpty) m += ` ${folder} already contains files — those will be uploaded into ${vaultName}.`;
   return m;
@@ -56,7 +73,7 @@ const LOCK_DISCLOSURE = 'This computer keeps syncing even when the screen is loc
 // The reassurance every fail-soft device-step outcome shares: the vault's sync config is already saved, so it
 // keeps syncing on the account session regardless of what the device step did — no result is ever a dead end.
 const SYNCS_ON = 'keeps syncing using your account sign-in';
-const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const cap = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 /**
  * Human copy for the result of the device step (runDeviceSetup). Returns { tone, message }:
@@ -71,8 +88,8 @@ const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
  * @param {{vaultName?:string, otherServer?:string, hasPassword?:boolean}} [ctx]
  * @returns {{tone:'ok'|'info'|'todo'|'sign-in', message:string}}
  */
-function deviceOutcomeCopy(result, ctx = {}) {
-  const r = result || {};
+function deviceOutcomeCopy(result: DeviceStepResult | null | undefined, ctx: DeviceStepContext = {}): DeviceStepCopy {
+  const r: DeviceStepResult = result || {};
   const vault = (ctx && ctx.vaultName) || 'this vault';
   const trailing = `It ${SYNCS_ON}.`; // a self-contained sentence; "it" = the vault, so no name is required
 
@@ -143,7 +160,7 @@ function deviceOutcomeCopy(result, ctx = {}) {
   }
 }
 
-module.exports = {
+export {
   refuseMessage, cloudServiceName, cloudWarnMessage, consentMessage, REFUSE_COPY,
   deviceOutcomeCopy, LOCK_DISCLOSURE,
 };

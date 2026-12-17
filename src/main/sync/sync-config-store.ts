@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Persist the per-vault sync configuration to disk in the app's data directory, wrapped by the OS
  * secret store when one is available.
@@ -16,19 +14,28 @@
  * unexpected or credential-adjacent field back into the running app.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { makeConfigEntry, assertCredFree } = require('./sync-config');
+import fs from 'node:fs';
+import path from 'node:path';
+import type { SafeStorageLike } from '../utils/token-store';
+import { makeConfigEntry, assertCredFree } from './sync-config';
+import type { SyncConfigEntry } from './sync-config';
+
+export type ConfigStatus = 'absent' | 'ok' | 'undecryptable' | 'unparseable' | 'unreadable-io';
+
+export interface ConfigRead {
+  status: ConfigStatus;
+  entries: SyncConfigEntry[];
+}
 
 const FILE = 'sync-config.json';
 const FILE_MODE = 0o600; // owner read/write only (honoured on POSIX; NTFS uses its own ACLs)
 
-function configPath(dir) { return path.join(dir, FILE); }
+function configPath(dir: string): string { return path.join(dir, FILE); }
 
 // Rebuild each raw entry through the credential-free constructor; drop anything that does not
 // validate (a corrupt or tampered row is skipped, never crashes boot and never leaks a bad field in).
-function sanitize(list) {
-  const out = [];
+function sanitize(list: unknown): SyncConfigEntry[] {
+  const out: SyncConfigEntry[] = [];
   for (const raw of Array.isArray(list) ? list : []) {
     try { out.push(makeConfigEntry(raw)); } catch { /* drop an invalid/tampered entry */ }
   }
@@ -43,12 +50,12 @@ function sanitize(list) {
  * plaintext on the next save.
  * @returns {{status:'absent'|'ok'|'undecryptable'|'unparseable'|'unreadable-io', entries:Array}}
  */
-function readConfigState(safeStorage, dir) {
-  let text;
+function readConfigState(safeStorage: SafeStorageLike | null | undefined, dir: string): ConfigRead {
+  let text: string;
   try { text = fs.readFileSync(configPath(dir), 'utf8'); }
-  catch (e) { return { status: (e && e.code === 'ENOENT') ? 'absent' : 'unreadable-io', entries: [] }; }
-  let env;
-  try { env = JSON.parse(text); } catch { return { status: 'unparseable', entries: [] }; }
+  catch (e) { return { status: ((e as { code?: unknown } | null)?.code === 'ENOENT') ? 'absent' : 'unreadable-io', entries: [] }; }
+  let env: { enc?: unknown; data?: unknown } | null;
+  try { env = JSON.parse(text) as { enc?: unknown; data?: unknown } | null; } catch { return { status: 'unparseable', entries: [] }; }
   if (env && env.enc === true) {
     if (!safeStorage || !safeStorage.isEncryptionAvailable || !safeStorage.isEncryptionAvailable()) {
       return { status: 'undecryptable', entries: [] }; // encrypted on disk, but no secret store this boot
@@ -66,7 +73,7 @@ function readConfigState(safeStorage, dir) {
 }
 
 // An existing file we could not read — never to be treated as absent, never to be overwritten.
-function isUnreadable(status) {
+function isUnreadable(status: string): boolean {
   return status === 'undecryptable' || status === 'unparseable' || status === 'unreadable-io';
 }
 
@@ -75,7 +82,7 @@ function isUnreadable(status) {
  * thrown boot error). Use readConfigState when the caller must distinguish the two — the save path
  * and the enable flow do, so they never overwrite an unreadable file.
  */
-function loadConfig(safeStorage, dir) {
+function loadConfig(safeStorage: SafeStorageLike | null | undefined, dir: string): SyncConfigEntry[] {
   return readConfigState(safeStorage, dir).entries;
 }
 
@@ -87,10 +94,10 @@ function loadConfig(safeStorage, dir) {
  * encrypted to plaintext. Writes a temp file then renames, so a crash mid-write cannot truncate the
  * live file. Returns { encrypted }; throws with code CONFIG_UNREADABLE when refusing.
  */
-function saveConfig(safeStorage, dir, list) {
+function saveConfig(safeStorage: SafeStorageLike | null | undefined, dir: string, list: unknown): { encrypted: boolean } {
   const cur = readConfigState(safeStorage, dir);
   if (isUnreadable(cur.status)) {
-    const err = new Error('the existing sync configuration could not be read; refusing to overwrite it');
+    const err = new Error('the existing sync configuration could not be read; refusing to overwrite it') as Error & { code?: string; status?: string };
     err.code = 'CONFIG_UNREADABLE';
     err.status = cur.status;
     throw err;
@@ -99,7 +106,7 @@ function saveConfig(safeStorage, dir, list) {
   for (const e of clean) assertCredFree(e);
   const json = JSON.stringify(clean);
   const encAvailable = !!(safeStorage && safeStorage.isEncryptionAvailable && safeStorage.isEncryptionAvailable());
-  const env = encAvailable
+  const env = safeStorage && encAvailable
     ? { v: 1, enc: true, data: safeStorage.encryptString(json).toString('base64') }
     : { v: 1, enc: false, data: json };
   fs.mkdirSync(dir, { recursive: true });
@@ -111,4 +118,4 @@ function saveConfig(safeStorage, dir, list) {
   return { encrypted: encAvailable };
 }
 
-module.exports = { loadConfig, saveConfig, readConfigState, isUnreadable, configPath, FILE };
+export { loadConfig, saveConfig, readConfigState, isUnreadable, configPath, FILE };

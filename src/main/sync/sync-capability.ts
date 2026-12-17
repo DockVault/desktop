@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Does this server support syncing from a computer at all? Answered at setup time, BEFORE anyone signs
  * in, so a person is told plainly up front instead of finding out when sync fails later.
@@ -16,8 +14,14 @@
  * twin for the setup screen. Nothing is sent but a GET; nothing is read from the body.
  */
 
-async function probeSyncCapability(serverOrigin, { httpJson }) {
-  let res;
+import type { HttpJson, HttpJsonResponse } from '../network/http-json';
+
+export interface SyncCapability {
+  kind: 'supported' | 'unsupported' | 'unknown';
+}
+
+async function probeSyncCapability(serverOrigin: string, { httpJson }: { httpJson: HttpJson }): Promise<SyncCapability> {
+  let res: HttpJsonResponse;
   try {
     res = await httpJson(`${serverOrigin}/devices`, { method: 'GET', headers: { Accept: 'application/json' } });
   } catch { return { kind: 'unknown' }; }
@@ -28,11 +32,11 @@ async function probeSyncCapability(serverOrigin, { httpJson }) {
     // A 200 with a real device list would mean an unauthenticated device route — not a vault behaviour, but the
     // route being there is still the fact asked for. Anything else answering 200 (an index page, a captive
     // front) is not a signal either way.
-    let body = null;
-    try { body = await res.json(); } catch { body = null; }
+    let body: { devices?: unknown } | null;
+    try { body = (await res.json()) as { devices?: unknown } | null; } catch { body = null; }
     return { kind: body && typeof body === 'object' && Array.isArray(body.devices) ? 'supported' : 'unknown' };
   }
   return { kind: 'unknown' };
 }
 
-module.exports = { probeSyncCapability };
+export { probeSyncCapability };

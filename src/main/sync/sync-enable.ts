@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The enable-sync flow, as one testable sequence. The main process supplies the input/output surface
  * (list the vaults, present the pickers and dialogs, resolve + create the folder, persist) as injected
@@ -19,8 +17,57 @@
  * refused-then-abandoned pick leaves no config behind.
  */
 
-const { remotePathForVault, makeConfigEntry, classifyLocalTarget } = require('./sync-config');
-const relink = require('./relink');
+import { remotePathForVault, makeConfigEntry, classifyLocalTarget } from './sync-config';
+import type { ClassifyContext, SyncConfigEntry } from './sync-config';
+import * as relink from './relink';
+import type { PickedMarker, PickMessage, PickVerdict } from './relink';
+
+/** A vault offered in the picker. */
+export interface VaultChoice {
+  vaultId: string;
+  vaultName: string;
+  hasPassword?: boolean;
+  configured?: boolean;
+}
+
+/** Who else can reach a folder. */
+export interface FolderSharing {
+  shares: string[];
+  denies: string[];
+}
+
+/** What marking a folder returned. */
+export interface FolderMark {
+  syncId: string;
+  markerId?: string | null;
+}
+
+/** Every side effect of the enable flow. The members marked optional turn their step off when absent. */
+export interface EnableFlowIo {
+  listVaults(): Promise<VaultChoice[]>;
+  pickVault(vaults: VaultChoice[]): Promise<VaultChoice | null>;
+  pickFolder(): Promise<string | null>;
+  resolveReal(folder: string): string;
+  classifyCtx(vaultId: string): ClassifyContext;
+  confirmCloud(folder: string): Promise<boolean>;
+  inspectFolderSharing?: ((folder: string) => Promise<FolderSharing | null>) | undefined;
+  confirmMakePrivate(info: { folder: string } & FolderSharing): Promise<'make-private' | 'choose-different' | 'cancel'>;
+  makePrivate?: ((folder: string) => Promise<{ ok: boolean; reason?: string }>) | undefined;
+  isNonEmptyDir?: ((folder: string) => boolean) | undefined;
+  confirmConsent(info: { vaultId: string; vaultName: string; folder: string; nonEmpty: boolean }): Promise<boolean | 'choose-different'>;
+  readMarker?: ((folder: string) => PickedMarker) | undefined;
+  knownFolderFor?: ((vaultId: string) => string | null) | undefined;
+  vaultNameFor?: ((vaultId: string) => string | null) | undefined;
+  confirmReuse?: ((info: PickMessage & { reuse: PickVerdict; folder: string }) => Promise<boolean | 'choose-different'>) | undefined;
+  ensureFolder(folder: string): void;
+  markFolder?: ((folder: string, vaultId: string) => FolderMark | string | null) | undefined;
+  onRefuse(reason: string): void | Promise<void>;
+  save(entry: SyncConfigEntry): void | Promise<void>;
+}
+
+export type EnableFlowResult =
+  | { enabled: true; entry: SyncConfigEntry }
+  | { enabled: false; cancelled?: boolean; reason?: string; vaultName?: string };
 
 /**
  * @param {object} io injected input/output surface
@@ -43,7 +90,7 @@ const relink = require('./relink');
  * @param {(entry:object) => (void|Promise<void>)} io.save  persist the accepted entry
  * @returns {Promise<{enabled:boolean, entry?:object, cancelled?:boolean, reason?:string}>}
  */
-async function runEnableFlow(io) {
+async function runEnableFlow(io: EnableFlowIo): Promise<EnableFlowResult> {
   const vaults = await io.listVaults();
   if (!Array.isArray(vaults) || vaults.length === 0) return { enabled: false, reason: 'no-standard-vaults' };
 
@@ -58,7 +105,7 @@ async function runEnableFlow(io) {
   // Derive + validate the remote from the chosen vault BEFORE any folder pick or consent. A name that
   // cannot be a safe single path segment ('/'|'\'|control char) then fails SPECIFICALLY and early,
   // never with a generic dead-end after the person has already consented.
-  let remotePath;
+  let remotePath: string;
   try { remotePath = remotePathForVault(vault.vaultName); }
   catch { return { enabled: false, reason: 'bad-vault-name', vaultName: vault.vaultName }; }
 
@@ -133,7 +180,7 @@ async function runEnableFlow(io) {
     // The folder gets its identity now: a hidden marker in its root carrying a fresh sync id (folder-marker.js),
     // so a later rename or move is followed by the marker, never guessed from the path. A marker already there
     // for this same vault (the folder was synced before) is kept, so its identity stays stable across set-ups.
-    let mark = null;
+    let mark: FolderMark | string | null = null;
     if (typeof io.markFolder === 'function') {
       try { mark = io.markFolder(resolved, vault.vaultId); } catch { mark = null; }
       if (!mark) { await io.onRefuse('folder-problem'); continue; } // a folder that refuses the marker is re-picked, never a dead end
@@ -147,4 +194,4 @@ async function runEnableFlow(io) {
   }
 }
 
-module.exports = { runEnableFlow };
+export { runEnableFlow };

@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Which vaults may be offered for sync-to-a-folder.
  *
@@ -11,15 +9,35 @@
  * unknown, ambiguous, or missing a tier is excluded.
  */
 
+/** One vault as the server's list gives it. Every field is checked before use. */
+export interface RawVault {
+  id?: unknown;
+  name?: unknown;
+  vault_type?: unknown;
+  type?: unknown;
+  has_password?: unknown;
+  password_protected?: unknown;
+  requires_password?: unknown;
+}
+
+/** A Standard vault, safe to offer for sync. */
+export interface StandardVault {
+  vaultId: string;
+  vaultName: string;
+  hasPassword: boolean;
+}
+
+export type VaultListFetch = (url: string, init: { method: string; headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
 // Read the server-authoritative tier from a vault record. The server names it `vault_type`; the
 // reused UI also carries a normalized `type`. Accept either, but only a string tier counts.
-function vaultTier(v) {
+function vaultTier(v: RawVault | null | undefined): string | null {
   const t = v && (v.vault_type != null ? v.vault_type : v.type);
   return typeof t === 'string' ? t : null;
 }
 
 // A vault is eligible only when the server explicitly marks it Standard.
-function isStandardVault(v) {
+function isStandardVault(v: RawVault | null | undefined): boolean {
   return vaultTier(v) === 'standard';
 }
 
@@ -28,14 +46,14 @@ function isStandardVault(v) {
 // This direction is load-bearing — a protected vault minted WITHOUT its held password makes the server
 // treat it like a wrong password: it returns 400 and burns an attempt on a rate limiter it SHARES with
 // the web UI's vault-open, so an unknown protection status must never lead to a password-less mint.
-function vaultHasPassword(v) {
+function vaultHasPassword(v: RawVault | null | undefined): boolean {
   const h = v && (v.has_password != null ? v.has_password : (v.password_protected != null ? v.password_protected : v.requires_password));
   return h === false ? false : true;
 }
 
 // Filter a raw vault list to the Standard-eligible set (fail-closed: zk/unknown/missing excluded).
-function filterStandardVaults(list) {
-  return (Array.isArray(list) ? list : []).filter(isStandardVault);
+function filterStandardVaults(list: unknown): RawVault[] {
+  return (Array.isArray(list) ? (list as RawVault[]) : []).filter(isStandardVault);
 }
 
 /**
@@ -50,7 +68,7 @@ function filterStandardVaults(list) {
  * @param {(url:string, init:object)=>Promise<{ok:boolean,status:number,json:()=>Promise<any>}>} fetchFn
  * @returns {Promise<{vaults:Array<{vaultId:string, vaultName:string, hasPassword:boolean}>, someExcluded:boolean}>}
  */
-async function fetchStandardVaults({ serverOrigin, sessionToken }, fetchFn) {
+async function fetchStandardVaults({ serverOrigin, sessionToken }: { serverOrigin?: string | null | undefined; sessionToken?: string | null | undefined }, fetchFn: VaultListFetch): Promise<{ vaults: StandardVault[]; someExcluded: boolean }> {
   if (!serverOrigin || !sessionToken) throw new Error('the vault list needs a server origin and an account session');
   const url = `${String(serverOrigin).replace(/\/+$/, '')}/vaults`;
   const res = await fetchFn(url, { method: 'GET', headers: { Authorization: `Bearer ${sessionToken}` } });
@@ -59,15 +77,15 @@ async function fetchStandardVaults({ serverOrigin, sessionToken }, fetchFn) {
     // 5xx/429 reads as a RETRYABLE transport/server condition (a calm "vault list unavailable"), and a 401/403 as
     // an expired session ('no-session' → sign in) — never as our-side 'internal-error'. Both the transport test
     // and the 401/403 split key on e.status, and a status buried only in the message is invisible to them.
-    const err = new Error(`could not load the vault list (status ${res ? res.status : 'none'})`);
+    const err = new Error(`could not load the vault list (status ${res ? res.status : 'none'})`) as Error & { status?: number };
     if (res && typeof res.status === 'number') err.status = res.status;
     throw err;
   }
-  const body = await res.json();
+  const body = (await res.json()) as unknown[] | { vaults?: unknown[]; data?: unknown[]; items?: unknown[] } | null;
   const arr = Array.isArray(body) ? body : ((body && (body.vaults || body.data || body.items)) || []);
   // Filter on the RAW records (server tier), then expose only id + name for the picker.
   const vaults = filterStandardVaults(arr)
-    .filter((v) => v && typeof v.id === 'string' && typeof v.name === 'string')
+    .filter((v): v is RawVault & { id: string; name: string } => v && typeof v.id === 'string' && typeof v.name === 'string')
     // `hasPassword` (fail-safe true) rides along so the mint path can refuse to mint a protected vault
     // without a held password — the server-authoritative protection flag, resolved here, not client-side.
     .map((v) => ({ vaultId: v.id, vaultName: v.name, hasPassword: vaultHasPassword(v) }));
@@ -78,4 +96,4 @@ async function fetchStandardVaults({ serverOrigin, sessionToken }, fetchFn) {
   return { vaults, someExcluded };
 }
 
-module.exports = { vaultTier, isStandardVault, vaultHasPassword, filterStandardVaults, fetchStandardVaults };
+export { vaultTier, isStandardVault, vaultHasPassword, filterStandardVaults, fetchStandardVaults };

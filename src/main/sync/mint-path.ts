@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Which credential path a sync run takes — and the rule that it never changes mid-run.
  *
@@ -31,19 +29,49 @@
  * path. The server re-asserts the tier on every mint regardless; this is the local defence in depth.
  */
 
-const { remotePathForVault } = require('./sync-config');
+import type { MyGrant } from '../device/device-grant';
+import { remotePathForVault } from './sync-config';
+
+/** Whose identity a run syncs on: this computer's own, or the account session. */
+export type CredentialPath = 'device' | 'account';
+
+export type GrantList = { ok: true; grants: MyGrant[] } | { ok: false; reason: string };
+
+/** Whether this computer ever recorded a grant for the vault. */
+export interface GrantRecord {
+  status: string | undefined;
+  hasEntry: boolean;
+}
+
+export type MintDecision =
+  | { ok: true; via: 'account' }
+  | { ok: true; via: 'device'; grant: MyGrant }
+  | { ok: false; reason: string };
+
+export type MintChoice =
+  | { ok: true; via: 'account' }
+  | { ok: true; via: 'device'; remotePath: string; vaultName: string | null }
+  | { ok: false; reason: string };
+
+/** The injected reads behind the per-run choice. */
+export interface MintPathIo {
+  readSecret(): { status: string } | null | undefined;
+  listGrants(): Promise<GrantList>;
+  readGrantRecord(): { status: string; meta?: object | null } | null | undefined;
+  backfill?(vaultId: string): Promise<{ name?: unknown; vaultType?: unknown; hasPassword?: unknown } | null | undefined>;
+}
 
 // The server answers after which this computer's identity is OVER: removed by the owner, or expired. The local
 // secret is then wiped (it can never be presented again), the state database is left alone (a relationship end
 // wipes no synced data), and the recorded grant details stay for the next set-up. A suspension is deliberately
 // NOT here — it is reversible on the server, so the identity is kept for its restore.
-const IDENTITY_ENDED_REASONS = Object.freeze(['device-revoked', 'device-expired']);
-function identityEndedBy(reason) { return IDENTITY_ENDED_REASONS.includes(reason); }
+const IDENTITY_ENDED_REASONS: readonly unknown[] = Object.freeze(['device-revoked', 'device-expired']);
+function identityEndedBy(reason: unknown): boolean { return IDENTITY_ENDED_REASONS.includes(reason); }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The server's rename-proof machine form of a vault's directory, validated as one safe segment. */
-function deviceRemotePath(vaultId) {
+function deviceRemotePath(vaultId: unknown): string {
   if (typeof vaultId !== 'string' || !UUID.test(vaultId)) throw new Error('a device sync remote path needs the vault id');
   return remotePathForVault('vault_' + vaultId.toLowerCase());
 }
@@ -53,7 +81,7 @@ function deviceRemotePath(vaultId) {
  * (consulted only when the secret is 'ok'); `record` is the local grant record read
  * ({ status, hasEntry }). Returns { ok:true, via:'device'|'account', grant? } or { ok:false, reason }.
  */
-function decideMintPath({ secretStatus, grants, record, vaultId }) {
+function decideMintPath({ secretStatus, grants, record, vaultId }: { secretStatus: string | undefined; grants?: GrantList | null | undefined; record?: GrantRecord | null | undefined; vaultId: string }): MintDecision {
   if (secretStatus === 'unreadable') return { ok: false, reason: 'device-secret-unreadable' };
   // A rotation cut off mid-flight, not yet reconciled against the account's device list: the held secret is
   // withheld (it MAY be retired), but this is a calm "being re-checked" — never the terminal retired 'stale'
@@ -99,6 +127,9 @@ function decideMintPath({ secretStatus, grants, record, vaultId }) {
  * mid-run fails that run closed on its own path instead of quietly finishing on the other.
  */
 class MintPathSelector {
+  private readonly _io: MintPathIo;
+  private readonly _latched: Map<string, CredentialPath>;
+
   /**
    * @param {object} io
    * @param {() => {status:string}} io.readSecret            readDeviceSecret bound to the app's store
@@ -107,7 +138,7 @@ class MintPathSelector {
    * @param {(vaultId:string) => Promise<{name:string,vaultType:string,hasPassword:boolean}|null>} [io.backfill]
    *   fill in a grant's missing details from a live account session (and record them); null when it cannot
    */
-  constructor(io = {}) {
+  constructor(io: MintPathIo = {} as MintPathIo) {
     this._io = io;
     this._latched = new Map(); // vaultId -> 'device' | 'account'
   }
@@ -116,18 +147,21 @@ class MintPathSelector {
    * Decide the path for a run of `vaultId` and latch it. Resolves the decision; on the device path it
    * also carries the id-keyed remote path and the recorded display name (null when unknown).
    */
-  async begin(vaultId) {
+  async begin(vaultId: string): Promise<MintChoice> {
     this._latched.delete(vaultId);
-    let secretStatus;
-    try { secretStatus = (this._io.readSecret() || {}).status; } catch { secretStatus = 'unreadable'; }
-    let grants = null;
-    let record = null;
+    let secretStatus: string | undefined;
+    try { secretStatus = this._io.readSecret()?.status; } catch { secretStatus = 'unreadable'; }
+    let grants: GrantList | null = null;
+    let record: GrantRecord | null = null;
     if (secretStatus === 'ok') {
-      try { grants = await this._io.listGrants(); } catch (e) { grants = { ok: false, reason: (e && typeof e.reason === 'string' && e.reason) || 'device-request-refused' }; }
+      try { grants = await this._io.listGrants(); } catch (err) {
+        const e = err as { reason?: unknown } | null;
+        grants = { ok: false, reason: (e && typeof e.reason === 'string' && e.reason) || 'device-request-refused' };
+      }
     }
     if (secretStatus === 'ok' || secretStatus === 'absent') {
       try {
-        const r = this._io.readGrantRecord() || {};
+        const r: { status?: string; meta?: object | null } = this._io.readGrantRecord() || {};
         const readable = r.status === 'ok' || r.status === 'absent';
         record = { status: readable ? r.status : 'unreadable', hasEntry: readable && !!(r.meta && Object.prototype.hasOwnProperty.call(r.meta, vaultId)) };
       } catch { record = { status: 'unreadable', hasEntry: false }; }
@@ -135,17 +169,18 @@ class MintPathSelector {
     let d = decideMintPath({ secretStatus, grants, record, vaultId });
     // A grant whose details are not known here: try ONE backfill from an account session, then decide
     // again with the filled-in details. No session, or nothing usable, leaves it waiting (not failed).
-    if (!d.ok && d.reason === 'grant-details-pending' && typeof this._io.backfill === 'function') {
-      let m = null;
+    if (!d.ok && d.reason === 'grant-details-pending' && grants?.ok && typeof this._io.backfill === 'function') {
+      let m: Awaited<ReturnType<NonNullable<MintPathIo['backfill']>>>;
       try { m = await this._io.backfill(vaultId); } catch { m = null; }
       if (m && typeof m === 'object' && typeof m.vaultType === 'string') {
-        const filled = grants.grants.map((x) => (x && x.vaultId === vaultId ? { ...x, name: typeof m.name === 'string' ? m.name : null, vaultType: m.vaultType, hasPassword: !!m.hasPassword, metaKnown: true } : x));
+        const details = { name: typeof m.name === 'string' ? m.name : null, vaultType: m.vaultType, hasPassword: !!m.hasPassword, metaKnown: true };
+        const filled = grants.grants.map((x) => (x && x.vaultId === vaultId ? { ...x, ...details } : x));
         d = decideMintPath({ secretStatus, grants: { ok: true, grants: filled }, record, vaultId });
       }
     }
     if (!d.ok) return d;
     if (d.via === 'device') {
-      let remotePath;
+      let remotePath: string;
       try { remotePath = deviceRemotePath(vaultId); } catch { return { ok: false, reason: 'bad-vault-name' }; }
       this._latched.set(vaultId, 'device');
       return { ok: true, via: 'device', remotePath, vaultName: (d.grant && typeof d.grant.name === 'string' && d.grant.name) || null };
@@ -155,10 +190,10 @@ class MintPathSelector {
   }
 
   /** The latched path for an in-progress run, or null when no run of this vault has begun. */
-  current(vaultId) { return this._latched.get(vaultId) || null; }
+  current(vaultId: string): CredentialPath | null { return this._latched.get(vaultId) || null; }
 
   /** The run is over (any terminal outcome): forget its choice so the next run decides afresh. */
-  end(vaultId) { this._latched.delete(vaultId); }
+  end(vaultId: string): void { this._latched.delete(vaultId); }
 }
 
-module.exports = { decideMintPath, deviceRemotePath, MintPathSelector, identityEndedBy, IDENTITY_ENDED_REASONS };
+export { decideMintPath, deviceRemotePath, MintPathSelector, identityEndedBy, IDENTITY_ENDED_REASONS };

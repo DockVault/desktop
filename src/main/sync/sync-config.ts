@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Pure helpers for enabling sync of a Standard vault to a local folder — the rules, with no IO. The
  * main process performs the native folder pick, resolves symlinks, sets permissions, wraps the store
@@ -21,7 +19,33 @@
  * credential is minted fresh per run over the private channel and is NEVER persisted here.
  */
 
-const path = require('node:path');
+import path from 'node:path';
+
+/** One vault's sync settings as they are stored. It never holds a credential. */
+export interface SyncConfigEntry {
+  vaultId: string;
+  vaultName: string;
+  localFolder: string;
+  remotePath: string;
+  enabled: boolean;
+  consented: boolean;
+  syncId?: string;
+  movedFrom?: string;
+  markerId?: string;
+  lastRemotePath?: string;
+}
+
+/** What a chosen folder is checked against. */
+export interface ClassifyContext {
+  home?: string;
+  userData?: string;
+  refuseRoots?: string[];
+  existingFolders?: string[];
+  cloudMarkers?: readonly RegExp[];
+  caseInsensitive?: boolean;
+}
+
+export type FolderVerdict = { ok: true; warn?: string } | { ok: false; reason: string };
 
 // The only fields the persisted config may carry. Anything credential-adjacent is rejected outright.
 const CONFIG_FIELDS = Object.freeze(['vaultId', 'vaultName', 'localFolder', 'remotePath', 'enabled', 'consented', 'syncId', 'movedFrom', 'markerId', 'lastRemotePath']);
@@ -35,7 +59,7 @@ const FORBIDDEN_CONFIG_FIELDS = Object.freeze([
 ]);
 
 // A path segment is unsafe if empty, a traversal marker, or carries a separator, null, or control char.
-function isUnsafeSegment(seg) {
+function isUnsafeSegment(seg: unknown): boolean {
   if (typeof seg !== 'string' || seg.length === 0) return true;
   if (seg === '.' || seg === '..') return true;
   // eslint-disable-next-line no-control-regex
@@ -48,7 +72,7 @@ function isUnsafeSegment(seg) {
  * @param {string} vaultDir the server-canonical vault directory name (from the vault listing)
  * @returns {string} the validated single-segment remote path
  */
-function remotePathForVault(vaultDir) {
+function remotePathForVault(vaultDir: unknown): string {
   if (typeof vaultDir !== 'string') throw new Error('remote path needs the vault directory name');
   // Collapse any accidental separators/dot-segments to their bare parts, then insist it is exactly
   // one safe, non-empty, non-traversal segment — never nested, never root, never a climb.
@@ -56,7 +80,7 @@ function remotePathForVault(vaultDir) {
   if (parts.length !== 1 || isUnsafeSegment(parts[0])) {
     throw new Error('a whole-vault sync targets exactly one vault directory segment');
   }
-  return parts[0];
+  return parts[0] as string;
 }
 
 // ---- local target classification -------------------------------------------------------------
@@ -71,10 +95,10 @@ const CLOUD_MARKERS = Object.freeze([
 // Case-insensitive filesystems (Windows, default macOS volumes) would otherwise let a differently
 // cased path evade a containment check — `C:\Users\x\Docs` vs `...\docs`, or a system-root whose
 // casing differs from the dialog's. When `ci` is set, compare case-folded.
-function fold(p, ci) { return ci ? p.toLowerCase() : p; }
+function fold(p: string, ci: boolean): string { return ci ? p.toLowerCase() : p; }
 
 // True when a and b are the same directory, or one contains the other (either nesting corrupts).
-function overlaps(a, b, ci = false) {
+function overlaps(a: string | null | undefined, b: string | null | undefined, ci = false): boolean {
   if (!a || !b) return false;
   const na = fold(path.resolve(a), ci);
   const nb = fold(path.resolve(b), ci);
@@ -85,7 +109,7 @@ function overlaps(a, b, ci = false) {
 }
 
 // True when `child` is the same as or nested inside `ancestor`.
-function isWithin(child, ancestor, ci = false) {
+function isWithin(child: string | null | undefined, ancestor: string | null | undefined, ci = false): boolean {
   if (!child || !ancestor) return false;
   const c = fold(path.resolve(child), ci);
   const a = fold(path.resolve(ancestor), ci);
@@ -106,7 +130,7 @@ function isWithin(child, ancestor, ci = false) {
  * @param {boolean} [ctx.caseInsensitive] fold case in containment checks (Windows / default macOS)
  * @returns {{ok:boolean, reason?:string, warn?:string}}
  */
-function classifyLocalTarget(resolvedAbs, ctx = {}) {
+function classifyLocalTarget(resolvedAbs: unknown, ctx: ClassifyContext = {}): FolderVerdict {
   if (typeof resolvedAbs !== 'string' || resolvedAbs.trim() === '') return { ok: false, reason: 'no-folder' };
   if (!path.isAbsolute(resolvedAbs)) return { ok: false, reason: 'not-absolute' };
   const target = path.resolve(resolvedAbs);
@@ -138,7 +162,7 @@ function classifyLocalTarget(resolvedAbs, ctx = {}) {
 
 // The system locations a sync folder must never be placed in or under, per platform. Pure so the
 // set is reviewable and testable; the caller passes the current platform and environment.
-function platformRefuseRoots(platform, env = {}) {
+function platformRefuseRoots(platform: string, env: Record<string, string | undefined> = {}): string[] {
   if (platform === 'win32') {
     return [
       env.SystemRoot || env.windir || 'C:\\Windows',
@@ -159,7 +183,7 @@ function platformRefuseRoots(platform, env = {}) {
  * Build a credential-free config record from operational fields only. Throws if any
  * credential-adjacent field is present, so a credential can never be persisted to the config.
  */
-function makeConfigEntry(o = {}) {
+function makeConfigEntry(o: { [K in keyof SyncConfigEntry]?: unknown } = {}): SyncConfigEntry {
   for (const k of Object.keys(o)) {
     if (FORBIDDEN_CONFIG_FIELDS.includes(k)) throw new Error(`config must not carry a credential field: ${k}`);
     if (!CONFIG_FIELDS.includes(k)) throw new Error(`unexpected config field: ${k}`);
@@ -174,7 +198,7 @@ function makeConfigEntry(o = {}) {
   // `syncId` names the marker written in the folder's root, so the folder is known by its identity, not its
   // path. It is optional on read — a config from before markers existed has none and is adopted on its next
   // run — but when present it must be a well-formed id, never a smuggled string.
-  const entry = { vaultId: o.vaultId, vaultName: o.vaultName, localFolder: path.resolve(o.localFolder), remotePath: o.remotePath, enabled: o.enabled !== false, consented: !!o.consented };
+  const entry: SyncConfigEntry = { vaultId: o.vaultId, vaultName: o.vaultName, localFolder: path.resolve(o.localFolder), remotePath: o.remotePath, enabled: o.enabled !== false, consented: !!o.consented };
   if (o.syncId != null) {
     if (typeof o.syncId !== 'string' || !SYNC_ID_RE.test(o.syncId)) throw new Error('config syncId must be a well-formed id');
     entry.syncId = o.syncId.toLowerCase();
@@ -204,7 +228,7 @@ function makeConfigEntry(o = {}) {
 }
 
 // Guard used before persisting or shipping a record anywhere: no credential-adjacent field, ever.
-function assertCredFree(entry) {
+function assertCredFree(entry: unknown): void {
   if (!entry || typeof entry !== 'object') return;
   for (const k of Object.keys(entry)) {
     if (FORBIDDEN_CONFIG_FIELDS.includes(k)) throw new Error(`credential field must never reach the config: ${k}`);
@@ -212,17 +236,17 @@ function assertCredFree(entry) {
 }
 
 // Add or replace the entry for a vault; the store is keyed by vaultId.
-function upsertEntry(list, entry) {
+function upsertEntry(list: SyncConfigEntry[] | null | undefined, entry: SyncConfigEntry): SyncConfigEntry[] {
   assertCredFree(entry);
   const rest = (Array.isArray(list) ? list : []).filter((e) => e.vaultId !== entry.vaultId);
   return [...rest, entry];
 }
 
-function removeEntry(list, vaultId) {
+function removeEntry(list: SyncConfigEntry[] | null | undefined, vaultId: string): SyncConfigEntry[] {
   return (Array.isArray(list) ? list : []).filter((e) => e.vaultId !== vaultId);
 }
 
-module.exports = {
+export {
   CONFIG_FIELDS, FORBIDDEN_CONFIG_FIELDS, CLOUD_MARKERS,
   remotePathForVault, classifyLocalTarget, overlaps, isWithin, platformRefuseRoots,
   makeConfigEntry, assertCredFree, upsertEntry, removeEntry,

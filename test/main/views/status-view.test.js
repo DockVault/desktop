@@ -227,8 +227,8 @@ test('the composed sentence never travels on the channel the vault\'s own web in
   // publicStatus() is what sync.status() hands to any renderer, and it strips each vault's outcome detail
   // because that channel is reachable from the main window. If the status model's reason text were added
   // there, file names would reach the one window that is not ours. It must stay on the gated channel.
-  const model = fs.readFileSync(path.join(root, 'src', 'main', 'sync', 'sync-status-model.js'), 'utf8');
-  const pub = model.slice(model.indexOf('function publicStatus('), model.indexOf('module.exports'));
+  const model = fs.readFileSync(path.join(root, 'src', 'main', 'sync', 'sync-status-model.ts'), 'utf8');
+  const pub = model.slice(model.indexOf('function publicStatus('), model.indexOf('export {'));
   assert.match(pub, /const \{ detail, \.\.\.rest \} = model;/, 'the model-level detail is still stripped');
   assert.match(pub, /map\(\(\{ detail: _d, \.\.\.v \}\) => v\)/, 'and so is every vault\'s');
   assert.ok(!/reasonText|note|sentence/i.test(pub), 'and no composed sentence was added to it');

@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * WHAT A FOLDER HAS ALREADY BEEN USED FOR, decided before anything is written to it.
  *
@@ -27,12 +25,32 @@
  * and what to do; nothing here reads or writes a disk.
  */
 
-const path = require('node:path');
+import path from 'node:path';
+
+/** What reading the folder's marker found (folder-marker.ts readMarker). */
+export interface PickedMarker {
+  kind: string;
+  vaultId?: string;
+  syncId?: string;
+}
+
+export interface PickVerdict {
+  kind: 'fresh' | 'resume' | 'moved' | 'other-vault' | 'unreadable';
+  resetsBaseline: boolean;
+  keepsSyncId: boolean;
+  takesOverMarker: boolean;
+  otherVaultId: string | null;
+}
+
+export interface PickMessage {
+  title: string;
+  detail: string;
+}
 
 /** Same directory, allowing for separator and case differences on the platforms that have them. */
-function samePath(a, b, caseInsensitive = process.platform === 'win32') {
+function samePath(a: unknown, b: unknown, caseInsensitive = process.platform === 'win32'): boolean {
   if (typeof a !== 'string' || typeof b !== 'string' || a === '' || b === '') return false;
-  const norm = (p) => {
+  const norm = (p: string): string => {
     const r = path.resolve(p).replace(/[\\/]+$/, '');
     return caseInsensitive ? r.toLowerCase() : r;
   };
@@ -50,8 +68,8 @@ function samePath(a, b, caseInsensitive = process.platform === 'win32') {
  * @returns {{kind: 'fresh'|'resume'|'moved'|'other-vault'|'unreadable', resetsBaseline: boolean,
  *            keepsSyncId: boolean, takesOverMarker: boolean, otherVaultId: string|null}}
  */
-function classifyPick({ marker, vaultId, folder, knownFolder = null }) {
-  const m = marker && typeof marker === 'object' ? marker : { kind: 'absent' };
+function classifyPick({ marker, vaultId, folder, knownFolder = null }: { marker: PickedMarker | null | undefined; vaultId: string; folder: string; knownFolder?: string | null | undefined }): PickVerdict {
+  const m: PickedMarker = marker && typeof marker === 'object' ? marker : { kind: 'absent' };
   const want = String(vaultId || '').toLowerCase();
   const has = typeof m.vaultId === 'string' ? m.vaultId.toLowerCase() : null;
 
@@ -88,7 +106,7 @@ function classifyPick({ marker, vaultId, folder, knownFolder = null }) {
  * compares everything — and the one case that costs something (taking over another vault's marker) says so
  * plainly rather than being folded in with the rest.
  */
-function pickMessage(verdict, { vaultName = 'this vault', otherVaultName = null } = {}) {
+function pickMessage(verdict: PickVerdict | null | undefined, { vaultName = 'this vault', otherVaultName = null }: { vaultName?: string | undefined; otherVaultName?: string | null | undefined } = {}): PickMessage | null {
   if (!verdict || verdict.kind === 'fresh') return null;
   const other = otherVaultName || 'another vault';
   switch (verdict.kind) {
@@ -117,4 +135,4 @@ function pickMessage(verdict, { vaultName = 'this vault', otherVaultName = null 
   }
 }
 
-module.exports = { classifyPick, pickMessage, samePath };
+export { classifyPick, pickMessage, samePath };

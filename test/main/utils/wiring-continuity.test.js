@@ -99,8 +99,8 @@ test('every preload member a first-party page calls actually exists on the prelo
 // ---------------------------------------------------------------------------------------------
 
 test('the wizard supplies every io member the enable flow reads', () => {
-  const flow = read('src', 'main', 'sync', 'sync-enable.js');
-  const wizard = read('src', 'main', 'sync', 'sync-wizard.js');
+  const flow = read('src', 'main', 'sync', 'sync-enable.ts');
+  const wizard = read('src', 'main', 'sync', 'sync-wizard.ts');
 
   // What the flow reads off its io, taken from the flow itself so a new one is covered the day it is added.
   const wanted = new Set([...flow.matchAll(/\bio\.([a-zA-Z][a-zA-Z0-9]*)/g)].map((m) => m[1]));
@@ -120,7 +120,7 @@ test('the wizard supplies every io member the enable flow reads', () => {
 // So the members behind the re-link consent are named explicitly as well — belt and braces, because this is
 // the exact pair that shipped dead.
 test('the re-use consent is wired, not merely written', () => {
-  const wizard = read('src', 'main', 'sync', 'sync-wizard.js');
+  const wizard = read('src', 'main', 'sync', 'sync-wizard.ts');
   for (const member of ['readMarker', 'confirmReuse', 'knownFolderFor', 'vaultNameFor']) {
     assert.match(wizard, new RegExp(`\\b${member}:`), `the wizard must supply ${member}, or the whole step is skipped`);
   }
@@ -132,7 +132,7 @@ test('the re-use consent is wired, not merely written', () => {
 // The same trap, stated generally: any question the wizard asks must have a view, or the flow stops dead
 // waiting for an answer nobody can give.
 test('every question the wizard asks has something that draws it', () => {
-  const wizard = read('src', 'main', 'sync', 'sync-wizard.js');
+  const wizard = read('src', 'main', 'sync', 'sync-wizard.ts');
   const page = read('src', 'renderer', 'sync-wizard.ts');
   const asked = new Set([...wizard.matchAll(/\bask\(\s*'([a-z-]+)'/g)].map((m) => m[1]));
   assert.ok(asked.size >= 4, `the wizard's questions were found: ${[...asked].join(', ')}`);
