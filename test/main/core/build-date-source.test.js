@@ -28,6 +28,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+// On Windows, `bash` started from PowerShell or cmd is the WSL launcher, which cannot run these scripts. Git
+// brings its own bash, so that one goes first on PATH. It has to be usr/bin: the bash in Git's bin folder puts
+// its own tools ahead of PATH, which would hide the failing `date` one of these tests supplies.
+if (process.platform === 'win32') {
+  const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
+  const tools = path.resolve((git.stdout || '').trim(), '..', '..', '..', 'usr', 'bin');
+  if (git.status === 0 && fs.existsSync(path.join(tools, 'bash.exe'))) process.env.PATH = `${tools}${path.delimiter}${process.env.PATH}`;
+}
+
 const root = path.resolve(__dirname, '..', '..', '..');
 const WORKFLOW = path.join(root, '.github', 'workflows', 'build-installers.yml');
 const yml = fs.readFileSync(WORKFLOW, 'utf8');
