@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * WHICH build is this? — the app's visible build identity.
  *
@@ -40,6 +38,14 @@
  * host, no branch name, no build machine — nothing here would say anything about where it was built.
  */
 
+/** The build identity the app reads out of its own package metadata. */
+export interface Stamp {
+  version: string | null;
+  commit: string | null;
+  date: string | null;
+  stamped: boolean;
+}
+
 // A commit as git writes it: hex, and between an abbreviation and a full object id.
 const COMMIT = /^[0-9a-f]{7,40}$/;
 // A date in ISO order only, so it reads the same to every reader; the value is checked against the
@@ -55,7 +61,7 @@ const VERSION = /^\d{1,6}\.\d{1,6}(\.\d{1,6})?(-[0-9A-Za-z][0-9A-Za-z.-]{0,23})?
 const SHORT = 7;
 
 // Is this a date that exists? `2026-02-31` passes the pattern and no calendar.
-function isRealDate(y, m, d) {
+function isRealDate(y: number, m: number, d: number): boolean {
   const t = new Date(Date.UTC(y, m - 1, d));
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }
@@ -63,14 +69,13 @@ function isRealDate(y, m, d) {
 /**
  * Read the build's identity out of the metadata the build baked in.
  *
- * @param {object} meta  the app's package metadata (`version`, and `buildCommit`/`buildDate` when a
+ * @param meta  the app's package metadata (`version`, and `buildCommit`/`buildDate` when a
  *                       build stamped it). Anything malformed is treated as absent.
- * @returns {{version: string|null, commit: string|null, date: string|null, stamped: boolean}}
- *          `commit` is the SHORT commit, ready to show. `stamped` is whether this build says which
+ * @returns `commit` is the SHORT commit, ready to show. `stamped` is whether this build says which
  *          commit it is — the question the whole module exists to answer.
  */
-function readStamp(meta) {
-  const m = meta && typeof meta === 'object' ? meta : {};
+function readStamp(meta: unknown): Stamp {
+  const m = (meta && typeof meta === 'object' ? meta : {}) as Record<string, unknown>;
   const rawVersion = typeof m.version === 'string' ? m.version.trim() : '';
   const rawCommit = typeof m.buildCommit === 'string' ? m.buildCommit.trim().toLowerCase() : '';
   const rawDate = typeof m.buildDate === 'string' ? m.buildDate.trim() : '';
@@ -89,15 +94,15 @@ function readStamp(meta) {
 // disagree — a footer reading "build not stamped" under an About box that explains nothing, or the
 // reverse, would be the label and the payload contradicting each other on one screen. readStamp keeps
 // `stamped` and a present `commit` in step; this holds for any stamp object, however it was composed.
-const isStamped = (s) => !!(s && typeof s.commit === 'string' && s.commit);
+const isStamped = (s: unknown): boolean => !!(s && typeof (s as { commit?: unknown }).commit === 'string' && (s as { commit: string }).commit);
 
 /**
  * The one line that identifies this build, for anywhere a person reads it — a window footer, an
  * About box, a sentence pasted into a report. Never partial and never blank: an unstamped build gets
  * a line that says it is unstamped, because a missing line reads as a page that failed to load.
  */
-function stampLine(stamp) {
-  const s = stamp && typeof stamp === 'object' ? stamp : {};
+function stampLine(stamp: unknown): string {
+  const s = (stamp && typeof stamp === 'object' ? stamp : {}) as Partial<Stamp>;
   const parts = ['DockVault'];
   if (s.version) parts.push(s.version);
   const tail = isStamped(s)
@@ -116,9 +121,20 @@ function stampLine(stamp) {
  * claim about this copy: the workflow refuses to build without a commit to stamp, so a copy with no
  * stamp did not come out of it. Null for a stamped build, which needs no explaining.
  */
-function stampNote(stamp) {
+function stampNote(stamp: unknown): string | null {
   if (isStamped(stamp)) return null;
   return 'This copy does not record which commit it was built from, so it cannot be matched to one. A build from the release pipeline always records it.';
+}
+
+export interface AboutDialog {
+  title: string;
+  message: string;
+  detail: string;
+  buttons: string[];
+  copyIndex: number;
+  closeIndex: number;
+  defaultIndex: number;
+  copyText: string;
 }
 
 /**
@@ -130,9 +146,9 @@ function stampNote(stamp) {
  * `copyText` is the whole thing as one block, because the reason someone opens an About box is
  * almost always to put its contents somewhere else.
  */
-function aboutDialog(stamp, env) {
-  const e = env && typeof env === 'object' ? env : {};
-  const lines = [stampLine(stamp)];
+function aboutDialog(stamp: unknown, env: unknown): AboutDialog {
+  const e = (env && typeof env === 'object' ? env : {}) as { platform?: unknown; arch?: unknown; electron?: unknown };
+  const lines: string[] = [stampLine(stamp)];
   const platform = typeof e.platform === 'string' && e.platform ? e.platform : null;
   const arch = typeof e.arch === 'string' && e.arch ? e.arch : null;
   if (platform || arch) lines.push(`Platform: ${[platform, arch].filter(Boolean).join(' ')}`);
@@ -167,19 +183,19 @@ function aboutDialog(stamp, env) {
  * The COMMIT is stored WHOLE. Only the display is shortened, and shortening is the reader's job: an
  * artifact that recorded only seven characters could never be checked against a longer one later.
  *
- * @param {{commit?: string, date?: string}} values  what the build was told, in whatever state.
- * @returns {{buildCommit?: string, buildDate?: string}}  only the fields that survived. One that did
+ * @param values  what the build was told, in whatever state (`commit`, `date`).
+ * @returns only the fields that survived. One that did
  *          not is ABSENT rather than empty, so nothing downstream has to defend against a blank.
  */
-function stampMetadata(values) {
-  const v = values && typeof values === 'object' ? values : {};
+function stampMetadata(values: unknown): { buildCommit?: string; buildDate?: string } {
+  const v = (values && typeof values === 'object' ? values : {}) as { commit?: unknown; date?: unknown };
   const commit = typeof v.commit === 'string' ? v.commit.trim().toLowerCase() : '';
   const date = typeof v.date === 'string' ? v.date.trim() : '';
-  const meta = {};
+  const meta: { buildCommit?: string; buildDate?: string } = {};
   if (COMMIT.test(commit)) meta.buildCommit = commit;
   // Asked through the reader itself, calendar check and all, rather than re-stating its pattern here.
   if (readStamp({ buildDate: date }).date) meta.buildDate = date;
   return meta;
 }
 
-module.exports = { readStamp, stampLine, stampNote, stampMetadata, aboutDialog, SHORT };
+export { readStamp, stampLine, stampNote, stampMetadata, aboutDialog, SHORT };

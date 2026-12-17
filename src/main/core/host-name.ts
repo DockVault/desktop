@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * A server name has two spellings: the one a person reads and types ("τεστ.example"), and the ASCII one the
  * network uses ("xn--qxa2abc.example", the IDNA form an address bar also converts to). Everything that makes a
@@ -21,8 +19,9 @@
  * from lower-casing: a setting saved in punycode by an earlier version reads back unchanged.
  */
 
-const { domainToASCII, domainToUnicode } = require('node:url');
+import { domainToASCII, domainToUnicode } from 'node:url';
 
+// eslint-disable-next-line no-control-regex -- the range is the ASCII block, control characters included
 const NON_ASCII = /[^\x00-\x7f]/;
 const ENCODED_LABEL = /(^|\.)xn--/i;
 
@@ -45,7 +44,7 @@ const SCRIPT_SETS = [...SCRIPTS.map((s) => [s]), ...SCRIPT_MIXES]
   .map((set) => new RegExp(`^[0-9\\-${set.map((s) => `\\p{scx=${s}}`).join('')}]+$`, 'u'));
 
 /** Whether one decoded label may be shown readable: the right shape, and every character from one script set. */
-function isReadableLabel(label) {
+function isReadableLabel(label: unknown): boolean {
   return typeof label === 'string' && LABEL_SHAPE.test(label) && SCRIPT_SETS.some((re) => re.test(label));
 }
 
@@ -53,11 +52,11 @@ function isReadableLabel(label) {
  * The ASCII form of a host name (no port, no brackets), trimmed and lower-cased. A name with characters
  * outside ASCII goes through IDNA; '' when it cannot be converted (the caller treats that as malformed).
  */
-function toAsciiHost(name) {
+function toAsciiHost(name: unknown): string {
   const s = String(name == null ? '' : name).trim();
   if (!s) return '';
   if (!NON_ASCII.test(s)) return s.toLowerCase();
-  let ascii = '';
+  let ascii: string;
   try { ascii = domainToASCII(s); } catch { ascii = ''; }
   return typeof ascii === 'string' && !NON_ASCII.test(ascii) ? ascii : '';
 }
@@ -67,10 +66,10 @@ function toAsciiHost(name) {
  * not decode, one with a label that is not plainly written in one script (see above), or one whose readable
  * form would convert to a different ASCII name is shown as it is, in the ASCII form.
  */
-function toDisplayHost(name) {
+function toDisplayHost(name: unknown): string {
   const s = String(name == null ? '' : name);
   if (!ENCODED_LABEL.test(s)) return s;
-  let readable = '';
+  let readable: string;
   try { readable = domainToUnicode(s); } catch { readable = ''; }
   if (!readable || typeof readable !== 'string') return s;
   if (!readable.split('.').every(isReadableLabel)) return s;
@@ -79,17 +78,17 @@ function toDisplayHost(name) {
 
 // "host[:port]" as its host and its port suffix (':8290', or ''). An IPv6 literal in brackets (or anything
 // that does not split) has no name to decode and is kept whole.
-function splitAddress(address) {
+function splitAddress(address: unknown): { host: string; port: string; whole: boolean } {
   const s = String(address == null ? '' : address);
   const m = s && !s.startsWith('[') ? s.match(/^(.*?)(:\d{1,5})?$/) : null;
-  return m ? { host: m[1], port: m[2] || '', whole: false } : { host: s, port: '', whole: true };
+  return m ? { host: m[1] ?? '', port: m[2] || '', whole: false } : { host: s, port: '', whole: true };
 }
 
 /**
  * The readable form of a "host[:port]" address (a URL's host part). An IPv6 literal in brackets has no name
  * to decode and is returned as it is.
  */
-function toDisplayAddress(address) {
+function toDisplayAddress(address: unknown): string {
   const { host, port, whole } = splitAddress(address);
   return whole ? host : toDisplayHost(host) + port;
 }
@@ -99,10 +98,10 @@ function toDisplayAddress(address) {
  * whenever the two differ, the port in both ("τεστ (xn--qxa2abc)", "τεστ:8290 (xn--qxa2abc:8290)"), else the
  * one spelling. For every screen that says which server this is.
  */
-function addressWithAscii(address) {
+function addressWithAscii(address: unknown): string {
   const s = String(address == null ? '' : address);
   const shown = toDisplayAddress(s);
   return shown !== s ? `${shown} (${s})` : s;
 }
 
-module.exports = { toAsciiHost, toDisplayHost, toDisplayAddress, addressWithAscii, isReadableLabel };
+export { toAsciiHost, toDisplayHost, toDisplayAddress, addressWithAscii, isReadableLabel };

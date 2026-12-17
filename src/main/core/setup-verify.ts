@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The setup screen's verify step: two independent legs, run together, and one decision.
  *
@@ -24,17 +22,48 @@
  * "check your connection".
  */
 
-const serverProbe = require('../network/server-probe');
-const { parseSftpEndpoint } = require('../network/sftp-endpoint');
-const { probeSyncCapability: defaultSyncProbe } = require('../sync/sync-capability');
-const { probeSftp: defaultSftpProbe } = require('../network/sftp-probe');
-const { toDisplayHost, addressWithAscii } = require('./host-name');
+import serverProbe from '../network/server-probe';
+import { parseSftpEndpoint } from '../network/sftp-endpoint';
+import { probeSyncCapability as defaultSyncProbe } from '../sync/sync-capability';
+import { probeSftp as defaultSftpProbe } from '../network/sftp-probe';
+import { toDisplayHost, addressWithAscii } from './host-name';
+
+type HttpJson = NonNullable<Parameters<typeof serverProbe.probeServer>[1]>['httpJson'];
+
+/** What the server probe found, as far as this file reads it. */
+export interface ApiProbe {
+  kind: string;
+  host?: unknown;
+  from?: unknown;
+  loopback?: boolean;
+  plainHttpAddress?: unknown;
+  plainHttp?: boolean;
+  origin?: string;
+}
+
+/** What the SFTP probe found, as far as this file reads it. */
+export interface SftpProbe {
+  kind: string;
+  host?: string | undefined;
+  port?: number | undefined;
+  fingerprint?: string | undefined;
+  ascii?: string | undefined;
+}
+
+export interface VerifyResult {
+  api: ApiProbe;
+  sync: { kind: string };
+  sftp: SftpProbe;
+  proceed: boolean;
+  endpoint: { host: string; port: number } | null;
+  origin: string | null | undefined;
+}
 
 const API_GREEN = new Set(['ok', 'degraded']);
 // The SFTP outcomes that mean "nothing answered as SFTP here" — set aside on a server without sync.
 const SFTP_ABSENT = new Set(['empty', 'malformed', 'unreachable', 'not-ssh', 'ssh-unsupported']);
 
-function apiIsGreen(api) { return !!(api && API_GREEN.has(api.kind)); }
+function apiIsGreen(api: { kind?: string } | null | undefined): boolean { return !!(api && API_GREEN.has(api.kind ?? '')); }
 
 // What the screen needs of the API leg: the kind, the host, where a redirect came from, and the facts its
 // sentences turn on (the address is on this computer, with the plain-http address to suggest for it; plain
@@ -43,8 +72,8 @@ function apiIsGreen(api) { return !!(api && API_GREEN.has(api.kind)); }
 // trusting, so a host with a readable form is shown with its ASCII form beside it whenever the two differ
 // ("τεστ (xn--qxa2abc)"): a name that only looks like another one is exposed by the ASCII form. A redirect's
 // landing, a name the server chose rather than the person, is shown in the ASCII form alone.
-function apiForScreen(api) {
-  const out = { kind: api.kind };
+function apiForScreen(api: ApiProbe): ApiProbe {
+  const out: ApiProbe = { kind: api.kind };
   const redirected = typeof api.from === 'string';
   if (typeof api.host === 'string') out.host = redirected ? api.host : addressWithAscii(api.host);
   if (redirected) out.from = addressWithAscii(api.from);
@@ -59,9 +88,9 @@ function apiForScreen(api) {
 // The SFTP leg for the screen: the host in its readable form, and its ASCII form as `ascii` whenever the two
 // differ, so the sentence that says which door answered can give both. The endpoint that is saved travels
 // apart, in the ASCII form it was probed with.
-function sftpForScreen(raw) {
+function sftpForScreen(raw: SftpProbe): SftpProbe {
   const host = raw.host;
-  const out = { kind: raw.kind, host, port: raw.port };
+  const out: SftpProbe = { kind: raw.kind, host, port: raw.port };
   if (typeof host === 'string' && host && !host.includes(':')) {
     const shown = toDisplayHost(host);
     if (shown !== host) { out.host = shown; out.ascii = host; }
@@ -70,34 +99,35 @@ function sftpForScreen(raw) {
 }
 
 /** The outcome for a verify that itself failed (a bug or an unexpected throw), fail-closed. */
-function failedVerify() {
+function failedVerify(): VerifyResult {
   return { api: { kind: 'failed' }, sync: { kind: 'not-checked' }, sftp: { kind: 'failed', host: '', port: 0 }, proceed: false, endpoint: null, origin: null };
 }
 
 /**
- * @param {{ input: string, sftp: string }} fields  what was typed in the two fields
- * @param {{ httpJson: Function, probeSftp?: Function, probeSyncCapability?: Function }} deps
- * @returns {Promise<{ api: object, sync: { kind: string }, sftp: object, proceed: boolean, endpoint: ({host:string,port:number}|null) }>}
+ * `fields` is what was typed in the two fields (`input`, `sftp`).
  */
-async function verifySetup(fields, { httpJson, probeSftp = defaultSftpProbe, probeSyncCapability = defaultSyncProbe }) {
+async function verifySetup(
+  fields: { input?: unknown; sftp?: unknown } | null | undefined,
+  { httpJson, probeSftp = defaultSftpProbe, probeSyncCapability = defaultSyncProbe }: { httpJson: HttpJson; probeSftp?: typeof defaultSftpProbe; probeSyncCapability?: typeof defaultSyncProbe },
+): Promise<VerifyResult> {
   const input = fields && typeof fields.input === 'string' ? fields.input : '';
   const sftpText = fields && typeof fields.sftp === 'string' ? fields.sftp : '';
 
   const parsed = parseSftpEndpoint(sftpText);
-  const endpoint = parsed.kind === 'ok' ? { host: parsed.host, port: parsed.port } : null;
+  const endpoint = parsed.kind === 'ok' ? { host: parsed.host as string, port: parsed.port as number } : null;
 
   // Both legs at once: they are independent doors, and a person waiting on a slow one should see the
   // other's answer as soon as it is in.
   const apiLeg = (async () => {
-    let api;
+    let api: ApiProbe;
     try { api = await serverProbe.probeServer(input, { httpJson }); } catch { api = { kind: 'unreachable' }; }
-    let sync = { kind: 'not-checked' };
+    let sync: { kind: string } = { kind: 'not-checked' };
     if (apiIsGreen(api)) {
-      try { sync = await probeSyncCapability(api.origin, { httpJson }); } catch { sync = { kind: 'unknown' }; }
+      try { sync = await probeSyncCapability(api.origin as string, { httpJson }); } catch { sync = { kind: 'unknown' }; }
     }
     return { api, sync };
   })();
-  const sftpLeg = (async () => {
+  const sftpLeg = (async (): Promise<SftpProbe> => {
     if (!endpoint) return { kind: parsed.kind, host: '', port: 0 }; // 'empty' | 'malformed'
     try { return await probeSftp(endpoint); } catch { return { kind: 'unreachable', ...endpoint }; }
   })();
@@ -115,4 +145,4 @@ async function verifySetup(fields, { httpJson, probeSftp = defaultSftpProbe, pro
   return { api: apiForScreen(api), sync, sftp, proceed, endpoint: sftp.kind === 'ok' ? endpoint : null, origin: apiIsGreen(api) ? api.origin : null };
 }
 
-module.exports = { verifySetup, apiIsGreen, failedVerify };
+export { verifySetup, apiIsGreen, failedVerify };

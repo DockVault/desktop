@@ -503,7 +503,7 @@ test('a run that was told it was portable and refused produces a reason to repor
 // path must not MENTION a temp folder. A future edit that reaches for one fails here and has to argue
 // with the comment rather than quietly reintroduce round three.
 test('the decision path does not read a temp folder, by construction', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'core', 'portable.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'core', 'portable.ts'), 'utf8');
   const code = src.split('\n')
     .filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*') && !l.trim().startsWith('/*'))
     .join('\n');

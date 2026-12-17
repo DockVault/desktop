@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * WHERE A PORTABLE RUN KEEPS ITS DATA — and why it must not be where the installed app keeps its.
  *
@@ -59,8 +57,43 @@
  * portable launcher, or a machine that has DockVault installed.
  */
 
-const path = require('node:path');
-const crypto = require('node:crypto');
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+/** The slice of `node:fs` the portable-run checks use. */
+export interface PortableFs {
+  realpathSync: { native(p: string): string };
+  readdirSync(p: string): string[];
+  statSync(p: string): { isFile(): boolean };
+  mkdirSync(p: string, options?: { recursive?: boolean }): unknown;
+  accessSync(p: string, mode?: number): void;
+  constants: { W_OK: number };
+}
+
+/** The slice of Electron's `app` the portable run uses. */
+export interface PortableApp {
+  setPath(name: string, value: string): void;
+}
+
+export type PortableEnv = Record<string, string | undefined>;
+
+export interface PortableLaunch {
+  portable: boolean;
+  exeDir: string | null;
+  why: string | null;
+}
+
+export interface DataDirDecision {
+  dir: string | null;
+  where: 'beside-exe' | 'fallback' | null;
+  refused: string | null;
+}
+
+export interface ApplyResult extends DataDirDecision {
+  portable: boolean;
+  applied: boolean;
+  why: string | null;
+}
 
 // Set by electron-builder's portable launcher to the directory holding the .exe the person ran, and
 // to that .exe itself. Both, because one of them can be checked against the other.
@@ -81,7 +114,7 @@ const PORTABLE_APP_ENV = 'PORTABLE_EXECUTABLE_APP_FILENAME';
 // months later: this ties the data to the FILE NAME. Renaming the .exe starts it fresh, and renaming it back
 // finds the old data again. The fallback below already makes that same trade, and the alternative is the bug.
 const DATA_DIR_NAME = 'DockVault-data';   // only when the launcher did not name the executable
-function besideDirName(exeFile) {
+function besideDirName(exeFile: unknown): string {
   const base = path.basename(String(exeFile || ''), '.exe').trim();
   return base ? `${base}-data` : DATA_DIR_NAME;
 }
@@ -91,22 +124,22 @@ function besideDirName(exeFile) {
 // finding it later answers how it got there. Per executable for the same reason as above; the suffix comes
 // from the PATH of the .exe, so two copies of one file name in different folders still differ.
 const FALLBACK_DIR_NAME = 'dockvault-portable-data';
-function fallbackDirName(exeFile, fs) {
+function fallbackDirName(exeFile: unknown, fs: PortableFs): string {
   const key = canonical(exeFile, fs) || String(exeFile || '');
   const tag = crypto.createHash('sha256').update(key.toLowerCase()).digest('hex').slice(0, 8);
   return `${FALLBACK_DIR_NAME}-${tag}`;
 }
 
-const str = (v) => (typeof v === 'string' ? v.trim() : '');
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 // The same directory can be written many ways on Windows, so compare what the filesystem says a path
 // IS, not how it was spelled. realpath only works on something that exists, so this walks up to the
 // nearest existing ancestor and re-attaches the rest — enough to see through short names and \\?\
 // prefixes on the part that is real.
-function canonical(p, fs) {
+function canonical(p: unknown, fs: PortableFs): string | null {
   if (typeof p !== 'string' || p === '') return null;
   let cur = path.resolve(p);
-  const tail = [];
+  const tail: string[] = [];
   for (let i = 0; i < 64; i += 1) {
     try { return path.join(fs.realpathSync.native(cur), ...tail.reverse()); } catch { /* keep walking up */ }
     const parent = path.dirname(cur);
@@ -117,14 +150,14 @@ function canonical(p, fs) {
   return path.resolve(p);
 }
 
-const sameDir = (a, b, fs) => {
+const sameDir = (a: unknown, b: unknown, fs: PortableFs): boolean => {
   const ca = canonical(a, fs); const cb = canonical(b, fs);
   return !!ca && !!cb && ca.toLowerCase() === cb.toLowerCase();
 };
 
 // Is `child` the same directory as `parent`, or inside it? Compared on canonical paths, and on whole
 // segments so that `...\dockvault-desktop-other` is not read as being inside `...\dockvault-desktop`.
-function insideOrSame(child, parent, fs) {
+function insideOrSame(child: unknown, parent: unknown, fs: PortableFs): boolean {
   const c = canonical(child, fs); const p = canonical(parent, fs);
   if (!c || !p) return false;
   const cl = c.toLowerCase(); const pl = p.toLowerCase();
@@ -168,8 +201,8 @@ const UNINSTALLER = /^un(?:install|ins|[_ -]).*\.exe$/i;
 // running as this user, who can write to the program directory. Such a copy is treated as portable, so it
 // keeps its data separately instead of sharing the installed copy's - which is the safer of the two wrong
 // answers. `isPackaged` does not exclude it, because a copied install IS packaged.
-function looksInstalled(runDir, fs) {
-  let names;
+function looksInstalled(runDir: string, fs: PortableFs): 'installed' | 'no' | 'unknown' {
+  let names: string[];
   try {
     names = fs.readdirSync(runDir);
   } catch {
@@ -203,13 +236,13 @@ function looksInstalled(runDir, fs) {
 /**
  * Is this process REALLY a portable launch? Not "was a variable set" — see the header.
  *
- * @returns {{portable: boolean, exeDir: string|null, why: string|null}} `why` names the check that
+ * @returns `why` names the check that
  *          failed, for a log line; a failure means "treat this as an ordinary run", never an error.
  */
-function portableLaunch({ env, fs, execPath, platform, appName, isPackaged = true }) {
+function portableLaunch({ env, fs, execPath, platform, appName, isPackaged = true }: { env: PortableEnv | undefined; fs: PortableFs; execPath: unknown; platform: string | undefined; appName: string | undefined; isPackaged?: boolean | undefined }): PortableLaunch {
   const dir = str(env && env[PORTABLE_ENV]);
   if (dir === '') return { portable: false, exeDir: null, why: null }; // the ordinary case: not set
-  const fail = (why) => ({ portable: false, exeDir: null, why });
+  const fail = (why: string): PortableLaunch => ({ portable: false, exeDir: null, why });
   // The portable target is Windows-only. Anywhere else the variable means nothing and is refused
   // rather than acted on, which also keeps a stray variable from stopping the app on mac or Linux.
   if (platform !== 'win32') return fail('portable builds are a Windows target');
@@ -287,7 +320,7 @@ function portableLaunch({ env, fs, execPath, platform, appName, isPackaged = tru
 // machine. A refusal here costs a genuine portable run nothing that matters — it falls through to a
 // per-executable local folder and still never touches the installed profile — so the two failure
 // directions are not symmetric here the way they are in the launch decision.
-function isRemote(dir) {
+function isRemote(dir: unknown): boolean {
   const p = String(dir || '');
   if (p.startsWith('\\\\?\\UNC\\') || p.startsWith('//?/UNC/')) return true;
   // A UNC root, but not the \\?\ local-device prefix, which is a long-path spelling of a local path.
@@ -295,7 +328,7 @@ function isRemote(dir) {
   return false;
 }
 
-function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWrite = () => true }) {
+function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWrite = () => true }: { exeDir: string; exeFile?: unknown; installedDir: string; localAppData?: string | undefined; fs: PortableFs; canWrite?: (dir: string) => boolean }): DataDirDecision {
   // NAMED AFTER THE EXECUTABLE, not a fixed "DockVault-data", for the reason the fallback is: Electron keys
   // its single-instance lock on the data folder. Two portable builds downloaded into one Downloads folder —
   // the ordinary way of comparing two builds, and the use this feature exists for — would otherwise get the
@@ -306,7 +339,7 @@ function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWri
   // Not merely "is not the installed folder" — not INSIDE it either, and not a parent of it. An .exe run from
   // within the installed profile would otherwise nest its data where an uninstall's opt-in data removal would
   // take it with the rest.
-  const clear = (candidate) => !!installedDir
+  const clear = (candidate: string): boolean => !!installedDir
     && !insideOrSame(candidate, installedDir, fs)
     && !insideOrSame(installedDir, candidate, fs);
   // AND NEVER INSIDE THE PROGRAM DIRECTORY, which is a different folder from the profile above and is
@@ -339,16 +372,16 @@ function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWri
  *
  * Never throws: a portable run that cannot be isolated is reported, not crashed.
  */
-function applyDataDir(app, { env, fs, localAppData, appName, roamingDir, platform, isPackaged, execPath = process.execPath }) {
-  const nothing = { portable: false, dir: null, where: null, refused: null, applied: false, why: null };
+function applyDataDir(app: PortableApp, { env, fs, localAppData, appName, roamingDir, platform, isPackaged, execPath = process.execPath }: { env: PortableEnv | undefined; fs: PortableFs; localAppData?: string | undefined; appName: string | undefined; roamingDir?: string | undefined; platform: string | undefined; isPackaged?: boolean | undefined; execPath?: unknown }): ApplyResult {
+  const nothing: ApplyResult = { portable: false, dir: null, where: null, refused: null, applied: false, why: null };
   const launch = portableLaunch({ env, fs, execPath, platform, appName, isPackaged });
   if (!launch.portable) return { ...nothing, why: launch.why };
   const installedDir = appName && roamingDir ? path.join(roamingDir, appName) : '';
-  const canWrite = (dir) => {
+  const canWrite = (dir: string): boolean => {
     try { fs.mkdirSync(dir, { recursive: true }); fs.accessSync(dir, fs.constants.W_OK); return true; }
     catch { return false; }
   };
-  const decision = chooseDataDir({ exeDir: launch.exeDir, exeFile: str(env && env[PORTABLE_FILE_ENV]), installedDir, localAppData, fs, canWrite });
+  const decision = chooseDataDir({ exeDir: launch.exeDir as string, exeFile: str(env && env[PORTABLE_FILE_ENV]), installedDir, localAppData, fs, canWrite });
   if (!decision.dir) return { ...decision, portable: true, applied: false, why: null };
   try { app.setPath('userData', decision.dir); } catch { return { ...decision, portable: true, applied: false, why: null }; }
   return { ...decision, portable: true, applied: true, why: null };
@@ -366,10 +399,8 @@ function applyDataDir(app, { env, fs, localAppData, appName, roamingDir, platfor
  * Separate from the caller so it can be ASKED rather than inspected: a source-text test of the wiring
  * could not tell a reachable branch from an unreachable one, and did not.
  *
- * @param {{portable: boolean, why: string|null}} result
- * @returns {string|null}
  */
-function notice(result) {
+function notice(result: { portable?: boolean; why?: unknown } | null | undefined): string | null {
   const why = result && typeof result.why === 'string' ? result.why.trim() : '';
   if (!why || (result && result.portable)) return null;
   return `the launcher variable was set but this is not a portable launch: ${why}`;
@@ -383,9 +414,7 @@ function notice(result) {
  * which passes just as well when the value is computed and dropped, and a report nobody makes is exactly the
  * silence that let two isolation defects through two reviews.
  *
- * @param {{portable: boolean, why: string|null}} result
- * @param {(line: string) => void} warn
- * @returns {boolean} true when something was reported
+ * Returns true when something was reported.
  */
 /**
  * The same fact, for a PERSON rather than a log. Null when there is nothing to say.
@@ -400,7 +429,7 @@ function notice(result) {
  * modal error would say something worse than what happened. It states what it is using, so the person can
  * tell whether that is what they wanted.
  */
-function demotionMessage(result) {
+function demotionMessage(result: { portable?: boolean; why?: unknown } | null | undefined): { title: string; body: string } | null {
   if (!notice(result)) return null;
   return {
     title: 'DockVault is running as your installed copy',
@@ -408,14 +437,14 @@ function demotionMessage(result) {
   };
 }
 
-function reportDemotion(result, warn) {
+function reportDemotion(result: { portable?: boolean; why?: unknown } | null | undefined, warn: (line: string) => void): boolean {
   const line = notice(result);
   if (!line) return false;
   try { warn(`[portable] ${line}`); } catch { /* a log that throws must not stop the launch */ }
   return true;
 }
 
-module.exports = {
+export {
   portableLaunch, chooseDataDir, applyDataDir, insideOrSame, canonical,
   fallbackDirName, besideDirName, notice, demotionMessage, reportDemotion, isRemote, UNINSTALLER,
   PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV, DATA_DIR_NAME, FALLBACK_DIR_NAME,

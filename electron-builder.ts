@@ -64,9 +64,10 @@ const rcloneResources = (target, binary) => [
 //
 // The shapes are checked HERE as well as at read time, so a typo or an empty variable leaves the field
 // out entirely rather than writing a nonsense value into a shipped artifact's metadata. The check is
-// the APP'S OWN (src/main/build-stamp.js) rather than a copy of it: what may be written and what may be
+// the APP'S OWN (src/main/core/build-stamp.ts, compiled into built/ by `npm run build`, which every dist script runs first) rather than a copy of it: what may be written and what may be
 // read back are then one rule, and cannot drift into a build that bakes in a value the app will refuse.
-const { stampMetadata } = require('./src/main/core/build-stamp');
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the stamp rules are read from the output of `npm run build`, which each dist script runs first
+const { stampMetadata } = require('./built/main/core/build-stamp');
 const stamp = () => stampMetadata({ commit: process.env.DOCKVAULT_BUILD_COMMIT, date: process.env.DOCKVAULT_BUILD_DATE });
 
 module.exports = {

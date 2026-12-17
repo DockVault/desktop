@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Static, non-secret configuration shared across the main process.
  *
@@ -14,4 +12,4 @@ const APP_SCHEME = 'dockvault';
 const APP_HOST = 'app';
 const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
 
-module.exports = { APP_SCHEME, APP_HOST, APP_ORIGIN };
+export { APP_SCHEME, APP_HOST, APP_ORIGIN };

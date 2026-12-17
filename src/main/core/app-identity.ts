@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The app's platform identity, shared between the running app and the installer so the two can
  * never disagree.
@@ -19,4 +17,4 @@
 const APP_ID = 'io.dockvault.desktop';
 const LOGIN_ITEM_NAME = APP_ID;
 
-module.exports = { APP_ID, LOGIN_ITEM_NAME };
+export { APP_ID, LOGIN_ITEM_NAME };

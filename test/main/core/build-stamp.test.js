@@ -188,7 +188,7 @@ test('the workflow that builds the installers supplies the stamp the build confi
     assert.ok(new RegExp(`echo "${name}=\\$[A-Za-z_]+"`).test(yml), `the workflow exports ${name}`);
   }
   // The build config validates with the APP's own rule rather than a second copy of it.
-  assert.match(builder, /require\('\.\/src\/main\/core\/build-stamp'\)/);
+  assert.match(builder, /require\('\.\/built\/main\/core\/build-stamp'\)/);
   assert.match(builder, /stampMetadata\(\{ commit: process\.env\.DOCKVAULT_BUILD_COMMIT/);
   // The commit stamped is the one this job checked out, never a value from anywhere else.
   assert.match(yml, /COMMIT: \$\{\{ github\.sha \}\}/);
