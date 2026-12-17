@@ -21,6 +21,7 @@
     "build": "node scripts/build.mts",
     "start": "npm run build && electron .",
     "test": "npm run build && node --test \"test/**/*.test.js\"",
+    "test-server": "node scripts/test-server.mts",
     "fetch-rclone": "node scripts/fetch-rclone.mts",
     "pack": "npm run build && npm run fetch-rclone && electron-builder --dir",
     "dist": "npm run build && npm run fetch-rclone && electron-builder",
