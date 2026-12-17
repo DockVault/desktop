@@ -3141,6 +3141,10 @@ function buildWizardIo(win) {
       isNonEmptyDir: base.isNonEmptyDir,
       ensureFolder: base.ensureFolder,
       markFolder: base.markFolder,
+      // Without these three the flow skips the "this folder was already used for a sync" question altogether.
+      readMarker: base.readMarker,
+      knownFolderFor: base.knownFolderFor,
+      vaultNameFor: base.vaultNameFor,
       save: base.save,
     },
     pickFolderNative: async () => {

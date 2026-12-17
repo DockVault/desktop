@@ -21,7 +21,8 @@
  *
  *   1. Every channel a renderer calls through the preload is registered in main, and every channel main
  *      registers for a first-party page is reachable through the preload.
- *   2. Every member the enable flow reads off its io is supplied by the one caller that builds it.
+ *   2. Every member the enable flow reads off its io is supplied by the one caller that builds it, and every
+ *      member that caller passes through is supplied by the app in turn.
  *
  * Both are derived from the source rather than listed here, so a NEW channel or a NEW io member is covered
  * the day it is written, by someone who has never read this file.
@@ -33,7 +34,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..', '..');
-const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
+// Line endings are normalised, because the block searches below look for a bare '\n' and these files are CRLF on Windows.
+const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n');
 
 const preload = read('src', 'preload', 'index.ts');
 const main = read('src', 'main', 'index.js');
@@ -114,6 +116,27 @@ test('the wizard supplies every io member the enable flow reads', () => {
   const missing = [...wanted].filter((m) => !new RegExp(`\\b${m}:`).test(built));
 
   assert.deepEqual(missing, [], `the flow reads these and the wizard never supplies them: ${missing.join(', ')}`);
+});
+
+// The next link of the same chain. The wizard hands most of those members straight on from `io.enable`, which the
+// app builds as a second whitelist. A member missing there reaches the flow as undefined and turns its step off.
+test('the app supplies every enable member the wizard passes on', () => {
+  const wizard = read('src', 'main', 'sync', 'sync-wizard.ts');
+  const flowIo = wizard.slice(wizard.indexOf('function enableIo('), wizard.indexOf('\n  }\n', wizard.indexOf('function enableIo(')));
+  const wanted = new Set([
+    ...[...flowIo.matchAll(/\be\.([a-zA-Z]+)/g)].map((m) => m[1]),
+    ...[...wizard.matchAll(/\bio\.enable\.([a-zA-Z]+)/g)].map((m) => m[1]),
+  ]);
+  assert.ok(wanted.size > 10, `the wizard's enable members were found: ${[...wanted].join(', ')}`);
+
+  const builder = main.slice(main.indexOf('function buildWizardIo('));
+  const start = builder.indexOf('\n    enable: {\n');
+  const end = builder.indexOf('\n    },\n', start);
+  assert.ok(start !== -1 && end !== -1, 'the app builds the enable io');
+  const supplied = new Set([...builder.slice(start, end).matchAll(/^ {6}([a-zA-Z]+):/gm)].map((m) => m[1]));
+  const missing = [...wanted].filter((m) => !supplied.has(m));
+
+  assert.deepEqual(missing, [], `the wizard passes these on and the app never supplies them: ${missing.join(', ')}`);
 });
 
 // A step the flow makes OPTIONAL is the dangerous kind: leaving it out does not fail, it turns the step off.
