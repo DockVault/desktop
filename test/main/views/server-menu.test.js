@@ -5,8 +5,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
-const { serverMenuItems, changeServerConsent } = require('../../../built/main/views/tray-presentation');
+const { serverMenuItems, changeServerConsent, stillListedNotice } = require('../../../built/main/views/tray-presentation');
 
 test('a saved server silently overridden by the environment is named in the menu, and cannot be "changed" into a file the variable would ignore', () => {
   const items = serverMenuItems({ status: 'env', origin: 'https://env.example.com', envOrigin: 'https://env.example.com', fileOrigin: 'https://saved.example.com', envOverrides: true });
@@ -37,6 +39,23 @@ test('the change-server consent names the old server, what ends, and that files 
   assert.equal(c.message, 'Switching servers signs you out and removes this computer from sync on vault.example.com. Files already synced stay in their folders.');
   assert.deepEqual(c.buttons, ['Cancel', 'Switch server']);
   assert.match(changeServerConsent('').message, /on the current server\./);
+});
+
+test('a switch that could not remove this computer from the old server says so and names the server', () => {
+  const n = stillListedNotice('vault.example.com');
+  assert.match(n.detail, /couldn't confirm that vault\.example\.com removed this computer/);
+  assert.match(n.detail, /remove it from that server/);
+});
+
+// The consent promises that the switch removes this computer from the old server. That step was once an empty
+// function, so this reads the app's own switch and checks the order it needs.
+test('switching servers removes this computer from the old server', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const bodyOf = (name) => { const at = main.indexOf(`async function ${name}(`); assert.ok(at > 0, name); return main.slice(at, main.indexOf('\n}\n', at)); };
+  const inOrder = (body, steps) => steps.reduce((from, step) => { const at = body.indexOf(step, from); assert.ok(at >= from, `in order: ${step}`); return at + step.length; }, 0);
+  inOrder(bodyOf('changeServer'), ['await forgetServerRelationship(s.origin)', 'if (stillListedOn)', 'stillListedNotice(']);
+  inOrder(bodyOf('forgetServerRelationship'), ['await resolveAccountToken()', 'tokenStore.clearSession(dir)', 'await forgetDeviceOn(origin, token)']);
+  inOrder(bodyOf('forgetDeviceOn'), ['await deviceRegister.forgetDevice(', 'deviceSecretStore.clearDeviceSecret(dir)']);
 });
 
 test('with no server in force the glance says so even while the app is locked — the lock cannot outrank a server that was never set', () => {

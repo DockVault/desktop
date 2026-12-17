@@ -132,10 +132,6 @@ const WIZARD_PAGE = 'sync-wizard.html'; // the in-app "Set up sync" window
 const MANAGE_PAGE = 'manage.html';      // the in-app "Computers" window
 const TROUBLESHOOT_PAGE = 'troubleshoot.html'; // the in-app Troubleshoot window
 const STATUS_PAGE = 'status.html';      // the in-app dedicated sync-status window
-// Forgetting this computer on the OLD server when the person switches servers (revoke the device by id under
-// the old session when reachable, then drop the device secret). The device registration lives in its own
-// modules, which wire this hook; until then it is a documented no-op and the rest of the forget path runs.
-const deviceForget: (old: { origin: string | null; sessionToken: string | null }) => Promise<void> = async () => {};
 const APP_ICON = path.join(__dirname, '..', '..', 'build', 'icon.png'); // the DockVault window + tray icon
 const SMOKE = process.env.DOCKVAULT_SMOKE === '1';
 // A second in-module self-test flag, modelled on SMOKE above: DOCKVAULT_TRAY_SELFTEST=1 boots the app, forces
@@ -3513,9 +3509,13 @@ async function changeServer({ onConsent = null }: { onConsent?: (() => void) | n
   // is typed back goes through the verify again.
   changeHost = hostName.toDisplayAddress(asciiHost) || null;
   changeSftp = s.sftp ? sftpEndpoint.displaySftpEndpoint(s.sftp) : null;
-  await forgetServerRelationship(s.origin);
+  const stillListedOn = await forgetServerRelationship(s.origin);
   appState.setupMode = 'change';
   refreshTray();
+  if (stillListedOn) {
+    const notice = trayPresentation.stillListedNotice(hostName.addressWithAscii(serverProbe.hostOf(stillListedOn)));
+    await infoBox(notice.title, notice.detail);
+  }
   const win = appState.mainWindow;
   if (win && !win.isDestroyed()) {
     try { await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, SETUP_PAGE)); win.show(); win.focus(); return true; } catch { /* recreate below */ }
@@ -3524,22 +3524,46 @@ async function changeServer({ onConsent = null }: { onConsent?: (() => void) | n
   return true;
 }
 
-async function forgetServerRelationship(origin: string | null): Promise<void> {
+// Returns the server that may still list this computer, or null when none does.
+async function forgetServerRelationship(origin: string | null): Promise<string | null> {
   const dir = app.getPath('userData');
-  let token: string | null;
-  try { token = (appState.sessionBundle && appState.sessionBundle.authToken) || ((tokenStore.loadSession(safeStorage, dir) || {}).authToken) || null; } catch { token = null; }
+  const token = await resolveAccountToken(); // read before the session is cleared: removing this computer needs it
   try { tokenStore.clearSession(dir); } catch { /* best effort */ }
   appState.sessionBundle = null;
   try { if (appState.credCache) appState.credCache.clear(); } catch { /* best effort */ }
   try { if (appState.daemon) await appState.daemon.clearSftpCred(); } catch { /* best effort */ }
   try { syncConfigStore.saveConfig(safeStorage, dir, []); } catch { /* best effort */ }
   try { if (appState.syncHub) appState.syncHub.setVaults([]); } catch { /* best effort */ }
-  try { await deviceForget({ origin, sessionToken: token }); } catch { /* best effort */ }
   try { if (appState.uiSession) await appState.uiSession.clearStorageData(); } catch { /* best effort */ }
   // The saved address goes too, so a quit and relaunch mid-switch lands on the setup screen with the
   // tray reading "Not connected", never back on the old server's sign-in.
   try { serverConfig.removeServerOrigin(dir); } catch { /* best effort */ }
+  const stillListedOn = await forgetDeviceOn(origin, token);
   // Everything this computer synced through that server is gone, identity included. Whatever its door said
   // about a credential belongs to it, so it must not hold a vault set up against whatever comes next.
   syncIdentityChanged();
+  return stillListedOn;
+}
+
+// How long the old server gets to answer. Short, because a server that stopped answering is a common reason to switch.
+const LEAVE_SERVER_TIMEOUT_MS = 5000;
+
+// Remove this computer from the server being left, then drop its identity and the records that belong to it.
+// Returns the server that may still list this computer, or null when none does.
+async function forgetDeviceOn(origin: string | null, accountToken: string | null): Promise<string | null> {
+  const dir = app.getPath('userData');
+  const gone = await deviceRegister.forgetDevice({ serverOrigin: origin, accountToken, dir, safeStorage }, { fetchFn: createHttpJson(net, { timeoutMs: LEAVE_SERVER_TIMEOUT_MS }) });
+  // forgetDevice keeps the id of a computer it could not remove, for another try on the same server. There is no
+  // other try here, and on the next server the leftover id would read as an identity that cannot be opened.
+  deviceSecretStore.clearDeviceSecret(dir);
+  try { devicePending.clearAllPending(safeStorage, dir); } catch { /* best effort */ }
+  try { for (const vaultId of Object.keys(deviceGrantStore.readGrantMeta(safeStorage, dir).meta)) deviceGrantStore.removeGrantMeta(safeStorage, dir, vaultId); } catch { /* best effort */ }
+  appState.deviceIdentityStale = false;
+  appState.deviceUnreadableStreak = 0;
+  appState.deviceMigrateSupport = null;
+  invalidateMigrationView();
+  if (appState.syncHub) appState.syncHub.setDeviceLive(false);
+  if (gone.revoked) return null;
+  if (gone.otherOrigin) return gone.otherOrigin;
+  return gone.deviceId ? origin : null;
 }

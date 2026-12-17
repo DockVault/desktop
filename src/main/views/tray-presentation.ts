@@ -691,4 +691,12 @@ function changeServerConsent(host: string | null | undefined): { title: string; 
   };
 }
 
-export { tooltip, lockedGlance, mustActItems, itemForVault, reasonSentence, destinationFor, MANAGE_ITEM, waitWords, waitUntilWords, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, formatBytes, progressDetail, helperDetail, REASON_DETAIL, HANDLED_ACTION_KINDS, helperRemedy, setPackaged, installedNotification, loginItemMenu, serverMenuItems, changeServerConsent };
+// Shown after a switch when the old server did not confirm that it removed this computer.
+function stillListedNotice(host: string): { title: string; detail: string } {
+  return {
+    title: 'This computer may still be listed',
+    detail: `DockVault couldn't confirm that ${host} removed this computer. If it still appears in your account there, remove it from that server. This computer no longer holds its sync identity for ${host}.`,
+  };
+}
+
+export { tooltip, lockedGlance, mustActItems, itemForVault, reasonSentence, destinationFor, MANAGE_ITEM, waitWords, waitUntilWords, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, formatBytes, progressDetail, helperDetail, REASON_DETAIL, HANDLED_ACTION_KINDS, helperRemedy, setPackaged, installedNotification, loginItemMenu, serverMenuItems, changeServerConsent, stillListedNotice };
