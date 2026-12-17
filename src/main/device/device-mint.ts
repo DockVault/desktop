@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Mint a single-use SFTP credential for a device-granted vault, in the MAIN process, over the DEVICE
  * principal — the registered device's own secret, never the account session and never a vault password.
@@ -24,7 +22,18 @@
  * with the fixed non-retrying literal, never retried against a broken server.
  */
 
-const { deviceRequest, UNKNOWN_REFUSAL } = require('./device-http');
+import { deviceRequest, UNKNOWN_REFUSAL } from './device-http';
+import type { FetchFn } from './device-http';
+
+/** What a mint gives the sync engine: a short-lived SFTP login. */
+export interface SftpBundle {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  hostKeys: string;
+  expiresAt: string | null;
+}
 
 // The credential validity the device path asks for, in minutes. The server only ever SHORTENS to this
 // (it clamps to its own ceiling), so an unspent credential ages out quickly; it matches the account path.
@@ -34,16 +43,17 @@ const OPENSSH_KEY_LINE = /^(ssh-|ecdsa-|sk-)\S+\s+\S/;
 // A hostname or IPv4 literal (letters, digits, dots, hyphens), or a bracket-free IPv6 literal.
 const HOST_SHAPE = /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$|^(?=.*:)[0-9A-Fa-f:]{2,45}$/;
 
-function refused(reason) {
-  const e = new Error(`device mint refused: ${reason}`); // fixed literal only — never the body or a header
+function refused(reason: string): Error & { reason: string } {
+  const e = new Error(`device mint refused: ${reason}`) as Error & { reason: string }; // fixed literal only — never the body or a header
   e.reason = reason;
   return e;
 }
 
 // Turn the mint response into the per-run bundle, refusing anything that is not a usable, verifiable
 // credential. Exported for the unit tests; `apiHost` is the fallback SFTP host (the API's hostname).
-function bundleFromMintResponse(data, apiHost) {
-  if (!data || typeof data !== 'object') throw refused(UNKNOWN_REFUSAL);
+function bundleFromMintResponse(response: unknown, apiHost: string | undefined): SftpBundle {
+  if (!response || typeof response !== 'object') throw refused(UNKNOWN_REFUSAL);
+  const data = response as Record<string, unknown>;
   const user = data.temp_username;
   const password = data.credential;
   if (typeof user !== 'string' || !user || typeof password !== 'string' || !password) throw refused(UNKNOWN_REFUSAL);
@@ -52,8 +62,8 @@ function bundleFromMintResponse(data, apiHost) {
   const key = typeof data.host_public_key === 'string' ? data.host_public_key.trim() : '';
   if (!key || !OPENSSH_KEY_LINE.test(key)) throw refused('host-key-unavailable');
   const port = data.port;
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw refused(UNKNOWN_REFUSAL);
-  let host = apiHost;
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) throw refused(UNKNOWN_REFUSAL);
+  let host: unknown = apiHost;
   if (data.host != null) {
     // An advertised host must look like a host. Anything else is a server misconfiguration, refused here
     // rather than silently replaced (a silent fallback would hide the misconfiguration behind a working sync).
@@ -79,14 +89,14 @@ function bundleFromMintResponse(data, apiHost) {
  * @param {{serverOrigin:string, deviceSecret:string, vaultId:string, validityMinutes?:number}} args
  * @param {(url:string, init:object)=>Promise<{ok:boolean,status:number,json:()=>Promise<any>}>} [fetchFn]
  */
-async function mintDeviceSftpAccess({ serverOrigin, deviceSecret, vaultId, validityMinutes } = {}, fetchFn) {
+async function mintDeviceSftpAccess({ serverOrigin, deviceSecret, vaultId, validityMinutes }: { serverOrigin?: string; deviceSecret?: unknown; vaultId?: unknown; validityMinutes?: unknown } = {}, fetchFn: FetchFn): Promise<SftpBundle> {
   if (typeof vaultId !== 'string' || !vaultId) throw refused(UNKNOWN_REFUSAL);
-  let apiHost;
-  try { apiHost = new URL(serverOrigin).hostname; } catch { throw refused(UNKNOWN_REFUSAL); }
-  const minutes = Number.isInteger(validityMinutes) && validityMinutes > 0 ? validityMinutes : DEVICE_MINT_VALIDITY_MINUTES;
+  let apiHost: string;
+  try { apiHost = new URL(serverOrigin as string).hostname; } catch { throw refused(UNKNOWN_REFUSAL); }
+  const minutes = typeof validityMinutes === 'number' && Number.isInteger(validityMinutes) && validityMinutes > 0 ? validityMinutes : DEVICE_MINT_VALIDITY_MINUTES;
   const body = { vault_id: vaultId, validity_minutes: minutes }; // exactly these two fields, nothing else
   const data = await deviceRequest({ serverOrigin, deviceSecret, route: 'mint', body }, fetchFn);
   return bundleFromMintResponse(data, apiHost);
 }
 
-module.exports = { mintDeviceSftpAccess, bundleFromMintResponse, DEVICE_MINT_VALIDITY_MINUTES };
+export { mintDeviceSftpAccess, bundleFromMintResponse, DEVICE_MINT_VALIDITY_MINUTES };

@@ -130,7 +130,9 @@ test('NEVER-LOGGED: no grant path writes the vault password or account token to 
 });
 
 test('the grant module is fingerprint-blind, persists nothing, and stays out of the device-Bearer allowlist', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'built', 'main', 'device', 'device-grant.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'built', 'main', 'device', 'device-grant.js'), 'utf8')
+    // the compiler writes require("x"); the checks below spell it require('x')
+    .replace(/require\("([^"]+)"\)/g, "require('$1')");
   // Fingerprint-blind: the client never COMPUTES or holds a fingerprint (the server owns it) — no
   // hashing and no touch of the server's fingerprint field. (The docstring may explain the property;
   // what matters is that no code computes one.)

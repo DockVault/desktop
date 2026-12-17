@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The DEVICE STEP of enabling sync for one vault — the orchestration that turns decideEnableDeviceStep's
  * decision into the actual sequence (register this computer / grant the vault / switch servers first), driven
@@ -22,7 +20,36 @@
  *     defers it leaves the vault on the account path as a calm, resumable state, never a failure.
  */
 
-const { decideEnableDeviceStep } = require('./device-register');
+import { decideEnableDeviceStep } from './device-register';
+
+/** One vault being set up through the device path. */
+export interface EnableVault {
+  vaultId: string;
+  vaultName?: string | undefined;
+  hasPassword?: boolean | undefined;
+}
+
+export interface SetupOutcome {
+  via: 'account' | 'device';
+  outcome: string;
+  reason?: string | null;
+  switched?: boolean;
+}
+
+export type RegistrationResult =
+  | { ok: true; action: 'already' | 'switched' | 'registered' }
+  | { ok: false; outcome: SetupOutcome };
+
+/** The injected side effects of device set-up. */
+export interface DeviceSetupIo {
+  probe(): Promise<{ reason?: string }>;
+  readStatus(): string;
+  confirmSwitchServer(): Promise<boolean>;
+  promptLabel(): Promise<string | null>;
+  forget(): Promise<unknown>;
+  register(label: string): Promise<{ ok?: boolean; reason?: string } | null | undefined>;
+  grantVault(v: { vaultId: string; vaultName: string | undefined; hasPassword: boolean }): Promise<{ granted?: boolean; recordFailed?: boolean; deferred?: boolean; reason?: string } | null | undefined>;
+}
 
 /**
  * Carry out the device step for one vault. Every branch returns { via, outcome, reason? }: via is the path the
@@ -41,7 +68,7 @@ const { decideEnableDeviceStep } = require('./device-register');
  * @param {{vaultId:string, vaultName:string, hasPassword:boolean}} vault
  * @returns {Promise<{via:'device'|'account', outcome:string, reason?:string}>}
  */
-async function runDeviceSetup(io, vault) {
+async function runDeviceSetup(io: DeviceSetupIo, vault: EnableVault): Promise<SetupOutcome> {
   const reg = await runDeviceRegistration(io);
   if (!reg.ok) return reg.outcome;
   return runDeviceGrant(io, vault);
@@ -55,10 +82,10 @@ async function runDeviceSetup(io, vault) {
  * caller that separates "set this computer up" from "grant a vault" (the setup wizard) reads the same truths.
  * @param {object} io  the probe / readStatus / confirmSwitchServer / forget / promptLabel / register members
  */
-async function runDeviceRegistration(io) {
-  let probeReason;
+async function runDeviceRegistration(io: DeviceSetupIo): Promise<RegistrationResult> {
+  let probeReason: string | undefined;
   try { probeReason = (await io.probe()).reason; } catch { probeReason = 'indeterminate'; } // could not verify -> account path, honest
-  let secretStatus;
+  let secretStatus: string;
   try { secretStatus = io.readStatus(); } catch { secretStatus = 'unreadable'; }
 
   const decision = decideEnableDeviceStep({ probeReason, secretStatus });
@@ -72,7 +99,7 @@ async function runDeviceRegistration(io) {
   // the forget costs nothing and leaves the identity intact on the other server.
   const isSwitch = decision.action === 'forget-then-register';
   if (isSwitch) {
-    let proceed = false;
+    let proceed: boolean;
     try { proceed = await io.confirmSwitchServer(); } catch { proceed = false; }
     if (!proceed) return { ok: false, outcome: { via: 'account', outcome: 'switch-declined', reason: 'registered-elsewhere' } };
   }
@@ -90,7 +117,7 @@ async function runDeviceRegistration(io) {
     // A switch that fails AFTER the forget has already removed this computer from the other server carries
     // `switched`, so the caller's copy can be honest ("no longer set up with the other server"), not just
     // "didn't finish". A plain absent-slot register-failed removed nothing, so it carries no flag.
-    const failed = { via: 'account', outcome: 'register-failed', reason: (reg && reg.reason) || 'register-refused' };
+    const failed: SetupOutcome = { via: 'account', outcome: 'register-failed', reason: (reg && reg.reason) || 'register-refused' };
     if (isSwitch) failed.switched = true;
     return { ok: false, outcome: failed };
   }
@@ -104,7 +131,7 @@ async function runDeviceRegistration(io) {
  * @param {object} io  the grantVault member
  * @param {{vaultId:string, vaultName:string, hasPassword:boolean}} vault
  */
-async function runDeviceGrant(io, vault) {
+async function runDeviceGrant(io: DeviceSetupIo, vault: EnableVault): Promise<SetupOutcome> {
   const g = await io.grantVault({ vaultId: vault.vaultId, vaultName: vault.vaultName, hasPassword: !!vault.hasPassword });
   // A granted vault is on the device path. `recordFailed` means the SERVER grant succeeded but the local record
   // write did not — surface it as a distinct outcome (not a silent 'granted') so the person is told the setup
@@ -114,4 +141,4 @@ async function runDeviceGrant(io, vault) {
   return { via: 'account', outcome: 'grant-failed', reason: (g && g.reason) || 'grant-failed' };
 }
 
-module.exports = { runDeviceSetup, runDeviceRegistration, runDeviceGrant };
+export { runDeviceSetup, runDeviceRegistration, runDeviceGrant };

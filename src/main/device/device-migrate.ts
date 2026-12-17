@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Existing-setup migration — the pure decision behind moving a desktop that already syncs on the ACCOUNT
  * path onto this computer's own registered identity. From local facts alone it answers whether to surface
@@ -41,16 +39,44 @@
  * @param {string|null} [facts.currentOrigin]  the current server origin
  * @returns {{ doorShow:boolean, vaults:Array<{vaultId:string,vaultName?:string,hasPassword?:boolean}>, notify:boolean, tooOldNote:boolean, otherServerNote:boolean }}
  */
-function decideMigration(facts = {}) {
+/** A configured sync, as the migration decision reads it. */
+export interface MigrationVault {
+  vaultId: string;
+  vaultName?: string | undefined;
+  hasPassword: boolean;
+}
+
+export interface MigrationFacts {
+  support?: string;
+  deviceStatus?: string;
+  configured?: unknown;
+  currentOrigin?: unknown;
+  offeredOrigin?: unknown;
+}
+
+export interface MigrationOutcomeEntry {
+  outcome?: { outcome?: string; reason?: string | null; switched?: boolean } | null;
+  vault?: { vaultName?: string } | null;
+}
+
+export interface MigrationGroup {
+  outcome: string;
+  reason: string | null;
+  names: string[];
+  idLevel: boolean;
+  switched: boolean;
+}
+
+function decideMigration(facts: MigrationFacts = {}) {
   const support = facts.support;
   const deviceStatus = facts.deviceStatus;
   const configured = Array.isArray(facts.configured) ? facts.configured : [];
   // The un-migrated set: a configured vault whose record here is DEFINITELY absent ('first-setup'). 'granted'
   // is already migrated; 'unreadable' is excluded (never offered → never granted on a locked keychain). The
   // list shrinks to empty as vaults are granted (each grant writes its record), so the door vanishes on its own.
-  const vaults = configured
-    .filter((v) => v && typeof v.vaultId === 'string' && v.vaultId && v.record === 'first-setup')
-    .map((v) => ({ vaultId: v.vaultId, vaultName: typeof v.vaultName === 'string' ? v.vaultName : undefined, hasPassword: !!v.hasPassword }));
+  const vaults: MigrationVault[] = (configured as Array<Record<string, unknown> | null | undefined>)
+    .filter((v): v is Record<string, unknown> => !!v && typeof v.vaultId === 'string' && !!v.vaultId && v.record === 'first-setup')
+    .map((v) => ({ vaultId: v.vaultId as string, vaultName: typeof v.vaultName === 'string' ? v.vaultName : undefined, hasPassword: !!v.hasPassword }));
   const supported = support === 'ok';
   const migratable = deviceStatus === 'absent' || deviceStatus === 'ok';
   const doorShow = supported && migratable && vaults.length >= 1;
@@ -86,10 +112,10 @@ const IDENTITY_MIGRATION_OUTCOMES = new Set(['account-only', 'sign-in', 'registe
  * @param {Array<{vault:{vaultName?:string}, outcome:{outcome?:string, reason?:string, switched?:boolean}}>} outcomes
  * @returns {Array<{outcome:string, reason:(string|null), names:string[], idLevel:boolean, switched:boolean}>}
  */
-function groupMigrationOutcomes(outcomes) {
-  const order = [];
-  const byKey = new Map();
-  for (const entry of (Array.isArray(outcomes) ? outcomes : [])) {
+function groupMigrationOutcomes(outcomes: unknown): MigrationGroup[] {
+  const order: MigrationGroup[] = [];
+  const byKey = new Map<string, MigrationGroup>();
+  for (const entry of (Array.isArray(outcomes) ? outcomes : []) as MigrationOutcomeEntry[]) {
     const o = entry && entry.outcome && entry.outcome.outcome;
     if (!o || QUIET_MIGRATION_OUTCOMES.has(o)) continue;
     const reason = (entry.outcome && entry.outcome.reason) || null;
@@ -101,9 +127,9 @@ function groupMigrationOutcomes(outcomes) {
       const g = { outcome: o, reason, names: [], idLevel: IDENTITY_MIGRATION_OUTCOMES.has(o), switched: !!(entry.outcome && entry.outcome.switched) };
       byKey.set(key, g); order.push(g);
     }
-    byKey.get(key).names.push((entry.vault && entry.vault.vaultName) || 'this vault');
+    byKey.get(key)?.names.push((entry.vault && entry.vault.vaultName) || 'this vault');
   }
   return order;
 }
 
-module.exports = { decideMigration, groupMigrationOutcomes };
+export { decideMigration, groupMigrationOutcomes };

@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The device-Bearer HTTP client for the DEVICE sync routes.
  *
@@ -19,10 +17,28 @@
  *     never the header, never the secret.
  */
 
-const { transportCode, isTransportError } = require('../network/net-errors'); // the one transport classifier owns both
+import { transportCode, isTransportError } from '../network/net-errors'; // the one transport classifier owns both
 
 // The ONLY device routes this client may reach. Method + path are fixed here; the caller supplies only a
 // logical name, so the client cannot construct an arbitrary path.
+/** The slice of a fetch request the device client builds. */
+export interface FetchInit {
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+}
+
+/** The slice of a fetch response the device code reads. */
+export interface FetchResponse {
+  ok?: boolean;
+  status: number;
+  json(): Promise<unknown>;
+}
+
+export type FetchFn = (url: string, init: FetchInit) => Promise<FetchResponse>;
+
+export type RouteName = 'mint' | 'refresh' | 'grants';
+
 const ROUTES = Object.freeze({
   mint: Object.freeze({ method: 'POST', path: '/device/sync-credential' }),
   refresh: Object.freeze({ method: 'POST', path: '/device/refresh' }),
@@ -46,7 +62,11 @@ const NO_DEVICE_SECRET = 'no-device-secret';      // a local refusal: nothing to
 const INTERNAL_ERROR = 'internal-error';          // a NON-transport throw inside the injected fetchFn (a bug / broken contract): status 0, our own fault — never a retryable network reason
 
 class DeviceRequestError extends Error {
-  constructor(status, reason, code) {
+  status: number;
+  reason: string;
+  code: string | null;
+
+  constructor(status: number, reason: string, code?: unknown) {
     // The message carries ONLY the status and the mapped reason literal — never a header, body, URL, or
     // the secret — so a device request failure can never leak the Bearer secret into a log or a stack.
     super(`device request failed: status=${status} reason=${reason}`);
@@ -65,11 +85,11 @@ class DeviceRequestError extends Error {
 
 // Map a non-2xx response to a fixed reason literal WITHOUT surfacing the body text: read ONLY
 // detail.reason, and fail closed to UNKNOWN_REFUSAL for anything unrecognised, missing, or unreadable.
-async function reasonFor(res) {
-  let reason;
-  try { const body = await res.json(); reason = body && body.detail && body.detail.reason; }
+async function reasonFor(res: FetchResponse | null | undefined): Promise<string> {
+  let reason: unknown;
+  try { const body = (await res?.json()) as { detail?: { reason?: unknown } } | null; reason = body && body.detail && body.detail.reason; }
   catch { /* a non-JSON / unreadable body yields no reason */ }
-  if (typeof reason === 'string' && KNOWN_REASONS.includes(reason)) return reason; // a typed answer wins, whatever the status
+  if (typeof reason === 'string' && (KNOWN_REASONS as readonly string[]).includes(reason)) return reason; // a typed answer wins, whatever the status
   // A 5xx carrying no typed reason is not the server refusing this device — it is the server (or a proxy in
   // front of it) failing to answer. Keep it apart from the refusal literals so the caller retries it calmly
   // instead of holding the vault; every other unrecognised answer stays the fail-closed unknown refusal.
@@ -86,19 +106,19 @@ async function reasonFor(res) {
  * @param {(url:string, init:object)=>Promise<{ok:boolean,status:number,json:()=>Promise<any>}>} [fetchFn]
  * @returns {Promise<any>} the parsed 2xx response body
  */
-async function deviceRequest({ serverOrigin, deviceSecret, route, body } = {}, fetchFn) {
+async function deviceRequest({ serverOrigin, deviceSecret, route, body }: { serverOrigin?: string | undefined; deviceSecret?: unknown; route?: string; body?: unknown } = {}, fetchFn: FetchFn): Promise<unknown> {
   // OWN-property check: a bracket lookup would also resolve inherited Object.prototype members
   // ('toString', 'constructor', '__proto__', ...), which are truthy and would slip past a `!spec` guard
   // and fire an authenticated request at a bogus URL. Only a real allowlisted route may proceed, and
   // belt-and-suspenders its method/path must be strings.
-  const spec = Object.prototype.hasOwnProperty.call(ROUTES, route) ? ROUTES[route] : undefined;
+  const spec = Object.prototype.hasOwnProperty.call(ROUTES, route as string) ? ROUTES[route as RouteName] : undefined;
   if (!spec || typeof spec.method !== 'string' || typeof spec.path !== 'string') {
     throw new DeviceRequestError(0, ROUTE_NOT_ALLOWED);                           // local refusal, no network
   }
   if (typeof deviceSecret !== 'string' || deviceSecret.length === 0) {
     throw new DeviceRequestError(0, NO_DEVICE_SECRET);                            // local refusal, no network
   }
-  const init = { method: spec.method, headers: { Authorization: `Bearer ${deviceSecret}` } };
+  const init: FetchInit = { method: spec.method, headers: { Authorization: `Bearer ${deviceSecret}` } };
   if (spec.method !== 'GET' && body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     // Serialize inside a guard so an exotic caller body (a circular reference, a BigInt) becomes a
@@ -107,7 +127,7 @@ async function deviceRequest({ serverOrigin, deviceSecret, route, body } = {}, f
     try { init.body = JSON.stringify(body); }
     catch { throw new DeviceRequestError(0, UNKNOWN_REFUSAL); }
   }
-  let res;
+  let res: FetchResponse | null | undefined;
   try {
     res = await fetchFn(`${serverOrigin}${spec.path}`, init);
   } catch (e) {
@@ -136,7 +156,7 @@ async function deviceRequest({ serverOrigin, deviceSecret, route, body } = {}, f
   throw new DeviceRequestError((res && res.status) || 0, await reasonFor(res));
 }
 
-module.exports = {
+export {
   deviceRequest, DeviceRequestError, ROUTES, KNOWN_REASONS,
   UNKNOWN_REFUSAL, NETWORK_FAILURE, ROUTE_NOT_ALLOWED, NO_DEVICE_SECRET, SERVER_ERROR, INTERNAL_ERROR,
 };

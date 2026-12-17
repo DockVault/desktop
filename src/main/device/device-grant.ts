@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Device GRANT creation — the ONE place a vault password is proven for device sync, and the security
  * asymmetry at the heart of the model: the DEVICE SECRET is stored (OS-encrypted, revocable, from the
@@ -24,17 +22,42 @@
  * detail for both cases, which this client deliberately does not parse.
  */
 
-const { accountInit } = require('./device-register'); // single source for the account-Bearer request builder
-const { deviceRequest } = require('./device-http');   // read-only device-Bearer client (grants route)
-const defaultGrantStore = require('./device-grant-store');
+import { accountInit } from './device-register'; // single source for the account-Bearer request builder
+import { deviceRequest } from './device-http';   // read-only device-Bearer client (grants route)
+import * as defaultGrantStore from './device-grant-store';
+import type { FetchFn } from './device-http';
+import type { GrantMetaMap } from './device-grant-store';
+import type { SafeStorageLike } from '../utils/token-store';
+
+/** The grant metadata store, or a stand-in with the same functions. */
+export type GrantStore = typeof defaultGrantStore;
+
+export interface GrantDeps {
+  fetchFn: FetchFn;
+  store?: GrantStore | undefined;
+}
+
+export type GrantResult =
+  | { ok: true; vaultId: string; hasPassword: boolean; grantedAt: string | null }
+  | { ok: false; reason: string };
+
+/** One of this device's grants, joined with what the local cache knows about the vault. */
+export interface MyGrant {
+  vaultId: string | null;
+  grantedAt: string | null;
+  name: string | null;
+  vaultType: string | null;
+  hasPassword: boolean | null;
+  metaKnown: boolean;
+}
 
 // Best-effort scrub of the transient proof. An immutable JS string cannot be erased in place (the caller
 // drops its reference and the real protection is its momentary lifetime); a Buffer form is zeroed.
-function dropSecretRef(v) { if (Buffer.isBuffer(v)) v.fill(0); }
+function dropSecretRef(v: unknown): void { if (Buffer.isBuffer(v)) v.fill(0); }
 
 // Map a grant-create non-2xx to a fixed reason WITHOUT surfacing the body. Fail-closed default. A ZK
 // vault is pre-filtered above, so a 400 here is a wrong-password proof, not the ZK refusal.
-function grantRefusalReason(status) {
+function grantRefusalReason(status: number): string {
   if (status === 400) return 'wrong-password';
   if (status === 429) return 'rate-limited';
   if (status === 404) return 'vault-not-accessible'; // oracle-free: not-a-member and nonexistent both 404
@@ -53,7 +76,7 @@ function grantRefusalReason(status) {
  *     never stored, returned, or logged.
  * @returns {Promise<{ok:true, vaultId:string, hasPassword:boolean, grantedAt:(string|null)} | {ok:false, reason:string}>}
  */
-async function grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultPassword }, deps = {}) {
+async function grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultPassword }: { serverOrigin?: string | undefined; accountToken?: unknown; deviceId?: unknown; vaultId?: unknown; vaultType?: unknown; vaultPassword?: string | Buffer | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<GrantResult> {
   const fetchFn = deps.fetchFn;
   let password = vaultPassword; // the transient proof; dropped in the finally below, always
   try {
@@ -65,19 +88,20 @@ async function grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId,
     if (typeof deviceId !== 'string' || !deviceId || vaultId === undefined || vaultId === null || vaultId === '') {
       return { ok: false, reason: 'grant-failed' };
     }
-    const body = { vault_id: vaultId };
+    const body: { vault_id: unknown; vault_password?: unknown } = { vault_id: vaultId };
     if (password !== undefined && password !== null && password !== '') body.vault_password = password;
-    let res;
+    let res: Awaited<ReturnType<FetchFn>> | undefined;
     try { res = await fetchFn(`${serverOrigin}/devices/${encodeURIComponent(deviceId)}/grants`, accountInit(accountToken, 'POST', body)); }
     catch { return { ok: false, reason: 'network' }; } // transport failure carries no message (never the body/pw)
     if (!res || !res.ok) return { ok: false, reason: grantRefusalReason((res && res.status) || 0) };
-    let created;
-    try { created = await res.json(); } catch { created = null; }
+    let created: { password_protected?: unknown; granted_at?: unknown } | null;
+    try { created = (await res.json()) as typeof created; } catch { created = null; }
     // The response never echoes the password; only has_password (a boolean) + granted_at are surfaced,
     // for the caller's grant-metadata cache. The fingerprint stays entirely server-side.
     return { ok: true, vaultId: String(vaultId), hasPassword: !!(created && created.password_protected), grantedAt: (created && typeof created.granted_at === 'string') ? created.granted_at : null };
   } finally {
     dropSecretRef(password);
+    // eslint-disable-next-line no-useless-assignment -- drops the reference to the password on purpose
     password = undefined;
   }
 }
@@ -93,11 +117,11 @@ async function grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId,
  * (revoked/expired/unreadable-secret/etc.) fails closed with its typed reason.
  * @returns {Promise<{ok:true, grants:Array} | {ok:false, reason:string}>}
  */
-async function listMyGrants({ serverOrigin, deviceSecret, dir, safeStorage }, deps = {}) {
+async function listMyGrants({ serverOrigin, deviceSecret, dir, safeStorage }: { serverOrigin?: string | undefined; deviceSecret?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<{ ok: true; grants: MyGrant[] } | { ok: false; reason: string }> {
   const store = deps.store || defaultGrantStore;
-  let body;
-  try { body = await deviceRequest({ serverOrigin, deviceSecret, route: 'grants' }, deps.fetchFn); }
-  catch (e) { return { ok: false, reason: (e && e.reason) || 'device-request-refused' }; }
+  let body: { grants?: unknown } | null;
+  try { body = (await deviceRequest({ serverOrigin, deviceSecret, route: 'grants' }, deps.fetchFn)) as typeof body; }
+  catch (e) { return { ok: false, reason: (e as { reason?: string } | null | undefined)?.reason || 'device-request-refused' }; }
   // A valid-JSON 2xx whose `grants` is not an array is unintelligible, not an empty grant list — fail
   // closed with a typed reason rather than silently dropping every synced vault from the list.
   if (!body || !Array.isArray(body.grants)) return { ok: false, reason: 'grants-unreadable' };
@@ -108,10 +132,10 @@ async function listMyGrants({ serverOrigin, deviceSecret, dir, safeStorage }, de
   // resolving to an inherited value; the store's map is also null-prototype (belt-and-suspenders).
   const cache = store.readGrantMeta(safeStorage, dir);
   const cacheReadable = !store.isUnreadable(cache.status);
-  const meta = (cache && cache.meta) || {};
-  const grants = body.grants.map((g) => {
-    const vaultId = (g && typeof g.vault_id === 'string' && g.vault_id) ? g.vault_id : null;
-    const m = (cacheReadable && vaultId && Object.prototype.hasOwnProperty.call(meta, vaultId)) ? meta[vaultId] : null;
+  const meta: GrantMetaMap = (cache && cache.meta) || {};
+  const grants = (body.grants as Array<{ vault_id?: unknown; granted_at?: unknown } | null | undefined>).map((g): MyGrant => {
+    const vaultId: string | null = (g && typeof g.vault_id === 'string' && g.vault_id) ? g.vault_id : null;
+    const m = (cacheReadable && vaultId && Object.prototype.hasOwnProperty.call(meta, vaultId)) ? (meta[vaultId] ?? null) : null;
     return {
       vaultId,
       grantedAt: (g && typeof g.granted_at === 'string') ? g.granted_at : null,
@@ -134,11 +158,11 @@ async function listMyGrants({ serverOrigin, deviceSecret, dir, safeStorage }, de
  * from an account session.
  * @returns {Promise<{ok:true, vaultId:string, hasPassword:boolean, grantedAt:(string|null), recorded:boolean} | {ok:false, reason:string}>}
  */
-async function grantAndRecord({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultName, vaultPassword, dir, safeStorage }, deps = {}) {
+async function grantAndRecord({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultName, vaultPassword, dir, safeStorage }: { serverOrigin?: string | undefined; accountToken?: unknown; deviceId?: unknown; vaultId?: unknown; vaultType?: unknown; vaultName?: unknown; vaultPassword?: string | Buffer | null | undefined; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<GrantResult | (Extract<GrantResult, { ok: true }> & { recorded: boolean })> {
   const store = deps.store || defaultGrantStore;
   const r = await grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultPassword }, deps);
   if (!r.ok) return r;
-  let recorded = false;
+  let recorded: boolean;
   try {
     store.setGrantMeta(safeStorage, dir, r.vaultId, { name: typeof vaultName === 'string' ? vaultName : '', vaultType: 'standard', hasPassword: r.hasPassword });
     recorded = true;
@@ -146,4 +170,4 @@ async function grantAndRecord({ serverOrigin, accountToken, deviceId, vaultId, v
   return { ...r, recorded };
 }
 
-module.exports = { grantDeviceVault, grantRefusalReason, listMyGrants, grantAndRecord };
+export { grantDeviceVault, grantRefusalReason, listMyGrants, grantAndRecord };

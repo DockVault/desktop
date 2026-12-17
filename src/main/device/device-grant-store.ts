@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Persist NON-SECRET per-vault grant metadata — { vault_id -> { name, vaultType, hasPassword } } —
  * captured at grant time so the device sync path can resolve a vault's display NAME, its TIER
@@ -27,45 +25,65 @@
  * prototype chain, or be mistaken for an inherited value.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { isSecureBackend } = require('../utils/token-store');
+import fs from 'node:fs';
+import path from 'node:path';
+import { isSecureBackend } from '../utils/token-store';
+import type { SafeStorageLike } from '../utils/token-store';
+
+/** What the store knows about one granted vault. */
+export interface GrantMeta {
+  name: string;
+  vaultType: string;
+  hasPassword: boolean;
+}
+
+export type GrantMetaMap = Record<string, GrantMeta>;
+
+export type GrantMetaStatus = 'ok' | 'absent' | 'unreadable-io' | 'unparseable' | 'undecryptable';
+
+export interface GrantMetaRead {
+  status: GrantMetaStatus;
+  meta: GrantMetaMap;
+}
+
+type StoreError = Error & { code?: string; status?: string };
 
 const FILE = 'device-grants.json';
 const FILE_MODE = 0o600; // owner read/write only (honoured on POSIX; NTFS uses its own ACLs)
 
-function storePath(dir) { return path.join(dir, FILE); }
+function storePath(dir: string): string { return path.join(dir, FILE); }
 
 // Keep ONLY the three known non-secret fields; drop everything else, so a secret can never round-trip.
-function sanitizeMeta(raw) {
+function sanitizeMeta(raw: unknown): GrantMeta {
+  const r = raw as Partial<Record<keyof GrantMeta, unknown>> | null | undefined;
   return {
-    name: typeof (raw && raw.name) === 'string' ? raw.name : '',
-    vaultType: typeof (raw && raw.vaultType) === 'string' ? raw.vaultType : '',
-    hasPassword: !!(raw && raw.hasPassword),
+    name: typeof r?.name === 'string' ? r.name : '',
+    vaultType: typeof r?.vaultType === 'string' ? r.vaultType : '',
+    hasPassword: !!(r && r.hasPassword),
   };
 }
-function sanitizeMap(obj) {
-  const out = Object.create(null); // null-prototype: a vault_id like '__proto__'/'constructor' is an
+function sanitizeMap(obj: unknown): GrantMetaMap {
+  const out: GrantMetaMap = Object.create(null); // null-prototype: a vault_id like '__proto__'/'constructor' is an
   if (obj && typeof obj === 'object') {  // ordinary own key, never a prototype write or an inherited read.
     for (const [k, v] of Object.entries(obj)) { if (v && typeof v === 'object') out[String(k)] = sanitizeMeta(v); }
   }
   return out;
 }
 // An empty map that is still prototype-free, for every status that carries no entries.
-function emptyMap() { return Object.create(null); }
+function emptyMap(): GrantMetaMap { return Object.create(null); }
 
 /**
  * Read the grant-metadata map with its readability STATUS (absent vs unreadable never conflated).
  * @returns {{status:'absent'|'ok'|'undecryptable'|'unparseable'|'unreadable-io', meta: object}}
  */
-function readGrantMeta(safeStorage, dir) {
-  let text;
+function readGrantMeta(safeStorage: SafeStorageLike | null | undefined, dir: string): GrantMetaRead {
+  let text: string;
   try { text = fs.readFileSync(storePath(dir), 'utf8'); }
-  catch (e) { return { status: (e && e.code === 'ENOENT') ? 'absent' : 'unreadable-io', meta: emptyMap() }; }
-  let env;
+  catch (e) { return { status: (e && (e as NodeJS.ErrnoException).code === 'ENOENT') ? 'absent' : 'unreadable-io', meta: emptyMap() }; }
+  let env: { enc?: unknown; data?: unknown } | null;
   try { env = JSON.parse(text); } catch { return { status: 'unparseable', meta: emptyMap() }; }
   if (env && env.enc === true) {
-    if (!isSecureBackend(safeStorage)) return { status: 'undecryptable', meta: emptyMap() }; // wrapped on disk, no secret store this boot
+    if (!safeStorage || !isSecureBackend(safeStorage)) return { status: 'undecryptable', meta: emptyMap() }; // wrapped on disk, no secret store this boot
     try {
       const json = safeStorage.decryptString(Buffer.from(String(env.data || ''), 'base64'));
       return { status: 'ok', meta: sanitizeMap(JSON.parse(json)) };
@@ -76,15 +94,15 @@ function readGrantMeta(safeStorage, dir) {
   return { status: 'unparseable', meta: emptyMap() };
 }
 
-function isUnreadable(status) {
+function isUnreadable(status: string): boolean {
   return status === 'undecryptable' || status === 'unparseable' || status === 'unreadable-io';
 }
 
 // Atomic replace: temp file + rename (same-filesystem atomic). ALWAYS wrapped by the OS secret store;
 // with no secure backend the write is refused (a typed error) — never a plaintext file.
-function writeMap(safeStorage, dir, map) {
-  if (!isSecureBackend(safeStorage)) {
-    const err = new Error('no secure OS secret store; refusing to write the grant metadata unwrapped');
+function writeMap(safeStorage: SafeStorageLike | null | undefined, dir: string, map: GrantMetaMap): { encrypted: true } {
+  if (!safeStorage || !isSecureBackend(safeStorage)) {
+    const err: StoreError = new Error('no secure OS secret store; refusing to write the grant metadata unwrapped');
     err.code = 'GRANT_META_NO_SECURE_STORE';
     throw err;
   }
@@ -103,9 +121,9 @@ function writeMap(safeStorage, dir, map) {
   return { encrypted: true };
 }
 
-function refuseIfUnreadable(cur) {
+function refuseIfUnreadable(cur: GrantMetaRead): void {
   if (isUnreadable(cur.status)) {
-    const err = new Error('the existing grant metadata could not be read; refusing to overwrite it');
+    const err: StoreError = new Error('the existing grant metadata could not be read; refusing to overwrite it');
     err.code = 'GRANT_META_UNREADABLE';
     err.status = cur.status;
     throw err;
@@ -113,11 +131,11 @@ function refuseIfUnreadable(cur) {
 }
 
 /** Upsert one vault's grant metadata. Refuses to clobber an existing-but-unreadable file. */
-function setGrantMeta(safeStorage, dir, vaultId, meta) {
+function setGrantMeta(safeStorage: SafeStorageLike | null | undefined, dir: string, vaultId: unknown, meta: unknown): { encrypted: true } {
   if (typeof vaultId !== 'string' || !vaultId) throw new TypeError('vaultId must be a non-empty string');
   const cur = readGrantMeta(safeStorage, dir);
   refuseIfUnreadable(cur);
-  cur.meta[vaultId] = sanitizeMeta(meta);
+  cur.meta[vaultId as string] = sanitizeMeta(meta);
   return writeMap(safeStorage, dir, cur.meta);
 }
 
@@ -127,20 +145,21 @@ function setGrantMeta(safeStorage, dir, vaultId, meta) {
  * can never mistake "keyring locked / file corrupt" for "no grant recorded". Own-property lookup, so a
  * vault_id colliding with an Object.prototype member can never resolve to an inherited value.
  */
-function getGrantMeta(safeStorage, dir, vaultId) {
+function getGrantMeta(safeStorage: SafeStorageLike | null | undefined, dir: string, vaultId: string): GrantMeta | null {
   const cur = readGrantMeta(safeStorage, dir);
   refuseIfUnreadable(cur);
-  return Object.prototype.hasOwnProperty.call(cur.meta, vaultId) ? cur.meta[vaultId] : null;
+  return Object.prototype.hasOwnProperty.call(cur.meta, vaultId) ? (cur.meta[vaultId] ?? null) : null;
 }
 
 /** Remove one vault's metadata (its grant was revoked). Refuses to clobber an unreadable file. */
-function removeGrantMeta(safeStorage, dir, vaultId) {
+function removeGrantMeta(safeStorage: SafeStorageLike | null | undefined, dir: string, vaultId: string): { removed: boolean } {
   const cur = readGrantMeta(safeStorage, dir);
   refuseIfUnreadable(cur);
   if (!Object.prototype.hasOwnProperty.call(cur.meta, vaultId)) return { removed: false }; // own key only, never the chain
+  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- the key is a vault id in a null-prototype map
   delete cur.meta[vaultId];
   writeMap(safeStorage, dir, cur.meta);
   return { removed: true };
 }
 
-module.exports = { readGrantMeta, getGrantMeta, setGrantMeta, removeGrantMeta, isUnreadable };
+export { readGrantMeta, getGrantMeta, setGrantMeta, removeGrantMeta, isUnreadable };
