@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * WHEN A CHANGE IN A SYNCED FOLDER SHOULD START A SYNC.
  *
@@ -30,8 +28,6 @@
  * knock on a door that is already refusing, which is exactly how a credential allowance gets spent.
  */
 
-const path = require('node:path');
-
 // A change to one of these is never a person's change.
 const MARKER = '.dockvault-sync';
 // rclone's working files inside a transfer: partials it renames on completion, and its own temp names.
@@ -42,7 +38,7 @@ const OURS = [/\.partial$/i, /\.rclone_chunk\.\d+$/i, /^\.rclone/i, /^~\$/];
  * Matched on the FILE NAME and on every directory segment, so a change deep inside a folder of ours counts
  * as ours too.
  */
-function isOurs(relPath) {
+function isOurs(relPath: unknown): boolean {
   const p = String(relPath || '');
   if (p === '') return false;
   const segments = p.split(/[\\/]+/).filter(Boolean);
@@ -60,36 +56,41 @@ const DEFAULTS = Object.freeze({
   settleMs: 5000,       // after a run ends, how long its own trailing writes keep arriving
 });
 
+export interface WatchGateOptions {
+  quietMs?: number | undefined;
+  minIntervalMs?: number | undefined;
+  settleMs?: number | undefined;
+  now?: (() => number) | undefined;
+}
+
 class WatchGate {
-  /**
-   * @param {object} [o]
-   * @param {number} [o.quietMs]
-   * @param {number} [o.minIntervalMs]
-   * @param {number} [o.settleMs]
-   * @param {() => number} [o.now]
-   */
-  constructor({ quietMs, minIntervalMs, settleMs, now } = {}) {
-    this.quietMs = Number.isFinite(quietMs) && quietMs >= 0 ? quietMs : DEFAULTS.quietMs;
-    this.minIntervalMs = Number.isFinite(minIntervalMs) && minIntervalMs >= 0 ? minIntervalMs : DEFAULTS.minIntervalMs;
-    this.settleMs = Number.isFinite(settleMs) && settleMs >= 0 ? settleMs : DEFAULTS.settleMs;
+  quietMs: number;
+  minIntervalMs: number;
+  settleMs: number;
+  private readonly _now: () => number;
+  private readonly _pending = new Map<string, number>();   // vaultId -> when the last interesting change was seen
+  private readonly _lastAsked = new Map<string, number>(); // vaultId -> when this vault was last made due
+  private readonly _running = new Set<string>();   // vaults with a run in flight
+  private readonly _endedAt = new Map<string, number>();   // vaultId -> when its last run ended
+
+  constructor({ quietMs, minIntervalMs, settleMs, now }: WatchGateOptions = {}) {
+    this.quietMs = quietMs !== undefined && Number.isFinite(quietMs) && quietMs >= 0 ? quietMs : DEFAULTS.quietMs;
+    this.minIntervalMs = minIntervalMs !== undefined && Number.isFinite(minIntervalMs) && minIntervalMs >= 0 ? minIntervalMs : DEFAULTS.minIntervalMs;
+    this.settleMs = settleMs !== undefined && Number.isFinite(settleMs) && settleMs >= 0 ? settleMs : DEFAULTS.settleMs;
     this._now = typeof now === 'function' ? now : () => Date.now();
-    this._pending = new Map();   // vaultId -> when the last interesting change was seen
-    this._lastAsked = new Map(); // vaultId -> when this vault was last made due
-    this._running = new Set();   // vaults with a run in flight
-    this._endedAt = new Map();   // vaultId -> when its last run ended
   }
 
   /** A run started for this vault: everything it writes from here is ours, not a person's. */
-  runStarted(vaultId) { this._running.add(vaultId); this._pending.delete(vaultId); }
+  runStarted(vaultId: string): void { this._running.add(vaultId); this._pending.delete(vaultId); }
 
   /**
    * A run finished. The settle window starts now — its last writes are still arriving, and treating those as
    * a person's change is precisely the loop this gate exists to prevent.
    */
-  runEnded(vaultId) { this._running.delete(vaultId); this._endedAt.set(vaultId, this._now()); this._pending.delete(vaultId); }
+  runEnded(vaultId: string): void { this._running.delete(vaultId); this._endedAt.set(vaultId, this._now()); this._pending.delete(vaultId); }
 
   /** True while a change in this vault's folder is more likely ours than a person's. */
-  suppressed(vaultId) {
+  suppressed(vaultId: string): boolean {
     if (this._running.has(vaultId)) return true;
     const ended = this._endedAt.get(vaultId);
     return ended != null && (this._now() - ended) < this.settleMs;
@@ -99,7 +100,7 @@ class WatchGate {
    * Record a change. Returns whether it was taken as interesting — false for our own files and for anything
    * arriving inside the suppression window.
    */
-  noticed(vaultId, relPath) {
+  noticed(vaultId: string | null | undefined, relPath: unknown): boolean {
     if (!vaultId) return false;
     if (isOurs(relPath)) return false;
     if (this.suppressed(vaultId)) return false;
@@ -111,9 +112,9 @@ class WatchGate {
    * The vaults whose burst has gone quiet and whose minimum interval allows another ask. Calling this MARKS
    * them as asked, so a caller polling every second does not produce a sync every second.
    */
-  due() {
+  due(): string[] {
     const now = this._now();
-    const out = [];
+    const out: string[] = [];
     for (const [vaultId, at] of [...this._pending]) {
       if (this.suppressed(vaultId)) { this._pending.delete(vaultId); continue; }
       if (now - at < this.quietMs) continue;                       // still inside the burst
@@ -127,7 +128,7 @@ class WatchGate {
   }
 
   /** A vault that is no longer configured leaves nothing behind. */
-  forget(vaultId) {
+  forget(vaultId: string): void {
     this._pending.delete(vaultId);
     this._lastAsked.delete(vaultId);
     this._running.delete(vaultId);
@@ -135,7 +136,7 @@ class WatchGate {
   }
 
   /** How many vaults are waiting on a quiet period — for a test, and for a log line worth having. */
-  pendingCount() { return this._pending.size; }
+  pendingCount(): number { return this._pending.size; }
 }
 
-module.exports = { WatchGate, isOurs, DEFAULTS, MARKER };
+export { WatchGate, isOurs, DEFAULTS, MARKER };

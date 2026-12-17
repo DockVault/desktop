@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The marker that gives a synced folder an identity of its own: a small hidden file in the folder's root,
  * written when the sync is set up, carrying a random sync id and the vault it belongs to. From then on the
@@ -19,9 +17,30 @@
  * budget so a slow disk can never wedge a sync tick. Symlinks and junctions are never followed.
  */
 
-const path = require('node:path');
-const nodeFs = require('node:fs');
-const crypto = require('node:crypto');
+import path from 'node:path';
+import nodeFs from 'node:fs';
+import crypto from 'node:crypto';
+
+/** The two ids a marker carries. */
+export interface MarkerIds {
+  syncId: string;
+  vaultId: string;
+}
+
+/** What reading a folder's marker found. */
+export type MarkerRead =
+  | { kind: 'folder-missing' }
+  | { kind: 'absent' }
+  | { kind: 'unreadable' }
+  | ({ kind: 'ok' } & MarkerIds);
+
+/** The slice of `node:fs` the marker code uses. */
+export type MarkerFs = Pick<typeof nodeFs, 'statSync' | 'lstatSync' | 'openSync' | 'readSync' | 'closeSync' | 'writeFileSync' | 'renameSync' | 'rmSync' | 'readdirSync' | 'promises'>;
+
+export type FindResult =
+  | { kind: 'found'; folder: string }
+  | { kind: 'ambiguous'; folders: string[] }
+  | { kind: 'not-found'; exhausted: boolean };
 
 const MARKER_NAME = '.dockvault-sync';
 const MARKER_VERSION = 1;
@@ -33,17 +52,17 @@ const MARKER_MAX_BYTES = 4096;
 // tampered or torn marker is 'unreadable', never half-trusted.
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function newSyncId() { return crypto.randomUUID(); }
-function markerPath(folder) { return path.join(folder, MARKER_NAME); }
+function newSyncId(): string { return crypto.randomUUID(); }
+function markerPath(folder: string): string { return path.join(folder, MARKER_NAME); }
 
-function markerContents({ syncId, vaultId }) {
+function markerContents({ syncId, vaultId }: { syncId: unknown; vaultId: unknown }): string {
   if (!ID_RE.test(String(syncId)) || !ID_RE.test(String(vaultId))) throw new Error('a marker needs a sync id and a vault id');
   return JSON.stringify({ v: MARKER_VERSION, syncId: String(syncId).toLowerCase(), vaultId: String(vaultId).toLowerCase(), app: 'DockVault', note: 'This hidden file lets DockVault recognise this synced folder if it is moved or renamed. It is not uploaded. If you delete it, DockVault will stop recognising the folder and ask you about it.' }) + '\n';
 }
 
 /** Parse marker text into { syncId, vaultId }, or null when it is not a marker this app wrote. */
-function parseMarker(text) {
-  let o;
+function parseMarker(text: unknown): MarkerIds | null {
+  let o: { v?: unknown; syncId?: unknown; vaultId?: unknown } | null;
   try { o = JSON.parse(String(text)); } catch { return null; }
   if (!o || typeof o !== 'object' || o.v !== MARKER_VERSION) return null;
   if (!ID_RE.test(String(o.syncId)) || !ID_RE.test(String(o.vaultId))) return null;
@@ -57,17 +76,17 @@ function parseMarker(text) {
  *   { kind: 'folder-missing' }        no folder at that path (or not a folder)
  *   { kind: 'unreadable' }            a marker file exists but cannot be read or is not one of ours
  */
-function readMarker(folder, fs = nodeFs) {
-  let st;
+function readMarker(folder: string, fs: MarkerFs = nodeFs): MarkerRead {
+  let st: { isDirectory(): boolean } | undefined;
   try { st = fs.statSync(folder); } catch { return { kind: 'folder-missing' }; }
   if (!st || !st.isDirectory()) return { kind: 'folder-missing' };
   const file = markerPath(folder);
-  let fst;
+  let fst: nodeFs.Stats;
   try { fst = fs.lstatSync(file); } catch (e) {
-    return (e && e.code === 'ENOENT') ? { kind: 'absent' } : { kind: 'unreadable' };
+    return (e && (e as NodeJS.ErrnoException).code === 'ENOENT') ? { kind: 'absent' } : { kind: 'unreadable' };
   }
   if (!fst.isFile() || fst.isSymbolicLink() || fst.size > MARKER_MAX_BYTES) return { kind: 'unreadable' };
-  let text;
+  let text: string;
   try {
     const fd = fs.openSync(file, 'r');
     try {
@@ -85,7 +104,7 @@ function readMarker(folder, fs = nodeFs) {
  * mid-write leaves either the old marker or the new one, never a torn file. `hide` is the platform's way of
  * hiding a file (the Windows hidden attribute; a dot-name already hides it elsewhere) — best-effort.
  */
-function writeMarker(folder, ids, { fs = nodeFs, hide = null } = {}) {
+function writeMarker(folder: string, ids: { syncId: unknown; vaultId: unknown }, { fs = nodeFs, hide = null }: { fs?: MarkerFs; hide?: ((file: string) => void) | null } = {}): string {
   const text = markerContents(ids);
   const target = markerPath(folder);
   const tmp = `${target}.${process.pid}.tmp`;
@@ -103,7 +122,7 @@ function writeMarker(folder, ids, { fs = nodeFs, hide = null } = {}) {
  * The marker file's identity on its volume, "<device>:<file id>", or null when it cannot be read. A rename or a
  * move within the same volume keeps it; a copy, or a move across volumes, gets a new one.
  */
-function markerIdentity(folder, fs = nodeFs) {
+function markerIdentity(folder: string, fs: MarkerFs = nodeFs): string | null {
   try {
     const st = fs.statSync(markerPath(folder), { bigint: true });
     if (!st || !st.isFile()) return null;
@@ -112,7 +131,7 @@ function markerIdentity(folder, fs = nodeFs) {
 }
 
 /** Remove the marker from `folder`, but only when it is the one for `syncId`. Best-effort, never throws. */
-function removeMarker(folder, syncId, fs = nodeFs) {
+function removeMarker(folder: string, syncId: unknown, fs: MarkerFs = nodeFs): boolean {
   const m = readMarker(folder, fs);
   if (m.kind !== 'ok' || m.syncId !== String(syncId).toLowerCase()) return false;
   try { fs.rmSync(markerPath(folder), { force: true }); return true; } catch { return false; }
@@ -123,7 +142,7 @@ function removeMarker(folder, syncId, fs = nodeFs) {
 // (the old parent and its ancestors, one level each) looks at hidden names as well, so a synced folder whose
 // own name starts with a dot is still found after a rename.
 const SKIP_NAMES = new Set(['node_modules', 'appdata', 'application data', 'library', '$recycle.bin', 'system volume information', 'windows', 'program files', 'program files (x86)', 'programdata', '.git', '.trash', 'cache', 'caches']);
-function skipByDefault(name, { nearby = false } = {}) {
+function skipByDefault(name: unknown, { nearby = false }: { nearby?: boolean } = {}): boolean {
   const n = String(name).toLowerCase();
   if (SKIP_NAMES.has(n)) return true;
   return !nearby && n.startsWith('.');
@@ -138,29 +157,35 @@ function skipByDefault(name, { nearby = false } = {}) {
  * silently taken for the original.
  * @returns {{ kind: 'found', folder } | { kind: 'ambiguous', folders } | { kind: 'not-found', exhausted: boolean }}
  */
-async function findFolderByMarker({ syncId, vaultId, lastPath, roots = [], maxDirs = 20000, maxMs = 4000, maxDepth = 8, skip = skipByDefault, now = Date.now }, fs = nodeFs) {
+async function findFolderByMarker(
+  { syncId, vaultId, lastPath, roots = [], maxDirs = 20000, maxMs = 4000, maxDepth = 8, skip = skipByDefault, now = Date.now }: {
+    syncId: unknown; vaultId?: unknown; lastPath?: string | undefined; roots?: Array<string | null | undefined>; maxDirs?: number; maxMs?: number; maxDepth?: number;
+    skip?: (name: string, o: { nearby: boolean }) => boolean; now?: () => number;
+  },
+  fs: MarkerFs = nodeFs,
+): Promise<FindResult> {
   const want = String(syncId).toLowerCase();
   const wantVault = vaultId ? String(vaultId).toLowerCase() : null;
   const started = now();
-  const seen = new Set();
-  const found = [];
+  const seen = new Set<string>();
+  const found: string[] = [];
   let visited = 0;
   let exhausted = true;
 
-  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-  const matches = (dir) => {
+  const norm = (p: string): string => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const matches = (dir: string): boolean => {
     const m = readMarker(dir, fs);
     return m.kind === 'ok' && m.syncId === want && (!wantVault || m.vaultId === wantVault);
   };
-  const budgetLeft = () => visited < maxDirs && (now() - started) < maxMs;
+  const budgetLeft = (): boolean => visited < maxDirs && (now() - started) < maxMs;
 
   // Examine one directory's children (one level), returning the subdirectories for a deeper pass. Read
   // asynchronously, so a slow disk yields to the rest of the app between directories.
-  const readdir = fs.promises && fs.promises.readdir ? (d) => fs.promises.readdir(d, { withFileTypes: true }) : async (d) => fs.readdirSync(d, { withFileTypes: true });
-  const children = async (dir, nearby) => {
-    let entries;
+  const readdir = fs.promises && fs.promises.readdir ? (d: string) => fs.promises.readdir(d, { withFileTypes: true }) : async (d: string) => fs.readdirSync(d, { withFileTypes: true });
+  const children = async (dir: string, nearby: boolean): Promise<string[]> => {
+    let entries: nodeFs.Dirent[];
     try { entries = await readdir(dir); } catch { return []; }
-    const subs = [];
+    const subs: string[] = [];
     for (const e of entries) {
       if (!e.isDirectory() || e.isSymbolicLink()) continue;
       if (skip(e.name, { nearby })) continue;
@@ -168,7 +193,7 @@ async function findFolderByMarker({ syncId, vaultId, lastPath, roots = [], maxDi
     }
     return subs;
   };
-  const look = (dir) => {
+  const look = (dir: string): void => {
     const key = norm(dir);
     if (seen.has(key)) return;
     seen.add(key);
@@ -177,7 +202,7 @@ async function findFolderByMarker({ syncId, vaultId, lastPath, roots = [], maxDi
   };
 
   // 1. The old parent, then each ancestor's children (one level each), nearest first.
-  const ancestors = [];
+  const ancestors: string[] = [];
   if (lastPath) {
     let cur = path.dirname(path.resolve(lastPath));
     while (cur && !ancestors.includes(cur)) { ancestors.push(cur); const up = path.dirname(cur); if (up === cur) break; cur = up; }
@@ -189,9 +214,9 @@ async function findFolderByMarker({ syncId, vaultId, lastPath, roots = [], maxDi
 
   // 2. Breadth-first under the roots, depth-limited.
   if (budgetLeft()) {
-    let frontier = roots.filter(Boolean).map((r) => ({ dir: path.resolve(r), depth: 0 }));
+    let frontier = roots.filter((r): r is string => !!r).map((r) => ({ dir: path.resolve(r), depth: 0 }));
     while (frontier.length && budgetLeft()) {
-      const next = [];
+      const next: Array<{ dir: string; depth: number }> = [];
       for (const { dir, depth } of frontier) {
         if (!budgetLeft()) break;
         for (const sub of await children(dir, false)) {
@@ -205,9 +230,9 @@ async function findFolderByMarker({ syncId, vaultId, lastPath, roots = [], maxDi
     if (!budgetLeft() && frontier.length) exhausted = false;
   }
 
-  if (found.length === 1) return { kind: 'found', folder: found[0] };
+  if (found.length === 1) return { kind: 'found', folder: found[0] as string };
   if (found.length > 1) return { kind: 'ambiguous', folders: found };
   return { kind: 'not-found', exhausted };
 }
 
-module.exports = { MARKER_NAME, MARKER_MAX_BYTES, ID_RE, newSyncId, markerPath, markerContents, parseMarker, readMarker, writeMarker, markerIdentity, removeMarker, findFolderByMarker, skipByDefault };
+export { MARKER_NAME, MARKER_MAX_BYTES, ID_RE, newSyncId, markerPath, markerContents, parseMarker, readMarker, writeMarker, markerIdentity, removeMarker, findFolderByMarker, skipByDefault };

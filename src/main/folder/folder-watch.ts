@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * THE FILESYSTEM HALF OF NEAR-LIVE SYNC: one watcher per synced folder, feeding the gate.
  *
@@ -21,6 +19,8 @@
  * refusing door from being knocked on repeatedly.
  */
 
+import type { WatchGate } from './watch-gate';
+
 const DEFAULT_TICK_MS = 1000;        // how often the gate is asked what has gone quiet
 const DEFAULT_RECONCILE_MS = 30000;  // how often the watchers re-check which folders are synced
 
@@ -35,22 +35,45 @@ const DEFAULT_RECONCILE_MS = 30000;  // how often the watchers re-check which fo
  * @param {number} [o.reconcileEveryMs]
  * @param {Function} [o.setIntervalFn] @param {Function} [o.clearIntervalFn]
  */
-function createFolderWatch({ fs, gate, onDue, onLog = () => {}, tickMs = DEFAULT_TICK_MS, readConfig = null, reconcileEveryMs = DEFAULT_RECONCILE_MS, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
-  const watchers = new Map();   // vaultId -> { folder, handle }
-  const unwatchable = new Map(); // vaultId -> folder we failed to watch, so it is not retried every reconcile
-  const sawRunning = new Set();  // vaults whose 'running' we have seen, so only real runs end a run
-  let timer = null;
+export interface WatchHandle {
+  close?(): void;
+  on?(event: string, listener: () => void): unknown;
+}
 
-  const log = (line) => { try { onLog(line); } catch { /* a log must never be the thing that breaks */ } };
+export interface FolderWatchOptions {
+  fs: { watch(folder: string, options: { recursive: boolean; persistent: boolean }, listener: (eventType: string, filename: string | Buffer | null) => void): WatchHandle };
+  gate: Pick<WatchGate, 'noticed' | 'due' | 'forget' | 'runStarted' | 'runEnded'>;
+  onDue: (vaultId: string) => void;
+  onLog?: (line: string) => void;
+  tickMs?: number;
+  readConfig?: (() => SyncedFolderEntry[]) | null;
+  reconcileEveryMs?: number;
+  setIntervalFn?: (fn: () => void, ms: number) => ReturnType<typeof setInterval>;
+  clearIntervalFn?: (timer: ReturnType<typeof setInterval>) => void;
+}
 
-  function stopOne(vaultId) {
+export interface SyncedFolderEntry {
+  vaultId?: string;
+  localFolder?: string;
+  enabled?: boolean;
+}
+
+function createFolderWatch({ fs, gate, onDue, onLog = () => {}, tickMs = DEFAULT_TICK_MS, readConfig = null, reconcileEveryMs = DEFAULT_RECONCILE_MS, setIntervalFn = setInterval, clearIntervalFn = clearInterval }: FolderWatchOptions) {
+  const watchers = new Map<string, { folder: string; handle: WatchHandle }>();   // vaultId -> { folder, handle }
+  const unwatchable = new Map<string, string>(); // vaultId -> folder we failed to watch, so it is not retried every reconcile
+  const sawRunning = new Set<string>();  // vaults whose 'running' we have seen, so only real runs end a run
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const log = (line: string): void => { try { onLog(line); } catch { /* a log must never be the thing that breaks */ } };
+
+  function stopOne(vaultId: string): void {
     const w = watchers.get(vaultId);
     if (!w) return;
     try { if (w.handle && typeof w.handle.close === 'function') w.handle.close(); } catch { /* already gone */ }
     watchers.delete(vaultId);
   }
 
-  function startOne(vaultId, folder) {
+  function startOne(vaultId: string, folder: string): boolean {
     try {
       // `recursive` is the whole point — a synced folder is a tree. Where the platform cannot do it, watch()
       // throws or reports only the top level; either way the poll remains the backstop.
@@ -80,9 +103,9 @@ function createFolderWatch({ fs, gate, onDue, onLog = () => {}, tickMs = DEFAULT
    * Bring the watchers in line with the configuration: watch every enabled vault with a folder, stop
    * watching anything else, and re-point a vault whose folder has moved.
    */
-  function reconcile(entries) {
-    const want = new Map();
-    for (const e of Array.isArray(entries) ? entries : []) {
+  function reconcile(entries: unknown): void {
+    const want = new Map<string, string>();
+    for (const e of (Array.isArray(entries) ? entries : []) as Array<SyncedFolderEntry | null | undefined>) {
       if (!e || !e.vaultId || !e.localFolder) continue;
       if (e.enabled === false) continue;
       want.set(e.vaultId, e.localFolder);
@@ -118,14 +141,14 @@ function createFolderWatch({ fs, gate, onDue, onLog = () => {}, tickMs = DEFAULT
    * vaults that never started — treating those as a run ending would open a settle window on every poll and
    * quietly swallow real changes for as long as it lasted.
    */
-  function noteEvent(vaultId, phase) {
+  function noteEvent(vaultId: string | null | undefined, phase: string | null | undefined): void {
     if (!vaultId || !phase) return;
     if (phase === 'running') { sawRunning.add(vaultId); gate.runStarted(vaultId); return; }
     if (phase === 'queued') return;
     if (sawRunning.delete(vaultId)) gate.runEnded(vaultId);
   }
 
-  function start() {
+  function start(): void {
     if (timer) return;
     // SELF-RECONCILING, rather than a hook at every place the configuration is written. There are eight of
     // those, and a missed one would leave a folder silently unwatched — which degrades to the poll, so it
@@ -141,7 +164,7 @@ function createFolderWatch({ fs, gate, onDue, onLog = () => {}, tickMs = DEFAULT
         }
         ticksToReconcile -= 1;
       }
-      let due = [];
+      let due: string[];
       try { due = gate.due(); } catch { due = []; }
       for (const vaultId of due) {
         try { onDue(vaultId); } catch { /* the scheduler's own answer is its business */ }
@@ -150,7 +173,7 @@ function createFolderWatch({ fs, gate, onDue, onLog = () => {}, tickMs = DEFAULT
     if (timer && typeof timer.unref === 'function') timer.unref();
   }
 
-  function stop() {
+  function stop(): void {
     if (timer) { try { clearIntervalFn(timer); } catch { /* ignore */ } timer = null; }
     // Captured BEFORE the watchers are closed, because stopOne deletes from that map as it goes — reading it
     // afterwards to decide what to forget gave an empty list, and the forgetting silently did nothing. My
@@ -180,4 +203,4 @@ function createFolderWatch({ fs, gate, onDue, onLog = () => {}, tickMs = DEFAULT
   };
 }
 
-module.exports = { createFolderWatch, DEFAULT_TICK_MS, DEFAULT_RECONCILE_MS };
+export { createFolderWatch, DEFAULT_TICK_MS, DEFAULT_RECONCILE_MS };
