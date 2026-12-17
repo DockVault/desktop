@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The sync helper's STRUCTURED log — one JSON object per line — read on the daemon side of a run.
  *
@@ -37,6 +35,7 @@
 const JSON_LOG_ARGS = Object.freeze(['--use-json-log']);
 
 // Terminal colour/format escapes the tool writes into its own messages.
+// eslint-disable-next-line no-control-regex, no-useless-escape -- the colour escape starts with a control character
 const ANSI_ESCAPE = /\u001b\[[0-9;?]*[ -\/]*[@-~]/g;
 // Everything that would otherwise end a line here. A `msg` legitimately contains real newlines (the tool
 // writes multi-line messages), and a name inside it arrives escaped — but once decoded, both are just
@@ -71,12 +70,12 @@ const LEVELS = Object.freeze({
 // path reaches a message, are logged BELOW them. That is the whole reason this set exists.
 const VERDICT_LEVELS = Object.freeze(new Set(['error', 'critical', 'alert', 'emergency']));
 
-function stripAnsi(s) { return String(s).replace(ANSI_ESCAPE, ''); }
+function stripAnsi(s: unknown) { return String(s).replace(ANSI_ESCAPE, ''); }
 // A message cut to the bound, as a string that holds nothing but itself. A plain slice of a long string
 // keeps a reference to the whole of it, so a record charged a few kilobytes against the retention budget
 // would quietly hold a quarter of a megabyte. Copying through an array forces the copy to stand alone.
-function bound(s) { return s.length <= MAX_MSG_CHARS ? s : Array.from(s.slice(0, MAX_MSG_CHARS)).join(''); }
-function flattenBreaks(s) { return String(s).replace(LINE_BREAKS, ' '); }
+function bound(s: string) { return s.length <= MAX_MSG_CHARS ? s : Array.from(s.slice(0, MAX_MSG_CHARS)).join(''); }
+function flattenBreaks(s: unknown) { return String(s).replace(LINE_BREAKS, ' '); }
 
 // The tool uploads to a temporary sibling — "<name>.<random token>.partial" — and renames it into place at
 // the end, so a record about that upload names the TEMPORARY file while the message it carries names both
@@ -91,8 +90,8 @@ const PARTIAL_SUFFIX = /\.[0-9a-z]{6,12}\.partial$/i;
 // These are the tool's substitutions, so the printed forms are masked alongside the reported one.
 const ENCODED = Object.freeze({ '*': '\uff0a', '<': '\uff1c', '>': '\uff1e', ':': '\uff1a', '"': '\uff02', '?': '\uff1f', '|': '\uff5c' });
 const ENCODED_CHARS = /[*<>:"?|]/g;
-function encodedForm(name) {
-  let s2 = String(name).replace(ENCODED_CHARS, (c) => ENCODED[c]);
+function encodedForm(name: unknown) {
+  let s2 = String(name).replace(ENCODED_CHARS, (c) => ENCODED[c as keyof typeof ENCODED]);
   s2 = s2.replace(/ $/, '\u2420').replace(/^ /, '\u2420');   // a space the filesystem would eat, at either end
   s2 = s2.replace(/\.$/, '\uff0e');                           // ... and a trailing period, likewise
   return s2;
@@ -106,10 +105,10 @@ function encodedForm(name) {
  * it rather than report it (see ENCODED). Longest first, so removing one form cannot leave a fragment of
  * another behind.
  */
-function nameForms(object) {
+function nameForms(object: unknown): string[] {
   const raw = String(object == null ? '' : object);
   if (raw.length < MIN_MASKABLE_NAME) return [];
-  const forms = new Set();
+  const forms = new Set<string>();
   for (const sep of [raw, raw.replace(/\//g, '\\'), raw.replace(/\\/g, '/')]) {
     for (const s of [sep, sep.replace(PARTIAL_SUFFIX, '')]) {
       for (const form of [s, encodedForm(s)]) {
@@ -129,7 +128,7 @@ function nameForms(object) {
  * was walked around by a name chosen to break it. Here the record states the name, so the characters that
  * came from the name are known exactly and are the only ones removed — what the TOOL said is untouched.
  */
-function maskObjectIn(msg, object) {
+function maskObjectIn(msg: unknown, object: unknown): string {
   let out = String(msg == null ? '' : msg);
   for (const form of nameForms(object)) {
     if (!form || !out.includes(form)) continue;
@@ -145,7 +144,7 @@ function maskObjectIn(msg, object) {
 // message is left exactly as the tool wrote it. Safe to do for these and only these: both are read from
 // the START of a message, which is a place a file name cannot be.
 const ABORT_WORDING = /^(?:safety abort:\s*)?(?:too many deletes\b|all files (?:were )?changed\b|max delete limit\b)/i;
-function keepsItsAbort(before, after) { return !(ABORT_WORDING.test(before) && !ABORT_WORDING.test(after)); }
+function keepsItsAbort(before: string, after: string) { return !(ABORT_WORDING.test(before) && !ABORT_WORDING.test(after)); }
 
 /**
  * Parse ONE raw stderr line as a structured log record.
@@ -163,18 +162,28 @@ function keepsItsAbort(before, after) { return !(ABORT_WORDING.test(before) && !
  *   `msg` is the tool's own words with colour escapes removed, line breaks flattened, the file's own name
  *   taken out, and bounded. `recordLine` renders it under its level, in the form the signatures read.
  */
-function parseLogRecord(line) {
+/** One parsed record of the helper's structured log. `stats` is the helper's own stats block, kept for its numbers. */
+interface LogRecord {
+  level: string | null;
+  LEVEL: string;
+  msg: string;
+  object: string | null;
+  objectType: string | null;
+  stats: Record<string, unknown> | null;
+}
+
+function parseLogRecord(line: unknown): LogRecord | null {
   const s = String(line == null ? '' : line);
   // Cheap rejects before any parse: a record is an object, and one worth parsing is not megabytes long.
   if (s.charCodeAt(0) !== 0x7b /* { */ || s.length > MAX_JSON_LINE_CHARS) return null;
-  let o;
+  let o: Record<string, unknown> | null;
   try { o = JSON.parse(s); } catch { return null; }
   if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.msg !== 'string') return null;
   const level = typeof o.level === 'string' && Object.prototype.hasOwnProperty.call(LEVELS, o.level) ? o.level : null;
-  const LEVEL = level ? LEVELS[level] : 'NOTICE'; // an unrecognised level is never a verdict level (see below)
+  const LEVEL = level ? LEVELS[level as keyof typeof LEVELS] : 'NOTICE'; // an unrecognised level is never a verdict level (see below)
   const object = typeof o.object === 'string' ? o.object : null;
   const objectType = typeof o.objectType === 'string' ? o.objectType : null;
-  const stats = o.stats && typeof o.stats === 'object' && !Array.isArray(o.stats) ? o.stats : null;
+  const stats = o.stats && typeof o.stats === 'object' && !Array.isArray(o.stats) ? o.stats as Record<string, unknown> : null;
   // Masked TWICE, around the colour strip, and the order is deliberate. Masking FIRST catches a name that
   // carries colour escapes of its own — strip them first and the name in the message would no longer be the
   // name in the field, so the exact match would miss and what it spelled would survive. Masking AGAIN after
@@ -193,20 +202,19 @@ function parseLogRecord(line) {
  * at. DERIVED rather than stored, so a retained record holds each string once — what the daemon keeps for
  * a run is charged honestly against its budget (see stats-parse.js).
  */
-function recordLine(rec) { return `${rec.LEVEL} : ${rec.msg}`; }
+function recordLine(rec: Pick<LogRecord, 'LEVEL' | 'msg'>) { return `${rec.LEVEL} : ${rec.msg}`; }
 
 // What retaining one record really costs, for the budget that bounds how much of a run is kept. The
 // per-record overhead is charged generously: a record is a JS object with five fields, not a slice of a
 // string, and a run of very short messages would otherwise be charged a fraction of what it holds.
 const RECORD_OVERHEAD = 128;
-function recordSize(rec) {
+function recordSize(rec: LogRecord) {
   return rec.msg.length + (rec.object ? rec.object.length : 0) + (rec.objectType ? rec.objectType.length : 0) + RECORD_OVERHEAD;
 }
 
 /** Whether a record is one a verdict about the RUN may be read from (see VERDICT_LEVELS). */
-function isVerdictLevel(rec) { return !!rec && VERDICT_LEVELS.has(rec.level); }
+function isVerdictLevel(rec: Pick<LogRecord, 'level'> | null | undefined) { return !!rec && rec.level != null && VERDICT_LEVELS.has(rec.level); }
 
-module.exports = {
-  JSON_LOG_ARGS, parseLogRecord, recordLine, recordSize, isVerdictLevel, maskObjectIn, nameForms, stripAnsi, flattenBreaks,
-  keepsItsAbort, ABORT_WORDING, encodedForm, LEVELS, VERDICT_LEVELS, FILE_PLACEHOLDER, MAX_MSG_CHARS, MIN_MASKABLE_NAME, RECORD_OVERHEAD,
-};
+export type { LogRecord };
+export { JSON_LOG_ARGS, parseLogRecord, recordLine, recordSize, isVerdictLevel, maskObjectIn, nameForms, stripAnsi, flattenBreaks,
+  keepsItsAbort, ABORT_WORDING, encodedForm, LEVELS, VERDICT_LEVELS, FILE_PLACEHOLDER, MAX_MSG_CHARS, MIN_MASKABLE_NAME, RECORD_OVERHEAD };

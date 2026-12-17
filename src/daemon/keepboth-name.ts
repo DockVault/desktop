@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Builds the human, extension-preserving name for a KEEP-BOTH preservation copy made during a zero-loss
  * resync. When a resync would otherwise overwrite or delete a file's other-side version, that version is
@@ -24,28 +22,29 @@
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // Characters reserved on at least one of Windows/macOS/Linux, plus control chars. Space and hyphen are NOT
 // reserved and are legitimate in names, so they are kept.
+// eslint-disable-next-line no-control-regex -- control characters are reserved in file names
 const FORBIDDEN = new RegExp('[:/\\\\*?"<>|\\x00-\\x1f]', 'g');
 const DEFAULT_MAX = 255; // the per-component filename limit on common filesystems
 
 // "Sep 1 2026 2.14pm" - local calendar parts, period (not colon) as the time separator so it stays fs-safe.
-function friendlyDate(at) {
+function friendlyDate(at: number | Date) {
   const d = at instanceof Date ? at : new Date(at);
   let h = d.getHours();
   const ampm = h < 12 ? 'am' : 'pm';
   h %= 12; if (h === 0) h = 12;
   const min = String(d.getMinutes()).padStart(2, '0');
-  return `${MONTHS[d.getMonth()]} ${d.getDate()} ${d.getFullYear()} ${h}.${min}${ampm}`;
+  return `${MONTHS[d.getMonth()] ?? ''} ${d.getDate()} ${d.getFullYear()} ${h}.${min}${ampm}`;
 }
 
 // Split a filename into [base, ext] where ext includes its dot and is the final extension only. A leading
 // dot (dotfile like ".env") is part of the base, not an extension.
-function splitExt(name) {
+function splitExt(name: string): [string, string] {
   const dot = name.lastIndexOf('.');
   if (dot <= 0) return [name, '']; // no dot, or a leading-dot dotfile
   return [name.slice(0, dot), name.slice(dot)];
 }
 
-function sanitize(s) { return String(s).replace(FORBIDDEN, ' ').replace(/\s+/g, ' ').trim(); }
+function sanitize(s: unknown) { return String(s).replace(FORBIDDEN, ' ').replace(/\s+/g, ' ').trim(); }
 
 /**
  * @param {string} originalName  the file's current (canonical) name, e.g. "Q3 Budget.xlsx"
@@ -56,7 +55,7 @@ function sanitize(s) { return String(s).replace(FORBIDDEN, ' ').replace(/\s+/g, 
  * @param {number} [o.maxLen]    max filename length (default 255); only the base is truncated to fit
  * @returns {string} the keep-both name
  */
-function keepBothName(originalName, o) {
+function keepBothName(originalName: string, o: { source: string; at: number | Date; counter?: number; maxLen?: number }) {
   const [base, ext] = splitExt(String(originalName));
   const src = sanitize(o.source);
   const n = Number(o.counter) > 1 ? ` (${Number(o.counter)})` : '';
@@ -68,4 +67,4 @@ function keepBothName(originalName, o) {
   return `${keptBase}${marker}${ext}`;
 }
 
-module.exports = { keepBothName, friendlyDate, splitExt };
+export { keepBothName, friendlyDate, splitExt };

@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Plans the PRESERVATION step of a zero-loss resync: given what a pre-scan found to differ between the
  * local folder (Path1) and the server (Path2), it produces the copies that must be made ON THE LOCAL
@@ -21,10 +19,10 @@
  * copies. Running the copies + the resync (and enumerating the diff live) is the caller's job.
  */
 
-const { keepBothName } = require('./keepboth-name');
+import { keepBothName } from './keepboth-name';
 
-function dirOf(rel) { const i = rel.lastIndexOf('/'); return i < 0 ? '' : rel.slice(0, i + 1); }
-function baseOf(rel) { const i = rel.lastIndexOf('/'); return i < 0 ? rel : rel.slice(i + 1); }
+function dirOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? '' : rel.slice(0, i + 1); }
+function baseOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? rel : rel.slice(i + 1); }
 
 /**
  * @param {object} diff
@@ -37,12 +35,17 @@ function baseOf(rel) { const i = rel.lastIndexOf('/'); return i < 0 ? rel : rel.
  * @returns {Array<{from:string,to:string,kind:'server-only'|'conflict-keep-both'}>}
  *          each: copy the SERVER file at `from` down to the LOCAL path `to`.
  */
-function planPreservation(diff, o) {
+interface Preservation { from: string; to: string; kind: 'server-only' | 'conflict-keep-both' }
+
+function planPreservation(
+  diff: { serverOnly?: string[]; differing?: string[]; localFiles?: string[] },
+  o: { source?: string; at: number | Date },
+): Preservation[] {
   const source = o.source || 'the vault';
   const serverOnly = diff.serverOnly || [];
   const differing = diff.differing || [];
   const taken = new Set(diff.localFiles || []); // names already spoken for (existing local + planned)
-  const plan = [];
+  const plan: Preservation[] = [];
 
   // Server-only: preserve under the original name — it cannot collide (absent locally by definition).
   for (const rel of serverOnly) {
@@ -54,7 +57,7 @@ function planPreservation(diff, o) {
     const dir = dirOf(rel);
     const base = baseOf(rel);
     let counter = 1;
-    let to;
+    let to: string;
     do { to = dir + keepBothName(base, { source, at: o.at, counter }); counter += 1; } while (taken.has(to));
     plan.push({ from: rel, to, kind: 'conflict-keep-both' });
     taken.add(to);
@@ -62,4 +65,4 @@ function planPreservation(diff, o) {
   return plan;
 }
 
-module.exports = { planPreservation };
+export { planPreservation };

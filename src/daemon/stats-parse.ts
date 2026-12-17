@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Streaming parser for rclone's `--stats` blocks on the daemon side of a sync run.
  *
@@ -48,7 +46,19 @@
  * a path line split across a chunk boundary) and asserting on the actual output.
  */
 
-const { parseLogRecord, recordSize } = require('./rclone-log');
+import { parseLogRecord, recordSize, type LogRecord } from './rclone-log';
+
+/** One thing kept for the outcome classifier: a structured record, or a line of plain stderr. */
+interface KeptItem { size: number; text?: string; rec?: LogRecord }
+
+/** The progress numbers read so far. Every field is a number or null; never a line or a path. */
+interface ProgressCounts {
+  files: number | null; filesTotal: number | null;
+  bytes: number | null; bytesTotal: number | null;
+  percent: number | null;
+  transferring: number;
+  fileProgress: number[];
+}
 
 // A leading rclone log prefix, e.g. "2026/09/03 02:00:05 NOTICE : ". Stripped only to TEST a line for a
 // stats keyword; kept lines keep their original text.
@@ -56,16 +66,16 @@ const LOG_PREFIX = /^\d{4}\/\d{2}\/\d{2}\s+\d{2}:\d{2}:\d{2}\s+[A-Z]+\s*:\s*/;
 
 // The per-file progress line under "Transferring:" — rclone prints an INDENTED " * <name>: <progress>".
 // Its first non-space token is a lone '*'. This is the leak-critical drop: this line carries the file PATH.
-function isPerFileLine(body) { return /^\s*\*\s/.test(body); }
+function isPerFileLine(body: string) { return /^\s*\*\s/.test(body); }
 
 // The percentage of one per-file line, read from its TAIL — " * <name>: 45% / 3 MiB, 572 KiB/s, 3s" (rclone
 // prints "name:100% / 2 MiB" with no space at 100). Anchored at the end so a name containing a colon cannot
 // shift it; only the integer is returned, never any part of the name. null when the tail is not in this shape
 // (a checking line, or an unexpected format) — then nothing at all is taken from the line.
-function perFilePercent(body) {
+function perFilePercent(body: string) {
   const m = body.match(/:\s*(\d{1,3})%\s*\/\s*[\d.]+\s*[A-Za-z]*(?:,[^:]*)?$/);
   if (!m) return null;
-  const n = parseInt(m[1], 10);
+  const n = parseInt(m[1] ?? '', 10);
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
 }
 
@@ -85,13 +95,13 @@ const MAX_PARTIAL_LINE_BYTES = 1024 * 1024;
 // one of these labels) is never mistaken for a stats row and is kept for classification.
 const STATS_SECTION = /^\s*(Transferred|Checks|Checking|Deleted|Renamed|Transferring|Elapsed time|Errors|Bytes|Server Side Copies|Server Side Moves):/;
 
-function isStatsLine(body) { return isPerFileLine(body) || STATS_SECTION.test(body); }
+function isStatsLine(body: string) { return isPerFileLine(body) || STATS_SECTION.test(body); }
 
 // IEC (binary) unit factors rclone prints by default; SI variants tolerated as a fallback. A bare count
 // (no unit) is the FILES line; a value with a unit is the BYTES line.
-const UNIT = { B: 1, K: 1024, Ki: 1024, KiB: 1024, kB: 1000, M: 1024 ** 2, Mi: 1024 ** 2, MiB: 1024 ** 2, MB: 1000 ** 2, G: 1024 ** 3, Gi: 1024 ** 3, GiB: 1024 ** 3, GB: 1000 ** 3, T: 1024 ** 4, Ti: 1024 ** 4, TiB: 1024 ** 4, TB: 1000 ** 4, P: 1024 ** 5, Pi: 1024 ** 5, PiB: 1024 ** 5 };
+const UNIT: Record<string, number> = { B: 1, K: 1024, Ki: 1024, KiB: 1024, kB: 1000, M: 1024 ** 2, Mi: 1024 ** 2, MiB: 1024 ** 2, MB: 1000 ** 2, G: 1024 ** 3, Gi: 1024 ** 3, GiB: 1024 ** 3, GB: 1000 ** 3, T: 1024 ** 4, Ti: 1024 ** 4, TiB: 1024 ** 4, TB: 1000 ** 4, P: 1024 ** 5, Pi: 1024 ** 5, PiB: 1024 ** 5 };
 
-function toBytes(num, unit) {
+function toBytes(num: string, unit: string) {
   const n = parseFloat(num);
   if (!Number.isFinite(n)) return null;
   if (!unit) return null; // no unit => this was the files line, not bytes
@@ -101,6 +111,25 @@ function toBytes(num, unit) {
 }
 
 class StatsStderrParser {
+  private _buf: string;
+  private _files: number | null;
+  private _filesTotal: number | null;
+  private _bytes: number | null;
+  private _bytesTotal: number | null;
+  private _percent: number | null;
+  private _inFlight: number[];
+  private _inFlightCount: number;
+  private _checks: number | null;
+  private _checksTotal: number | null;
+  private _keptHead: KeptItem[];
+  private _keptHeadBytes: number;
+  private _keptTail: KeptItem[];
+  private _keptTailBytes: number;
+  private _headSealed: boolean;
+  private _skipLine: boolean;
+  private _truncated: boolean;
+  private _textTruncated: boolean;
+
   constructor() {
     this._buf = '';        // incomplete-line assembly buffer — NEVER returned/forwarded/logged while partial
     this._files = null;    // latest aggregate transferred FILE count (int) or null
@@ -128,7 +157,7 @@ class StatsStderrParser {
    * the private buffer. Returns TRUE iff a {files,bytes} counter advanced — a boolean only, never any text,
    * so the caller can emit a progress event without ever touching a raw line.
    */
-  push(chunk) {
+  push(chunk: unknown) {
     this._buf += String(chunk);
     let advanced = false;
     let nl;
@@ -161,7 +190,7 @@ class StatsStderrParser {
     return this.counts();
   }
 
-  _consume(line) {
+  private _consume(line: string): boolean {
     // The STRUCTURED form first. A file name cannot produce one of these: it lives inside a JSON string and
     // the encoder escapes whatever would end it, so nothing a name contains can close a record or open one.
     const rec = parseLogRecord(line);
@@ -177,7 +206,7 @@ class StatsStderrParser {
   // stats block — per-file paths included — in its message: the numbers are read, the message is dropped
   // whole, and nothing of it is ever retained. Every other record is kept for the outcome classifier with
   // its own file's name already taken out of its message (see rclone-log.js).
-  _consumeRecord(rec) {
+  private _consumeRecord(rec: LogRecord): boolean {
     if (rec.stats) return this._readJsonStats(rec.stats);
     if (rec.msg.trim() === '') return false;
     this._keep({ size: recordSize(rec), rec });
@@ -187,36 +216,37 @@ class StatsStderrParser {
   // Retain one kept item within the fixed budget: the head fills first (a run's first real error), then a
   // rolling tail keeps the most recent items (rclone's final verdict), evicting the oldest tail items.
   // Structured records and non-structured lines share this ONE budget, in arrival order.
-  _keep(item) {
+  private _keep(item: KeptItem) {
     const half = MAX_KEPT_STDERR_BYTES / 2;
     if (!this._headSealed && this._keptHeadBytes + item.size <= half) { this._keptHead.push(item); this._keptHeadBytes += item.size; return; }
     this._headSealed = true; // from here on everything goes to the tail, so head + tail stay in arrival order
     if (item.size > half) { this._dropped(item); return; } // a single item past the whole tail budget: drop it
     this._keptTail.push(item); this._keptTailBytes += item.size;
-    while (this._keptTailBytes > half) { const gone = this._keptTail.shift(); this._keptTailBytes -= gone.size; this._dropped(gone); }
+    while (this._keptTailBytes > half) { const gone = this._keptTail.shift(); if (!gone) break; this._keptTailBytes -= gone.size; this._dropped(gone); }
   }
 
   // Read the aggregate counts from a "Transferred:" line. The bytes line ("4.521 MiB / 10 MiB, 45%, …")
   // carries units; the files line ("3 / 8, 38%") is bare integers. Only numbers are ever taken from the block.
   // The bytes line opens a stats block, so it also starts a fresh in-flight list: a block with no
   // "Transferring:" section (the transfers are done) leaves the list empty rather than a stale one.
-  _readCounts(body) {
+  private _readCounts(body: string): boolean {
     const m = body.match(/^\s*Transferred:\s*([\d.]+)\s*([A-Za-z]*)\s*\/\s*([\d.]+)\s*([A-Za-z]*)(?:,\s*(\d{1,3})%)?/);
     if (!m) return false;
     let advanced = false;
     const unit = m[2] || '';
+    const [m1, m3] = [m[1] ?? '', m[3] ?? ''];
     const pct = m[5] != null ? parseInt(m[5], 10) : null;
     if (unit) {
       if (this._inFlight.length || this._inFlightCount) { this._inFlight = []; this._inFlightCount = 0; advanced = true; }
-      const b = toBytes(m[1], unit);
-      const t = toBytes(m[3], m[4] || unit);
+      const b = toBytes(m1, unit);
+      const t = toBytes(m3, m[4] || unit);
       if (b != null && b !== this._bytes) { this._bytes = b; advanced = true; }
       if (t != null && t !== this._bytesTotal) { this._bytesTotal = t; advanced = true; }
       if (pct != null && pct >= 0 && pct <= 100 && pct !== this._percent) { this._percent = pct; advanced = true; }
       return advanced;
     }
-    const f = parseInt(m[1], 10);
-    const ft = parseInt(m[3], 10);
+    const f = parseInt(m1, 10);
+    const ft = parseInt(m3, 10);
     if (Number.isFinite(f) && f !== this._files) { this._files = f; advanced = true; }
     if (Number.isFinite(ft) && ft !== this._filesTotal) { this._filesTotal = ft; advanced = true; }
     return advanced;
@@ -230,8 +260,8 @@ class StatsStderrParser {
    * The overall percentage is COMPUTED from the two byte counters rather than taken from the rendered
    * block, which is where the text path read it; rounding matches what the helper renders.
    */
-  _readJsonStats(s) {
-    const int = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : null);
+  private _readJsonStats(s: Record<string, unknown>): boolean {
+    const int = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : null);
     let advanced = false;
     const bytes = int(s.bytes);
     const bytesTotal = int(s.totalBytes);
@@ -268,7 +298,7 @@ class StatsStderrParser {
   }
 
   // One file in flight: count it, keep its percentage (bounded), and let the line die here.
-  _readPerFile(body) {
+  private _readPerFile(body: string): boolean {
     this._inFlightCount += 1;
     const pct = perFilePercent(body);
     if (pct != null && this._inFlight.length < MAX_FILE_PROGRESS) this._inFlight.push(pct);
@@ -294,7 +324,7 @@ class StatsStderrParser {
   // in the text for lines that were dropped, and it would be a lie in either direction if it were written for
   // records instead — a run whose text was kept whole would claim it was trimmed, and one whose text was
   // trimmed would not say so once the tail held only records.
-  _dropped(item) { this._truncated = true; if (item.text) this._textTruncated = true; }
+  private _dropped(item: KeptItem) { this._truncated = true; if (item.text) this._textTruncated = true; }
 
   /**
    * The KEPT stderr that was NOT structured, for the run's typed-outcome classifier. Holds no stats/path
@@ -303,7 +333,7 @@ class StatsStderrParser {
    * the run; it is what a helper that cannot produce that format falls back to.
    */
   stderr() {
-    const text = (items) => items.map((i) => i.text || '').join('');
+    const text = (items: KeptItem[]) => items.map((i) => i.text || '').join('');
     const head = text(this._keptHead);
     const tail = text(this._keptTail);
     if (!this._textTruncated) return head + tail;
@@ -316,11 +346,12 @@ class StatsStderrParser {
    * the level the tool logged it at, and the file the message was about as its own field — so the
    * classifier reads a verdict from a message and never from a name. No stats record is ever among them.
    */
-  records() { return [...this._keptHead, ...this._keptTail].filter((i) => i.rec).map((i) => i.rec); }
+  records() { return [...this._keptHead, ...this._keptTail].flatMap((i) => (i.rec ? [i.rec] : [])); }
 
   // Whether anything kept for the classifier — a record or a non-structured line — was dropped to stay
   // within the retention budget. A run that says so did not necessarily lose a verdict, but it may have.
   truncated() { return this._truncated; }
 }
 
-module.exports = { StatsStderrParser, isStatsLine, isPerFileLine, perFilePercent, toBytes, MAX_FILE_PROGRESS, MAX_KEPT_STDERR_BYTES };
+export type { ProgressCounts, KeptItem };
+export { StatsStderrParser, isStatsLine, isPerFileLine, perFilePercent, toBytes, MAX_FILE_PROGRESS, MAX_KEPT_STDERR_BYTES };

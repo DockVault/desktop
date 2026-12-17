@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Writes a short-lived rclone config for ONE standard-vault sync run, then removes it immediately.
  *
@@ -17,9 +15,9 @@
  * key, DEK, the database key, or the account session token.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 
 const PREFIX = 'sync-';
 const SUFFIX = '.conf';
@@ -34,7 +32,7 @@ function defaultName() { return PREFIX + crypto.randomBytes(9).toString('hex') +
  * @param {(configPath: string) => Promise<any>} fn
  * @param {{ nameFn?: () => string }} [opts]  test seam for the filename
  */
-async function withEphemeralConfig(runDir, contents, fn, opts = {}) {
+async function withEphemeralConfig<T>(runDir: string, contents: string, fn: (configPath: string) => Promise<T>, opts: { nameFn?: () => string } = {}): Promise<T> {
   fs.mkdirSync(runDir, { recursive: true });
   try { fs.chmodSync(runDir, 0o700); } catch { /* Windows: userData ACL is already user-only */ }
   const file = path.join(runDir, (opts.nameFn || defaultName)());
@@ -60,7 +58,7 @@ async function withEphemeralConfig(runDir, contents, fn, opts = {}) {
  * @param {string} contents    the fresh rclone config text
  * @param {{ nameFn?: () => string }} [opts]  test seam for the temp filename
  */
-function rewriteEphemeralConfig(configPath, contents, opts = {}) {
+function rewriteEphemeralConfig(configPath: string, contents: string, opts: { nameFn?: () => string } = {}) {
   const dir = path.dirname(configPath);
   const tmp = path.join(dir, (opts.nameFn || defaultName)());
   const fd = fs.openSync(tmp, 'wx', 0o600); // O_EXCL: never follow/overwrite a planted path
@@ -78,8 +76,8 @@ function rewriteEphemeralConfig(configPath, contents, opts = {}) {
  * Remove any orphaned ephemeral configs left by a crash mid-run. Called on daemon start. Fail-closed:
  * throws if an orphan cannot be removed, so a lingering cred file is surfaced, never left silently.
  */
-function sweepStaleConfigs(runDir) {
-  let entries;
+function sweepStaleConfigs(runDir: string) {
+  let entries: string[];
   try { entries = fs.readdirSync(runDir); } catch { return 0; } // dir absent => nothing to sweep
   let n = 0;
   for (const name of entries) {
@@ -94,8 +92,8 @@ function sweepStaleConfigs(runDir) {
 // the server is verified (no trust-on-first-use, no MITM). Every value is single-line: any newline is
 // rejected (rclone config is line-based; a newline would be config injection). Callers keep the field
 // set to exactly these keys — the field-contents discipline the cred gate requires.
-function formatSftpRemote(name, params) {
-  const fields = {
+function formatSftpRemote(name: string, params: { host: unknown; port: unknown; user: unknown; obscuredPass: unknown; hostKeys: unknown }) {
+  const fields: Record<string, unknown> = {
     type: 'sftp',
     host: params.host,
     port: String(params.port),
@@ -112,7 +110,7 @@ function formatSftpRemote(name, params) {
     // needs a server that persists a client mtime or exposes a hash — a vault-side change, tracked as a follow-up.)
     set_modtime: 'false',
   };
-  const safe = (v) => typeof v === 'string' || typeof v === 'number';
+  const safe = (v: unknown): v is string | number => typeof v === 'string' || typeof v === 'number';
   if (!/^[A-Za-z0-9_-]+$/.test(String(name))) throw new Error('invalid remote name');
   for (const [k, v] of Object.entries(fields)) {
     if (!safe(v) || String(v).length === 0 || /[\r\n]/.test(String(v))) throw new Error(`invalid sftp config value for ${k}`);
@@ -121,4 +119,4 @@ function formatSftpRemote(name, params) {
   return `[${name}]\n${body}\n`;
 }
 
-module.exports = { withEphemeralConfig, rewriteEphemeralConfig, sweepStaleConfigs, formatSftpRemote, PREFIX, SUFFIX };
+export { withEphemeralConfig, rewriteEphemeralConfig, sweepStaleConfigs, formatSftpRemote, PREFIX, SUFFIX };

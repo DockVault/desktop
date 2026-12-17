@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The zero-loss resync: a USER-INITIATED "repair" that re-establishes a clean bidirectional baseline
  * WITHOUT the data loss a bare `bisync --resync` would cause. A bare resync makes the server match local,
@@ -24,20 +22,21 @@
  *    block — it never weakens the "never auto-resync after a safety abort" invariant.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { planPreservation } = require('./resync-plan');
-const { keepBothName } = require('./keepboth-name');
-const { runBisync, credPrepareOutcome, SYNC_LOG_ARGS, SYNC_INACTIVITY_MS, SYNC_HARD_CEILING_MS, MARKER_NAME, MARKER_FILTER_ARGS, CONNECT_BOUND_ARGS, SINGLE_CONNECTION_ARGS } = require('./sync-engine');
+import fs from 'node:fs';
+import path from 'node:path';
+import { planPreservation } from './resync-plan';
+import { keepBothName } from './keepboth-name';
+import type { RunResult } from './rclone-runner';
+import { runBisync, type SyncRequest, type SyncOutcome, type PrepareResult, credPrepareOutcome, SYNC_LOG_ARGS, SYNC_INACTIVITY_MS, SYNC_HARD_CEILING_MS, MARKER_NAME, MARKER_FILTER_ARGS, CONNECT_BOUND_ARGS, SINGLE_CONNECTION_ARGS } from './sync-engine';
 // Every step's connection discipline in one place: bounded connect, ONE SSH connection, single-stream transfers
 // (see sync-engine SINGLE_CONNECTION_ARGS — a single-use credential must never be presented a second time), and
 // the same one-transfer/one-checker concurrency the bisync run uses, so nothing ever queues up on the one connection.
 const REMOTE_ARGS = Object.freeze([...CONNECT_BOUND_ARGS, ...SINGLE_CONNECTION_ARGS, '--transfers', '1', '--checkers', '1']);
-const { RESULT, classifyConnectionFailure } = require('./bisync-outcome');
-const { recordRun } = require('../main/utils/state-db');
+import { RESULT, classifyConnectionFailure } from './bisync-outcome';
+import { recordRun } from '../main/utils/state-db';
 
 // `rclone lsf -R --files-only` -> sorted rel paths (forward slashes, rclone's form).
-function parseLsf(stdout) {
+function parseLsf(stdout: unknown) {
   return String(stdout == null ? '' : stdout).split(/\r?\n/).map((s) => s.trim()).filter(Boolean).sort();
 }
 
@@ -47,16 +46,16 @@ function parseLsf(stdout) {
  * Returns { differing, covered } where `covered` is the set of on-both paths that got a verdict at all.
  * A '!' on an on-both path is a comparison failure the caller must treat as fail-closed.
  */
-function parseCheckDiffering(stdout, onBoth) {
+function parseCheckDiffering(stdout: unknown, onBoth: Iterable<string>) {
   const set = new Set(onBoth);
-  const differing = [];
-  const covered = new Set();
+  const differing: string[] = [];
+  const covered = new Set<string>();
   let compareError = false;
   for (const line of String(stdout == null ? '' : stdout).split(/\r?\n/)) {
     const m = line.match(/^([=*+\-!])\s+(.*)$/);
     if (!m) continue;
     const mark = m[1];
-    const p = m[2];
+    const p = m[2] ?? '';
     if (!set.has(p)) continue;
     if (mark === '=' || mark === '*' || mark === '!') covered.add(p);
     if (mark === '*') differing.push(p);
@@ -66,10 +65,10 @@ function parseCheckDiffering(stdout, onBoth) {
 }
 
 // Walk a local dir into rclone-style rel paths (forward slashes), files only.
-function walkLocal(root) {
-  const out = [];
-  const rec = (dir, prefix) => {
-    let entries;
+function walkLocal(root: string) {
+  const out: string[] = [];
+  const rec = (dir: string, prefix: string) => {
+    let entries: fs.Dirent[];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const full = path.join(dir, e.name);
@@ -84,13 +83,13 @@ function walkLocal(root) {
   return out.sort();
 }
 
-function dirOf(rel) { const i = rel.lastIndexOf('/'); return i < 0 ? '' : rel.slice(0, i + 1); }
-function baseOf(rel) { const i = rel.lastIndexOf('/'); return i < 0 ? rel : rel.slice(i + 1); }
+function dirOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? '' : rel.slice(0, i + 1); }
+function baseOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? rel : rel.slice(i + 1); }
 
 // Reserve `rel` under `localRoot` with O_EXCL (path-contained), bumping a keep-both counter on collision
 // for a conflict copy, or failing closed for a server-only copy (its name existing means the state moved).
 // Returns { full, rel } of the reserved (empty) file.
-function reserveLocalPath(localRoot, action, source, at) {
+function reserveLocalPath(localRoot: string, action: { from: string; to: string; kind: string }, source: string, at: number | Date) {
   let rel = action.to;
   let counter = 1;
   for (;;) {
@@ -102,7 +101,8 @@ function reserveLocalPath(localRoot, action, source, at) {
     fs.mkdirSync(path.dirname(full), { recursive: true });
     try { fs.closeSync(fs.openSync(full, 'wx', 0o600)); return { full, rel }; }
     catch (e) {
-      if (e.code !== 'EEXIST') throw e;
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      // eslint-disable-next-line preserve-caught-error -- the message is fixed on purpose; it must never carry the original text
       if (action.kind !== 'conflict-keep-both') throw new Error(`preserve target already exists (state changed): ${rel}`);
       counter += 1;
       rel = dirOf(action.to) + keepBothName(baseOf(action.from), { source, at, counter });
@@ -124,7 +124,7 @@ function reserveLocalPath(localRoot, action, source, at) {
  * @param {number} [o.timeoutMs]
  * @returns {Promise<{ran:boolean, result:string, preserved:number, resyncRequired:boolean, needsAttention:boolean}>}
  */
-async function zeroLossResync(o) {
+async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
   const now = o.now || (() => Date.now());
   const source = o.source || 'the vault';
   const at = now(); // one timestamp for the whole repair, so planned names + collision retries agree
@@ -138,7 +138,7 @@ async function zeroLossResync(o) {
   // fresh one. `prepareCred` (wired on the resync path) mints a fresh credential and rewrites the ephemeral
   // config in place before a step runs; on failure the typed reason becomes the run outcome (nothing ran, so
   // the resync stays required and is retried). Absent (it never is on this path) it is a no-op.
-  const prepare = o.prepareCred || (async () => ({ ok: true }));
+  const prepare = o.prepareCred || (async (): Promise<PrepareResult> => ({ ok: true }));
 
   // 1. FAIL-CLOSED enumeration of the server side.
   { const p = await prepare(); if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved: 0 }; }
@@ -163,11 +163,11 @@ async function zeroLossResync(o) {
 
   // 2. Content-diff the on-both files (checksum unsupported -> --download byte compare). FAIL-CLOSED if any
   //    on-both file could not be compared (a '!' verdict, or simply no verdict = the run died mid-scan).
-  let differing = [];
+  let differing: string[] = [];
   if (onBoth.length) {
     { const p = await prepare(); if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved: 0 }; }
     const chk = await o.runner.run(['check', o.local, o.remote, '--download', '--combined', '-', ...REMOTE_ARGS, ...MARKER_FILTER_ARGS, ...SYNC_LOG_ARGS], scanOpts)
-      .catch((e) => ({ code: -1, stdout: '', stderr: String(e) }));
+      .catch((e): Partial<RunResult> => ({ code: -1, stdout: '', stderr: String(e) }));
     const parsed = parseCheckDiffering(chk.stdout, onBoth);
     // A compare report cut short by the retention bound is an incomplete compare — the same fail-closed refusal
     // as a missing verdict (the coverage check below would catch most of it; this names the cause).
@@ -184,7 +184,7 @@ async function zeroLossResync(o) {
     { const p = await prepare(); if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved }; }
     const { full, rel } = reserveLocalPath(o.local, action, source, at);
     const cp = await o.runner.run(['copyto', `${o.remote}/${action.from}`, full, ...REMOTE_ARGS, ...SYNC_LOG_ARGS], scanOpts)
-      .catch((e) => ({ code: -1, stderr: String(e) }));
+      .catch((e): Partial<RunResult> => ({ code: -1, stderr: String(e) }));
     if (cp.code !== 0) { try { fs.rmSync(full, { force: true }); } catch { /* best effort */ } throw new Error(`zero-loss resync: failed to preserve ${action.from} -> ${rel}`); }
     preserved += 1;
   }
@@ -208,4 +208,4 @@ async function zeroLossResync(o) {
   return { ran: r.ran, code: r.code, result: r.result, preserved, resyncRequired: r.resyncRequired, needsAttention: r.needsAttention, detail: r.detail || null };
 }
 
-module.exports = { zeroLossResync, parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath };
+export { zeroLossResync, parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath };

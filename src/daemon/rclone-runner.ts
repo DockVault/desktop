@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Runs rclone as ONE-SHOT child processes for Standard-vault sync, supervised by the sync daemon.
  *
@@ -17,10 +15,52 @@
  * daemon-privileged RCE).
  */
 
-const { spawn } = require('node:child_process');
-const crypto = require('node:crypto');
-const fs = require('node:fs');
-const { StatsStderrParser } = require('./stats-parse');
+import { spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { StatsStderrParser, type ProgressCounts } from './stats-parse';
+import type { LogRecord } from './rclone-log';
+
+/** An error the runner tags with a short reason, which the credential ack reports in place of the message. */
+interface RunnerError extends Error {
+  subReason?: string;
+  installed?: string | null;
+  pinned?: string | null;
+  code?: string;
+}
+
+/** What one finished rclone child leaves: its exit code and what was kept of its output. */
+interface RunResult {
+  code: number | null;
+  stdout: string;
+  stdoutTruncated: boolean;
+  stderr: string;
+  stderrTruncated: boolean;
+  logRecords: LogRecord[];
+}
+
+interface LaunchOptions {
+  timeoutMs?: number | undefined;
+  inactivityMs?: number | null | undefined;
+  hardCeilingMs?: number | null | undefined;
+  onLine?: ((line: string) => void) | undefined;
+  onProgress?: ((counts: ProgressCounts) => void) | undefined;
+  /** Written to the child's stdin, so a secret never reaches argv or the environment. */
+  input?: string | undefined;
+  /** Path of the per-run ephemeral config; none means no rclone.conf is read at all. */
+  config?: string | null | undefined;
+  maxStdoutBytes?: number | undefined;
+}
+
+interface RunnerOptions {
+  rcloneBin: string;
+  expectVersion?: string | null;
+  expectSha256?: string | null;
+  spawnFn?: typeof spawn;
+  readFileFn?: (file: string) => Buffer | string;
+  now?: () => number;
+  hashTtlMs?: number;
+}
 
 // Flags the daemon must never hand rclone, enforced by construction (not by caller discipline):
 //   --force                             overrides rclone's own data-safety aborts, so a local wipe could
@@ -36,7 +76,7 @@ const FORBIDDEN_FLAGS = ['--force', '--ignore-errors', '--rc', '--rc-addr', '--r
 const FORBIDDEN_SUBCOMMANDS = ['rcd', 'serve'];
 
 // A flag matches either exactly or in its `--flag=value` form; a subcommand matches the first argument.
-function forbiddenIn(args) {
+function forbiddenIn(args: readonly unknown[] | null | undefined) {
   const list = args || [];
   if (FORBIDDEN_SUBCOMMANDS.includes(String(list[0]))) return String(list[0]);
   for (const a of list) {
@@ -63,18 +103,27 @@ const MAX_LINE_BYTES = 1024 * 1024;
  * the child's total output beyond the two fixed caps.
  */
 class BoundedOutput {
-  constructor(maxBytes, onLine) {
+  private _max: number;
+  private _chunks: Buffer[];
+  private _kept: number;
+  private _truncated: boolean;
+  private _onLine: ((line: string) => void) | null;
+  private _line: Buffer[];
+  private _lineBytes: number;
+  private _skipLine: boolean;
+
+  constructor(maxBytes: unknown, onLine?: unknown) {
     this._max = Math.max(0, Number(maxBytes) || 0);
     this._chunks = [];
     this._kept = 0;
     this._truncated = false;
-    this._onLine = typeof onLine === 'function' ? onLine : null;
-    this._line = this._onLine ? [] : null; // pending partial line (raw chunks) for the relay only
+    this._onLine = typeof onLine === 'function' ? onLine as (line: string) => void : null;
+    this._line = []; // pending partial line (raw chunks) for the relay only
     this._lineBytes = 0;
     this._skipLine = false; // an over-long line was dropped: discard the rest of it up to its newline too
   }
 
-  push(chunk) {
+  push(chunk: unknown) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
     if (this._kept < this._max) {
       const room = this._max - this._kept;
@@ -91,7 +140,7 @@ class BoundedOutput {
   // Split on newlines across chunk boundaries; emit only complete lines; never keep more than one partial line.
   // A line that outgrows MAX_LINE_BYTES is dropped WHOLE: what was buffered goes, and the rest of it is skipped
   // through to its newline, so no fragment of it is ever handed out as a "line".
-  _relay(buf) {
+  private _relay(buf: Buffer) {
     let start = 0;
     for (let i = 0; i < buf.length; i++) {
       if (buf[i] !== 0x0a) continue;
@@ -107,11 +156,12 @@ class BoundedOutput {
     }
   }
 
-  _emitLine() {
+  private _emitLine() {
+    const onLine = this._onLine;
     let line = Buffer.concat(this._line).toString('utf8');
     this._line = []; this._lineBytes = 0;
     if (line.endsWith('\r')) line = line.slice(0, -1);
-    if (line) { try { this._onLine(line); } catch { /* a consumer error is not ours */ } }
+    if (line && onLine) { try { onLine(line); } catch { /* a consumer error is not ours */ } }
   }
 
   // How many bytes are retained right now (tests assert this stays at the cap while the child keeps printing).
@@ -126,6 +176,17 @@ class BoundedOutput {
 }
 
 class RcloneRunner {
+  bin: string;
+  expectVersion: string | null;
+  expectSha256: string | null;
+  private _spawn: typeof spawn;
+  private _readFile: (file: string) => Buffer | string;
+  private _binaryVerified: boolean;
+  private _verified: boolean;
+  private _now: () => number;
+  private _hashTtlMs: number;
+  private _lastHashOkAt: number | null;
+
   /**
    * @param {object} opts
    * @param {string} opts.rcloneBin        absolute path to the (pinned, bundled) rclone executable
@@ -134,12 +195,12 @@ class RcloneRunner {
    * @param {Function} [opts.spawnFn]      injectable spawn (tests)
    * @param {Function} [opts.readFileFn]   injectable file read for the checksum (tests)
    */
-  constructor(opts) {
+  constructor(opts: RunnerOptions) {
     this.bin = opts.rcloneBin;
     this.expectVersion = opts.expectVersion || null;
     this.expectSha256 = opts.expectSha256 || null;
     this._spawn = opts.spawnFn || spawn;
-    this._readFile = opts.readFileFn || fs.readFileSync;
+    this._readFile = opts.readFileFn || ((file) => fs.readFileSync(file));
     this._binaryVerified = false; // the SHA-256 gate passed (or dev: no pin) — required before any spawn
     this._verified = false;       // full readiness: checksum AND version confirmed — required for run()
     // TOCTOU rail: the pinned binary is re-hashed before EVERY spawn UNLESS the last MATCHING hash is within
@@ -158,10 +219,10 @@ class RcloneRunner {
   // sticky flip. Records the time of the matching hash so the per-spawn TTL can skip a redundant re-hash.
   verifyBinary() {
     if (!this.expectSha256) { this._binaryVerified = true; return null; } // dev: no pin (production always pins)
-    let got;
+    let got: string;
     try { got = crypto.createHash('sha256').update(this._readFile(this.bin)).digest('hex').toLowerCase(); }
-    catch (e) { this._binaryVerified = false; this._verified = false; const err = new Error('rclone binary unreadable: refusing to run'); err.subReason = 'checksum-mismatch'; throw err; }
-    if (got !== this.expectSha256.toLowerCase()) { this._binaryVerified = false; this._verified = false; const e = new Error('rclone binary checksum mismatch: refusing to run'); e.subReason = 'checksum-mismatch'; throw e; }
+    catch { this._binaryVerified = false; this._verified = false; const err: RunnerError = new Error('rclone binary unreadable: refusing to run'); err.subReason = 'checksum-mismatch'; throw err; }
+    if (got !== this.expectSha256.toLowerCase()) { this._binaryVerified = false; this._verified = false; const e: RunnerError = new Error('rclone binary checksum mismatch: refusing to run'); e.subReason = 'checksum-mismatch'; throw e; }
     this._binaryVerified = true;
     // A matching PINNED hash proves the pinned binary. With NO version pin that is full readiness. With a version
     // pin, ready() owns _verified AFTER the version probe — so a version-mismatch flip is NOT silently cleared by a
@@ -190,7 +251,7 @@ class RcloneRunner {
 
   // The single spawn chokepoint. NOTHING spawns rclone unless the binary's checksum has been verified
   // (so a tampered binary is never run), and no forbidden flag/subcommand (--force, any rc server) reaches it.
-  _launch(args, { timeoutMs = 30000, inactivityMs = null, hardCeilingMs = null, onLine, onProgress, input, config, maxStdoutBytes = DEFAULT_MAX_STDOUT_BYTES } = {}) {
+  private _launch(args: readonly string[], { timeoutMs = 30000, inactivityMs = null, hardCeilingMs = null, onLine, onProgress, input, config, maxStdoutBytes = DEFAULT_MAX_STDOUT_BYTES }: LaunchOptions = {}): Promise<RunResult> {
     // PER-SPAWN atomic re-hash (TTL): re-verify the pinned binary bytes NOW, then spawn in the SAME synchronous
     // code path below with NO await between the compare and the spawn — closing the swap window. A mismatch or
     // unreadable throws here (sticky fail-closed) and never reaches the spawn; the same resolved path is used.
@@ -202,12 +263,12 @@ class RcloneRunner {
     // temp-cred remote), else the empty string so no rclone.conf is read or written.
     const full = [...(args || []), '--config', config != null ? config : ''];
     return new Promise((resolve, reject) => {
-      let child;
+      let child: ChildProcess;
       // `input`, when given, is written to the child's stdin (an in-memory pipe) — used to hand a
       // secret to rclone WITHOUT placing it on argv or in the environment.
       const stdin = input != null ? 'pipe' : 'ignore';
       try { child = this._spawn(this.bin, full, { stdio: [stdin, 'pipe', 'pipe'], windowsHide: true }); }
-      catch (e) { if (e) e.subReason = (e.code === 'ENOENT') ? 'binary-missing' : 'spawn-failed'; return reject(e); }
+      catch (e) { const err = e as RunnerError | null; if (err) err.subReason = (err.code === 'ENOENT') ? 'binary-missing' : 'spawn-failed'; return reject(err); }
       if (input != null && child.stdin) { try { child.stdin.end(input); } catch { /* child gone */ } }
       // stdout is collected BOUNDED, never as one growing string: raw chunks are kept only up to
       // maxStdoutBytes (so a run that prints forever cannot grow the daemon without limit), decoded ONCE
@@ -224,11 +285,11 @@ class RcloneRunner {
       // the parser drops the whole block and keeps only its numbers (see stats-parse.js).
       const statsParser = new StatsStderrParser();
       let done = false;
-      let idleTimer = null;
-      let ceilingTimer = null;
+      let idleTimer: NodeJS.Timeout | null = null;
+      let ceilingTimer: NodeJS.Timeout | null = null;
       const clearTimers = () => { if (idleTimer) clearTimeout(idleTimer); if (ceilingTimer) clearTimeout(ceilingTimer); };
-      const finish = (fn, arg) => { if (done) return; done = true; clearTimers(); fn(arg); };
-      const killWith = (msg) => { try { child.kill(); } catch { /* already gone */ } finish(reject, new Error(msg)); };
+      const finish = <A>(fn: (arg: A) => void, arg: A) => { if (done) return; done = true; clearTimers(); fn(arg); };
+      const killWith = (msg: string) => { try { child.kill(); } catch { /* already gone */ } finish(reject, new Error(msg)); };
       // Two timeout shapes. Utility commands use a FIXED wall-clock timeout (small; fail fast). A long
       // transfer/scan uses an INACTIVITY timeout that resets on ANY output from EITHER stream, so a
       // long-but-progressing run survives while a truly silent/hung one is killed; a generous fixed hard
@@ -249,14 +310,14 @@ class RcloneRunner {
       // the stats parser: it resets the idle timer (so a quiet-but-working transfer stays alive), advances
       // the {files,bytes} progress counters, and — only when a counter advances — calls onProgress with
       // those TWO INTEGERS (never a line, never a path). No raw stderr line is relayed to onLine.
-      if (child.stdout) child.stdout.on('data', (c) => { stdoutSink.push(c); if (inactivityMs) resetIdle(); });
-      if (child.stderr) child.stderr.on('data', (c) => {
+      if (child.stdout) child.stdout.on('data', (c: Buffer) => { stdoutSink.push(c); if (inactivityMs) resetIdle(); });
+      if (child.stderr) child.stderr.on('data', (c: Buffer) => {
         const advanced = statsParser.push(c);
         if (inactivityMs) resetIdle();
         if (advanced && onProgress) { try { onProgress(statsParser.counts()); } catch { /* a consumer error is not ours */ } }
       });
-      child.on('error', (e) => { if (e) e.subReason = (e.code === 'ENOENT') ? 'binary-missing' : 'spawn-failed'; finish(reject, e); });
-      child.on('exit', (code) => {
+      child.on('error', (e: RunnerError) => { if (e) e.subReason = (e.code === 'ENOENT') ? 'binary-missing' : 'spawn-failed'; finish(reject, e); });
+      child.on('exit', (code: number | null) => {
         statsParser.end();
         const out = stdoutSink.end();
         finish(resolve, { code, stdout: out.text, stdoutTruncated: out.truncated, stderr: statsParser.stderr(), stderrTruncated: statsParser.truncated(), logRecords: statsParser.records() });
@@ -266,7 +327,7 @@ class RcloneRunner {
 
   // A one-shot rclone operation. Public entry: requires FULL readiness (checksum + version confirmed),
   // so no operation runs until ready() has passed — the pinned-binary checksum can never be bypassed.
-  run(args, opts) {
+  run(args: readonly string[], opts?: LaunchOptions) {
     if (!this._verified) return Promise.reject(new Error('rclone not verified; call ready() first'));
     return this._launch(args, opts);
   }
@@ -275,10 +336,10 @@ class RcloneRunner {
   // pipe), NEVER on argv, so it is not exposed in the process table. Note: obscure is REVERSIBLE
   // obfuscation, not encryption — this is a config-FORMAT step only; the credential's protection comes
   // from its short-lived scope and the 0600 ephemeral file, never from being "obscured".
-  async obscure(plaintext) {
+  async obscure(plaintext: unknown) {
     const { code, stdout } = await this.run(['obscure', '-'], { input: String(plaintext), timeoutMs: 10000 });
     const out = (stdout || '').trim();
-    if (code !== 0 || !out) { const e = new Error('rclone obscure failed'); e.subReason = 'obscure-failed'; throw e; }
+    if (code !== 0 || !out) { const e: RunnerError = new Error('rclone obscure failed'); e.subReason = 'obscure-failed'; throw e; }
     return out;
   }
 
@@ -287,7 +348,7 @@ class RcloneRunner {
   async version() {
     const { stdout } = await this._launch(['version'], { timeoutMs: 10000 });
     const m = stdout.match(/rclone\s+v([0-9][0-9.]*)/i);
-    return { version: m ? m[1] : null, raw: (stdout.split(/\r?\n/)[0] || '').trim() };
+    return { version: m ? m[1] ?? null : null, raw: (stdout.split(/\r?\n/)[0] || '').trim() };
   }
 
   // One-time readiness before the daemon uses rclone: verify the pinned binary, then the pinned
@@ -297,7 +358,7 @@ class RcloneRunner {
     const v = await this.version();
     if (this.expectVersion && v.version !== this.expectVersion) {
       this._verified = false; // a version mismatch is NOT ready — refuse until it matches
-      const e = new Error(`rclone version ${v.version} does not match the pinned ${this.expectVersion}`);
+      const e: RunnerError = new Error(`rclone version ${v.version} does not match the pinned ${this.expectVersion}`);
       e.subReason = 'version-mismatch'; e.installed = v.version; e.pinned = this.expectVersion;
       throw e;
     }
@@ -306,4 +367,5 @@ class RcloneRunner {
   }
 }
 
-module.exports = { RcloneRunner, BoundedOutput, FORBIDDEN_FLAGS, DEFAULT_MAX_STDOUT_BYTES };
+export type { RunnerError, RunResult, LaunchOptions };
+export { RcloneRunner, BoundedOutput, FORBIDDEN_FLAGS, DEFAULT_MAX_STDOUT_BYTES };

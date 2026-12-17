@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Builds and runs the Standard-vault bidirectional sync as a ONE-SHOT `rclone bisync` child, with the
  * data-safety controls BAKED INTO the argv rather than left to caller discipline or an rclone default:
@@ -21,12 +19,58 @@
  * or the database key is read or passed here — only the run-state columns of the encrypted state DB.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
-const { getRunState, recordRun } = require('../main/utils/state-db');
-const { classifyBisyncOutcome } = require('./bisync-outcome');
-const { JSON_LOG_ARGS } = require('./rclone-log');
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { getRunState, recordRun } from '../main/utils/state-db';
+import { classifyBisyncOutcome, type OutcomeDetail } from './bisync-outcome';
+import type { RcloneRunner } from './rclone-runner';
+import type { ProgressCounts } from './stats-parse';
+
+type StateDb = Parameters<typeof getRunState>[0];
+
+/** The failing file's detail as it leaves the engine: the classifier's pair, plus the file's own size when it could be read. */
+interface RunDetail extends OutcomeDetail { bytes?: number }
+
+/** What a per-step credential provider answers: ok, or the typed reason it could not supply one. */
+interface PrepareResult { ok: boolean; reason?: string | null | undefined }
+
+/** One vault run, as the engine and its router are asked for it. Optional members may be left out or undefined. */
+interface SyncRequest {
+  runner: RcloneRunner;
+  db: StateDb | null | undefined;
+  vault: string;
+  local: string;
+  remote: string;
+  workdir: string;
+  /** The per-run ephemeral rclone config. */
+  config: string;
+  resync?: boolean | undefined;
+  now?: (() => number) | undefined;
+  source?: string | undefined;
+  timeoutMs?: number | undefined;
+  inactivityMs?: number | undefined;
+  hardCeilingMs?: number | undefined;
+  /** Fetches a fresh single-use credential before each rclone process of a multi-step run. */
+  prepareCred?: (() => Promise<PrepareResult>) | undefined;
+  /** Called with the transfer's numbers as it moves; never a path. */
+  onProgress?: ((counts: ProgressCounts) => void) | undefined;
+}
+
+/** What a run came to. `result` is null when nothing ran and no outcome was recorded. */
+interface SyncOutcome {
+  ran: boolean;
+  code?: number | null | undefined;
+  result: string | null;
+  reason?: string | null | undefined;
+  resyncRequired: boolean | null;
+  needsAttention: boolean;
+  preserved?: number | undefined;
+  detail?: RunDetail | null | undefined;
+  stdout?: string | undefined;
+  stderr?: string | undefined;
+}
+import { JSON_LOG_ARGS } from './rclone-log';
 
 // The excessive-delete guard: bisync aborts the run if more than this percentage of files on either side
 // would be deleted. (bisync interprets --max-delete as a PERCENTAGE, unlike plain `sync`, where it is a
@@ -99,7 +143,7 @@ const SYNC_HARD_CEILING_MS = 6 * 60 * 60 * 1000; // absolute backstop, even if s
  * arbitrary/UUID string) is reduced to a short hash leaf so the path stays well under Windows' limit and
  * is identical across runs (bisync needs the prior listing to diff against).
  */
-function bisyncWorkdir(runDir, vault) {
+function bisyncWorkdir(runDir: string, vault: unknown) {
   const leaf = crypto.createHash('sha256').update(String(vault)).digest('hex').slice(0, 16);
   return path.join(runDir, 'bs', leaf);
 }
@@ -109,7 +153,7 @@ function bisyncWorkdir(runDir, vault) {
  * `--force`/`--ignore-errors` are intentionally absent and cannot be added downstream (runner-refused);
  * the delete guard is the fixed MAX_DELETE_PERCENT, with no caller override to weaken or disable it.
  */
-function buildBisyncArgs({ local, remote, workdir, resync = false }) {
+function buildBisyncArgs({ local, remote, workdir, resync = false }: { local: string; remote: string; workdir: string; resync?: boolean }) {
   if (!local || !remote || !workdir) throw new Error('bisync needs local, remote, and workdir');
   const args = ['bisync', String(local), String(remote),
     '--workdir', String(workdir),
@@ -150,8 +194,8 @@ function buildBisyncArgs({ local, remote, workdir, resync = false }) {
 //     for any same-named, differing file), never a bare --resync that could let one side win.
 // A folder that HAD files at the baseline and is now empty keeps rclone's guard; anything unreadable counts as
 // not-empty (fail closed); no listing at all is the scheduler's never-run branch, not this rule.
-function localHasNoFiles(local) {
-  let entries;
+function localHasNoFiles(local: string): boolean {
+  let entries: fs.Dirent[];
   try { entries = fs.readdirSync(local, { withFileTypes: true }); } catch { return false; }
   for (const e of entries) {
     if (e.name === MARKER_NAME || (e.name.startsWith(`${MARKER_NAME}.`) && e.name.endsWith('.tmp'))) continue;
@@ -160,8 +204,8 @@ function localHasNoFiles(local) {
   }
   return true;
 }
-function priorListingEmpty(workdir, local, remote) {
-  let names;
+function priorListingEmpty(workdir: string, local: string, remote: string) {
+  let names: string[];
   try { names = fs.readdirSync(workdir); } catch { return false; }
   // Only the listings of the pair this run is about (bisync keys them by both paths): a stale listing from
   // an earlier pairing in the same vault's workdir must not decide anything.
@@ -169,18 +213,20 @@ function priorListingEmpty(workdir, local, remote) {
   const lists = names.filter((n) => n.startsWith(key) && (n.endsWith('.path1.lst') || n.endsWith('.path2.lst')));
   if (!lists.length) return false; // never baselined here: that is the scheduler's never-run branch, not this
   for (const n of lists) {
-    let text;
+    let text: string;
     try { text = fs.readFileSync(path.join(workdir, n), 'utf8'); } catch { return false; }
     if (!text.split(/\r?\n/).some((line) => line.trim() && !line.startsWith('#'))) return true; // one empty side is enough
   }
   return false;
 }
 /** A fresh baseline is due (a prior listing is empty) and the local side holds files: the zero-loss path. */
-function needsZeroLossBaseline({ local, remote, workdir }) {
+interface Pair { local: string; remote: string; workdir: string }
+
+function needsZeroLossBaseline({ local, remote, workdir }: Pair) {
   return priorListingEmpty(workdir, local, remote) && !localHasNoFiles(local);
 }
 /** A fresh baseline is due and the local side holds nothing: a plain resync right here loses nothing. */
-function emptyPairBaseline({ local, remote, workdir }) {
+function emptyPairBaseline({ local, remote, workdir }: Pair) {
   return priorListingEmpty(workdir, local, remote) && localHasNoFiles(local);
 }
 
@@ -195,21 +241,23 @@ function emptyPairBaseline({ local, remote, workdir }) {
 // sitting under the new name — left by an earlier pairing — is stale and is set aside, never used; any mismatch
 // simply leaves bisync to ask for its repair.
 const NON_CANONICAL = /[\s\\/:?*]/g;
-function canonicalPath(p) {
+function canonicalPath(p: unknown) {
   return String(p).replace(/^[\\/]+|[\\/]+$/g, '').replace(NON_CANONICAL, '_');
 }
 // The listing-file prefix of one pair. A bare string is the local side alone (every remote of that local); a
 // { local, remote } names one exact pair.
-function pairKey(side) {
+type PairSide = string | { local: string; remote?: string | null };
+
+function pairKey(side: PairSide) {
   if (side && typeof side === 'object') return `${canonicalPath(side.local)}..${side.remote != null ? canonicalPath(side.remote) : ''}`;
   return `${canonicalPath(side)}..`;
 }
-function carryListings(workdir, { from, to }) {
+function carryListings(workdir: string, { from, to }: { from: PairSide; to: PairSide }) {
   const oldKey = pairKey(from);
   const newKey = pairKey(to);
-  const named = (s) => (s && typeof s === 'object' ? !!s.local : !!s);
+  const named = (s: PairSide) => (s && typeof s === 'object' ? !!s.local : !!s);
   if (!named(from) || !named(to) || oldKey === newKey) return 0;
-  let names;
+  let names: string[];
   try { names = fs.readdirSync(workdir); } catch { return 0; }
   let moved = 0;
   for (const n of names) {
@@ -263,11 +311,11 @@ const CRED_REASON_TRANSIENT = new Set(['paused-locked', 'waiting-to-reconnect'])
 // same NOT-RUN shape so the caller surfaces THAT reason rather than a generic error. It is not transient (the
 // cap frees only as credentials expire), so it is kept apart from CRED_REASON_TRANSIENT in name and intent.
 const CRED_REASON_NAMED = new Set(['device-cred-cap']);
-function credPrepareOutcome(reason, resyncRequired) {
-  if (CRED_REASON_TRANSIENT.has(reason) || CRED_REASON_NAMED.has(reason)) {
+function credPrepareOutcome(reason: string | null | undefined, resyncRequired: unknown): SyncOutcome {
+  if (reason != null && (CRED_REASON_TRANSIENT.has(reason) || CRED_REASON_NAMED.has(reason))) {
     return { ran: false, result: null, reason, resyncRequired: !!resyncRequired, needsAttention: false, preserved: 0 };
   }
-  const result = CRED_REASON_RESULT[reason] || 'error';
+  const result = (reason != null && CRED_REASON_RESULT[reason as keyof typeof CRED_REASON_RESULT]) || 'error';
   const needsAttention = result === 'host-key-mismatch' || result === 'auth-failed';
   return { ran: false, result, resyncRequired: !!resyncRequired, needsAttention, preserved: 0 };
 }
@@ -284,7 +332,7 @@ function credPrepareOutcome(reason, resyncRequired) {
  * the folder, and is discarded: only { file, maxBytes, bytes } goes on. Best-effort by design — a file moved
  * or renamed since the run simply yields no size, and every sentence downstream works without one.
  */
-function withLocalSize(detail, relPath, localRoot) {
+function withLocalSize(detail: OutcomeDetail | null | undefined, relPath: string | null | undefined, localRoot: unknown): RunDetail | null {
   if (!detail || !relPath || typeof localRoot !== 'string' || !localRoot) return detail || null;
   const full = path.resolve(localRoot, relPath);
   // Belt and braces over failedRelPath's own checks: whatever the join produced must still be INSIDE the
@@ -292,7 +340,7 @@ function withLocalSize(detail, relPath, localRoot) {
   // outside the folder the helper was pointed at.
   const root = path.resolve(localRoot);
   if (full !== root && !full.startsWith(root + path.sep)) return detail;
-  let bytes = null;
+  let bytes: number | null = null;
   try {
     // lstat, not stat: stat follows a symlink, so a link inside the folder pointing anywhere on the machine
     // would return the size of its TARGET and the containment check above — which only ever saw the path —
@@ -303,9 +351,9 @@ function withLocalSize(detail, relPath, localRoot) {
   return bytes == null ? detail : { ...detail, bytes };
 }
 
-async function runBisync(o) {
+async function runBisync(o: SyncRequest): Promise<SyncOutcome> {
   const now = o.now || (() => Date.now());
-  const state = o.db ? getRunState(o.db, o.vault) : { resyncRequired: true };
+  const state: { resyncRequired: boolean } = o.db ? getRunState(o.db, o.vault) : { resyncRequired: true };
 
   // Fail-closed gate: never run a normal, delete-capable bisync while a resync is required. The caller
   // must surface this and let the user initiate the resync deliberately (nothing auto-resyncs here).
@@ -354,4 +402,5 @@ async function runBisync(o) {
   return { ran: true, code, result: outcome.result, resyncRequired, needsAttention: outcome.needsAttention, detail: detail || null, stdout, stderr };
 }
 
-module.exports = { CONNECT_BOUND_ARGS, SINGLE_CONNECTION_ARGS, BISYNC_MAX_STDOUT_BYTES, buildBisyncArgs, runBisync, credPrepareOutcome, bisyncWorkdir, emptyPairBaseline, needsZeroLossBaseline, localHasNoFiles, priorListingEmpty, canonicalPath, carryListings, pairKey, MAX_DELETE_PERCENT, DEFAULT_TIMEOUT_MS, SYNC_LOG_ARGS, JSON_LOG_ARGS, SYNC_INACTIVITY_MS, SYNC_HARD_CEILING_MS, MARKER_NAME, MARKER_FILTER_ARGS };
+export type { SyncRequest, SyncOutcome, PrepareResult, RunDetail, PairSide };
+export { CONNECT_BOUND_ARGS, SINGLE_CONNECTION_ARGS, BISYNC_MAX_STDOUT_BYTES, buildBisyncArgs, runBisync, credPrepareOutcome, bisyncWorkdir, emptyPairBaseline, needsZeroLossBaseline, localHasNoFiles, priorListingEmpty, canonicalPath, carryListings, pairKey, MAX_DELETE_PERCENT, DEFAULT_TIMEOUT_MS, SYNC_LOG_ARGS, JSON_LOG_ARGS, SYNC_INACTIVITY_MS, SYNC_HARD_CEILING_MS, MARKER_NAME, MARKER_FILTER_ARGS };

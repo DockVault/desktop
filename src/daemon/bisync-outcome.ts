@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Classifies the outcome of one `rclone bisync` child into a single TYPED result plus a resync-required
  * decision. The point is an honest, specific state — never a generic "not-ok", and never a silent swallow
@@ -30,7 +28,19 @@
  * silence. Both readings feed one signature set, so the two formats can never disagree about a verdict.
  */
 
-const { isVerdictLevel, recordLine } = require('./rclone-log');
+import { isVerdictLevel, recordLine, type LogRecord } from './rclone-log';
+
+/** What a failed file's outcome says about it: its base name and the size limit the server stated. */
+interface OutcomeDetail { file: string | null; maxBytes: number | null }
+
+/** The typed result of one bisync run. */
+interface BisyncOutcome {
+  result: string;
+  resyncRequired: boolean | null;
+  needsAttention: boolean;
+  detail?: OutcomeDetail | null;
+  failedPath?: string | null;
+}
 
 // WHERE THE TOOL QUOTES A CAUSE INSTEAD OF STATING ONE.
 //
@@ -48,7 +58,7 @@ const { isVerdictLevel, recordLine } = require('./rclone-log');
 //
 // Anchored at the start of a message, which is the one place a name can never be.
 const QUOTES_A_CAUSE = /^(?:Bisync critical error|Attempt \d+\/\d+ failed with \d+ errors?(?: and)?|Failed to (?:bisync|copy|sync|check|move|delete)(?: with \d+ errors?)?(?:: last error was)?)\s*:/i;
-function cutToItsOpener(rec) {
+function cutToItsOpener(rec: LogRecord): LogRecord {
   // Only where the tool named NO subject. A message that IS about a file carries the reason the server or
   // the filesystem gave for that file, which is real evidence and the only place it appears — and the name
   // in it is a field, already taken out. Cutting those would lose what a person needs to be told.
@@ -130,8 +140,9 @@ const VERDICT_OPENER = /^\s*(?:Bisync critical error|Bisync aborted|Safety abort
 // verdict's own text routinely contains a path further along ("Bisync critical error: open /var/x/v.lst: no
 // such file"), and letting the grown subject decide meant those read as paths, voided the deny-list, and had
 // the verdict stripped: the exact loss this deny-list exists to prevent.
+// eslint-disable-next-line no-useless-escape -- kept as written
 const LOOKS_LIKE_A_PATH = /[\\\/]|\.[A-Za-z0-9]{1,8}$/;
-const subjectAsWritten = (line, lead) => String(line).slice(String(lead).length).split(': ')[0];
+const subjectAsWritten = (line: unknown, lead: unknown) => String(line).slice(String(lead).length).split(': ')[0] ?? '';
 // Then either rule may take the name out: the message after it is one the tool writes ABOUT A FILE, or the
 // subject simply looks like a path. Two rules rather than one because neither is complete alone - the tool's
 // per-file vocabulary is long and keeps growing, and not every name looks like a path.
@@ -140,6 +151,7 @@ const subjectAsWritten = (line, lead) => String(line).slice(String(lead).length)
 // per-file wording, and a lazy match would stop at the FIRST one - leaving everything the name said after it
 // sitting in the part that is kept. Taking the LAST split keeps the whole of the name on the name's side.
 const FILE_MESSAGE = /^(.*?(?:ERROR|CRITICAL|NOTICE|INFO|DEBUG)\s*:\s*)(.+): ((?:Failed to \w+|Couldn't \w+|Can't \w+|Not \w+|partial file rename failed|corrupted on transfer|error read\w*|sizes differ|md5 differ|hash differ|Duplicate object|Skipped|Removing|Update|Post request)\b.*)$/i;
+// eslint-disable-next-line no-useless-escape -- kept as written
 const FILE_SUBJECT = /^(.*?(?:ERROR|CRITICAL|NOTICE|INFO|DEBUG)\s*:\s*)([^\r\n]*?(?:[\\\/][^\r\n]*|\.[A-Za-z0-9]{1,8})): (.+)$/;
 
 /**
@@ -155,14 +167,14 @@ const FILE_SUBJECT = /^(.*?(?:ERROR|CRITICAL|NOTICE|INFO|DEBUG)\s*:\s*)([^\r\n]*
 // a message stays one line no matter what the name inside it contains. A real CRLF is left as its newline.
 const NAME_BORNE_BREAKS = /\r(?!\n)|[\u2028\u2029\u0085\v\f]/g;
 
-function maskFileNames(text) {
+function maskFileNames(text: unknown) {
   return String(text == null ? '' : text)
     .replace(NAME_BORNE_BREAKS, ' ')
     .split('\n')
     .map((line) => {
       const m = line.match(FILE_MESSAGE) || line.match(FILE_SUBJECT);
       if (!m) return line;
-      const head = subjectAsWritten(line, m[1]);
+      const head = subjectAsWritten(line, m[1] ?? '');
       if (VERDICT_OPENER.test(head) && !LOOKS_LIKE_A_PATH.test(head)) return line; // the run speaking about itself keeps every word
       return `${m[1]}<file>: ${m[3]}`;
     })
@@ -263,7 +275,7 @@ const SIG = Object.freeze({
 // each has had its own line breaks flattened, so a `^` here is the first character the tool wrote and
 // nothing else. Without it only the run's FIRST message could ever match, and an abort reported after any
 // other message would go unnoticed — a lost latch, which is the direction that must not fail.
-const JSON_SIG = Object.freeze({
+const JSON_SIG: Partial<Record<keyof typeof SIG, RegExp>> = Object.freeze({
   excessiveDelete: /^too many deletes\b/im,
   // The all-changed abort still states its own label today, so this is not needed to recognise it. It is
   // here because the two aborts are one refactor apart: the tool already puts that label in the subject
@@ -285,9 +297,10 @@ const PARTIAL_SUFFIX = /\.[0-9a-z]{6,12}\.partial$/i;
 // come from the remote side of a shared vault, and one that reverses the text around it must not be handed to
 // a menu), not a bare "." or "..", and bounded. Anything else is dropped and the copy falls back to its
 // no-name wording rather than rendering whatever an error line happened to hold.
+// eslint-disable-next-line no-control-regex -- control characters are rejected on purpose
 const SHOWABLE_NAME = /^(?!\.\.?$)[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff\\/:*?"<>|]{1,80}$/;
 const MB = 1024 * 1024;
-const SIZE_UNIT = Object.freeze({ b: 1, k: 1024, m: MB, g: 1024 * MB, t: 1024 * 1024 * MB });
+const SIZE_UNIT: Readonly<Record<string, number>> = Object.freeze({ b: 1, k: 1024, m: MB, g: 1024 * MB, t: 1024 * 1024 * MB });
 
 /**
  * The failing file's path RELATIVE to the sync root, as rclone named it, with its temporary upload suffix
@@ -299,7 +312,7 @@ const SIZE_UNIT = Object.freeze({ b: 1, k: 1024, m: MB, g: 1024 * MB, t: 1024 * 
  * logged, a traversal segment, or a control character yields null rather than a path that could be joined
  * somewhere unintended.
  */
-function failedRelPath(text, sig) {
+function failedRelPath(text: unknown, sig?: RegExp) {
   const m = FAILED_FILE_LINE.exec(String((sig && decidingLine(text, sig)) || (text == null ? '' : text)));
   return m && m[1] ? safeRelPath(m[1]) : null;
 }
@@ -309,9 +322,10 @@ function failedRelPath(text, sig) {
  * file field of a structured record. Shared with failedRelPath so both readings of a run apply exactly one
  * rule about what may be joined to a local folder.
  */
-function safeRelPath(named) {
+function safeRelPath(named: unknown) {
   const raw = String(named == null ? '' : named).replace(PARTIAL_SUFFIX, '');
   if (!raw || raw.length > 1024) return null;
+  // eslint-disable-next-line no-control-regex -- control characters are rejected on purpose
   if (/[\u0000-\u001f\u007f]/.test(raw)) return null;
   if (/^[a-zA-Z]:|^[\\/]|^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw)) return null;
   const parts = raw.split(/[\\/]/);
@@ -327,7 +341,7 @@ function safeRelPath(named) {
  * SHOWABLE_NAME. Returns null whenever there is any doubt — a caller that gets null says "a file", never a
  * raw fragment of an error message.
  */
-function failedFileName(text) {
+function failedFileName(text: unknown) {
   const m = FAILED_FILE_LINE.exec(String(text == null ? '' : text));
   return m && m[1] ? showableFileName(m[1]) : null;
 }
@@ -337,8 +351,8 @@ function failedFileName(text) {
  * structured log the failing file arrives as its own field, so naming it to a person stops depending on
  * finding where a name ended inside a message — which is the thing that could never be done reliably.
  */
-function showableFileName(named) {
-  const leaf = String(named == null ? '' : named).split(/[\\/]/).pop().replace(PARTIAL_SUFFIX, '');
+function showableFileName(named: unknown) {
+  const leaf = String(named == null ? '' : named).split(/[\\/]/).pop()?.replace(PARTIAL_SUFFIX, '');
   if (!leaf || !SHOWABLE_NAME.test(leaf)) return null;
   return leaf;
 }
@@ -348,7 +362,7 @@ function showableFileName(named) {
  * no number was stated (or it is not a sane one) — the copy then says a file was too large WITHOUT inventing
  * a maximum. Only the number and its unit are taken; the rest of the server's sentence is never reused.
  */
-function statedLimitBytes(text) {
+function statedLimitBytes(text: unknown) {
   const m = /exceeds the (\d{1,7})\s*([kmgt])?b\b/i.exec(String(text == null ? '' : text));
   if (!m) return null;
   const n = Number(m[1]);
@@ -366,7 +380,7 @@ function statedLimitBytes(text) {
  * produces a confident, specific, WRONG sentence: one file's name beside another file's limit. Scoping both
  * to the deciding line makes that impossible by construction.
  */
-function decidingLine(text, sig) {
+function decidingLine(text: unknown, sig: RegExp) {
   for (const line of String(text == null ? '' : text).split('\n')) {
     if (sig.test(line)) return line;
   }
@@ -382,7 +396,7 @@ function decidingLine(text, sig) {
  * @param {RegExp} [sig] the signature that classified it; without one the first failing line is used
  * @returns {{file:(string|null), maxBytes:(number|null)}|null} null when there is nothing worth carrying
  */
-function outcomeDetail(text, sig) {
+function outcomeDetail(text: unknown, sig?: RegExp): OutcomeDetail | null {
   const scope = (sig && decidingLine(text, sig)) || text;
   const file = failedFileName(scope);
   const maxBytes = statedLimitBytes(scope);
@@ -400,16 +414,17 @@ function outcomeDetail(text, sig) {
  * invents one. So the line that names the file is always the same line that decided the outcome.
  * @returns {string|null}
  */
-function decidingRawLine(maskedText, rawText, sig) {
+function decidingRawLine(maskedText: unknown, rawText: unknown, sig: RegExp) {
   const masked = String(maskedText == null ? '' : maskedText).split('\n');
   const raw = String(rawText == null ? '' : rawText).split('\n');
   for (let i = 0; i < masked.length; i += 1) {
-    if (sig.test(masked[i])) return raw[i] == null ? masked[i] : raw[i];
+    const m = masked[i] ?? '';
+    if (sig.test(m)) return raw[i] == null ? m : raw[i];
   }
   return null;
 }
 
-function haystack(stdout, stderr) { return String(stdout == null ? '' : stdout) + '\n' + String(stderr == null ? '' : stderr); }
+function haystack(stdout: unknown, stderr: unknown) { return String(stdout == null ? '' : stdout) + '\n' + String(stderr == null ? '' : stderr); }
 
 /*
  * A NOTE ON WHAT IS DELIBERATELY *NOT* DONE HERE, because it was tried and it was wrong.
@@ -454,17 +469,17 @@ function haystack(stdout, stderr) { return String(stdout == null ? '' : stdout) 
  *              signature, whose evidence the tool logs below error level. Nothing latching or alarming is
  *              read from it (see the note at the conflict check).
  */
-function readings(stdout, stderr, records) {
+function readings(stdout: unknown, stderr: unknown, records: unknown) {
   // Flattened again here, defensively. A message is anchored at its START by the signatures above, and that
   // only means what it should while one message is one line. The parser guarantees that; this module is
   // where the guarantee is DEPENDED on, so a record that arrived by any other route is made to honour it too.
-  const recs = (Array.isArray(records) ? records.filter((r) => r && typeof r.msg === 'string') : [])
+  const recs: LogRecord[] = (Array.isArray(records) ? (records as LogRecord[]).filter((r) => r && typeof r.msg === 'string') : [])
     .map((r) => (/[\r\n\u2028\u2029\u0085]/.test(r.msg) ? { ...r, msg: r.msg.replace(/[\r\n\u2028\u2029\u0085]/g, ' ') } : r));
   const verdictRecs = recs.filter(isVerdictLevel).map(cutToItsOpener);
   const rawText = haystack(stdout, stderr);
   const textPart = maskFileNames(rawText);
-  const join = (lines) => (lines.length ? `${lines.join('\n')}\n${textPart}` : textPart);
-  const reading = (list) => ({ lines: join(list.map(recordLine)), messages: list.map((r) => r.msg).join('\n') });
+  const join = (lines: string[]) => (lines.length ? `${lines.join('\n')}\n${textPart}` : textPart);
+  const reading = (list: LogRecord[]) => ({ lines: join(list.map(recordLine)), messages: list.map((r) => r.msg).join('\n') });
   return {
     recs,
     verdictRecs,
@@ -483,14 +498,18 @@ function readings(stdout, stderr, records) {
  * message-anchored alternative still read every record would not be restricted at all, and the guarantee
  * would hold only for as long as that alternative happened not to exist.
  */
-function fires(name, v, reading = v.verdict) {
-  return SIG[name].test(reading.lines) || (JSON_SIG[name] ? JSON_SIG[name].test(reading.messages) : false);
+type Readings = ReturnType<typeof readings>;
+
+function fires(name: keyof typeof SIG, v: Readings, reading = v.verdict) {
+  const json = JSON_SIG[name];
+  return SIG[name].test(reading.lines) || (json ? json.test(reading.messages) : false);
 }
 
 /** The first structured record `name`'s signature fires on — the record that decided the outcome. */
-function decidingRecord(name, v) {
+function decidingRecord(name: keyof typeof SIG, v: Readings) {
+  const json = JSON_SIG[name];
   for (const r of v.verdictRecs) {
-    if (SIG[name].test(recordLine(r)) || (JSON_SIG[name] && JSON_SIG[name].test(r.msg))) return r;
+    if (SIG[name].test(recordLine(r)) || (json && json.test(r.msg))) return r;
   }
   return null;
 }
@@ -502,7 +521,7 @@ function decidingRecord(name, v) {
  * state (and the same stop on minting) as it does on a routine run.
  * @returns {string|null} a RESULT value, or null
  */
-function classifyConnectionFailure(stdout, stderr, records) {
+function classifyConnectionFailure(stdout: unknown, stderr: unknown, records: unknown) {
   // stderr ONLY, and deliberately so. The caller's stdout here is the server's file listing — one name per
   // line, every one of them chosen by whoever can put a file in the vault. Reading a connection verdict out of
   // that let a member call a file "knownhosts: key mismatch" and have this computer announce a changed server
@@ -525,7 +544,7 @@ function classifyConnectionFailure(stdout, stderr, records) {
  *   `detail` rides only on the file-level outcomes, and only ever carries the bounded pair outcomeDetail
  *   produces (a checked base file name, a stated maximum in bytes) — never a fragment of the raw output.
  */
-function classifyBisyncOutcome(o) {
+function classifyBisyncOutcome(o: { stdout?: unknown; stderr?: unknown; records?: unknown; code: number | null; resync?: boolean }): BisyncOutcome {
   // The readings of one run (see `readings`): the structured records the tool logged, and whatever it wrote
   // that was not structured. `v.rawText` still carries the names verbatim, because naming the file to the
   // person is exactly what the detail extraction is for.
@@ -535,7 +554,7 @@ function classifyBisyncOutcome(o) {
   // The bounded detail for one outcome, taken from the record that decided it when the run was structured —
   // the failing file is then a FIELD, not something found by re-reading a sentence — and otherwise from the
   // line that decided it, exactly as before.
-  const decided = (name) => {
+  const decided = (name: keyof typeof SIG) => {
     const rec = decidingRecord(name, v);
     if (rec) {
       const file = showableFileName(rec.object);
@@ -634,4 +653,5 @@ function classifyBisyncOutcome(o) {
   return { result: o.resync ? RESULT.RESYNC_OK : RESULT.OK, resyncRequired: false, needsAttention: false };
 }
 
-module.exports = { classifyBisyncOutcome, maskFileNames, classifyConnectionFailure, outcomeDetail, failedFileName, failedRelPath, showableFileName, safeRelPath, readings, statedLimitBytes, RESULT, VAULT_FULL, HOST_KEY_UNVERIFIED, SIG, JSON_SIG };
+export type { OutcomeDetail, BisyncOutcome };
+export { classifyBisyncOutcome, maskFileNames, classifyConnectionFailure, outcomeDetail, failedFileName, failedRelPath, showableFileName, safeRelPath, readings, statedLimitBytes, RESULT, VAULT_FULL, HOST_KEY_UNVERIFIED, SIG, JSON_SIG };
