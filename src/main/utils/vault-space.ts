@@ -69,7 +69,7 @@ function isOutOfSpace(space: Partial<VaultSpace> | null | undefined): boolean {
  * `sessionToken` is the account bearer; without one there is no answer to be had.
  */
 async function fetchVaultSpace(
-  { serverOrigin, sessionToken, vaultId }: { serverOrigin: string; sessionToken: string; vaultId: string },
+  { serverOrigin, sessionToken, vaultId }: { serverOrigin: string | null; sessionToken: string | null; vaultId: string },
   fetchFn: FetchFn,
 ): Promise<VaultSpace> {
   const unknown: VaultSpace = { known: false, limitBytes: null, usedBytes: null, freeBytes: null };

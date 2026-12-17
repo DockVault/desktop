@@ -249,7 +249,7 @@ test('the running app finds its own package metadata', () => {
 test('the app shows the build where a person can find it, in both places', () => {
   const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.ts'), 'utf8');
-  const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
   // The Computers window: a footer element, a function that fills it, and the CALL that runs it.
   assert.match(html, /<span class="build" id="build">/);
   assert.match(js, /getElementById\('build'\)/);
@@ -262,5 +262,5 @@ test('the app shows the build where a person can find it, in both places', () =>
   // And the build's identity is behind the same gate every other page-facing capability uses, so the
   // interface the server supplies cannot read which build a computer runs.
   assert.match(main, /fromShellPage\(e\) \? \{ build: appStamp\(\)/);
-  assert.match(main, /const fromShellPage = \(e\) => fromSetupPage\(e\) \|\| fromWizardPage\(e\) \|\| fromManagePage\(e\) \|\| fromTroubleshootPage\(e\);/);
+  assert.match(main, /const fromShellPage = \(e: IpcMainInvokeEvent\) => fromSetupPage\(e\) \|\| fromWizardPage\(e\) \|\| fromManagePage\(e\) \|\| fromTroubleshootPage\(e\);/);
 });

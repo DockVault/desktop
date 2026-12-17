@@ -89,7 +89,7 @@ function bundleFromMintResponse(response: unknown, apiHost: string | undefined):
  * @param {{serverOrigin:string, deviceSecret:string, vaultId:string, validityMinutes?:number}} args
  * @param {(url:string, init:object)=>Promise<{ok:boolean,status:number,json:()=>Promise<any>}>} [fetchFn]
  */
-async function mintDeviceSftpAccess({ serverOrigin, deviceSecret, vaultId, validityMinutes }: { serverOrigin?: string; deviceSecret?: unknown; vaultId?: unknown; validityMinutes?: unknown } = {}, fetchFn: FetchFn): Promise<SftpBundle> {
+async function mintDeviceSftpAccess({ serverOrigin, deviceSecret, vaultId, validityMinutes }: { serverOrigin?: string | null; deviceSecret?: unknown; vaultId?: unknown; validityMinutes?: unknown } = {}, fetchFn: FetchFn): Promise<SftpBundle> {
   if (typeof vaultId !== 'string' || !vaultId) throw refused(UNKNOWN_REFUSAL);
   let apiHost: string;
   try { apiHost = new URL(serverOrigin as string).hostname; } catch { throw refused(UNKNOWN_REFUSAL); }

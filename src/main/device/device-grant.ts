@@ -76,7 +76,7 @@ function grantRefusalReason(status: number): string {
  *     never stored, returned, or logged.
  * @returns {Promise<{ok:true, vaultId:string, hasPassword:boolean, grantedAt:(string|null)} | {ok:false, reason:string}>}
  */
-async function grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultPassword }: { serverOrigin?: string | undefined; accountToken?: unknown; deviceId?: unknown; vaultId?: unknown; vaultType?: unknown; vaultPassword?: string | Buffer | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<GrantResult> {
+async function grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultPassword }: { serverOrigin?: string | null | undefined; accountToken?: unknown; deviceId?: unknown; vaultId?: unknown; vaultType?: unknown; vaultPassword?: string | Buffer | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<GrantResult> {
   const fetchFn = deps.fetchFn;
   let password = vaultPassword; // the transient proof; dropped in the finally below, always
   try {
@@ -117,7 +117,7 @@ async function grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId,
  * (revoked/expired/unreadable-secret/etc.) fails closed with its typed reason.
  * @returns {Promise<{ok:true, grants:Array} | {ok:false, reason:string}>}
  */
-async function listMyGrants({ serverOrigin, deviceSecret, dir, safeStorage }: { serverOrigin?: string | undefined; deviceSecret?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<{ ok: true; grants: MyGrant[] } | { ok: false; reason: string }> {
+async function listMyGrants({ serverOrigin, deviceSecret, dir, safeStorage }: { serverOrigin?: string | null | undefined; deviceSecret?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<{ ok: true; grants: MyGrant[] } | { ok: false; reason: string }> {
   const store = deps.store || defaultGrantStore;
   let body: { grants?: unknown } | null;
   try { body = (await deviceRequest({ serverOrigin, deviceSecret, route: 'grants' }, deps.fetchFn)) as typeof body; }
@@ -158,7 +158,7 @@ async function listMyGrants({ serverOrigin, deviceSecret, dir, safeStorage }: { 
  * from an account session.
  * @returns {Promise<{ok:true, vaultId:string, hasPassword:boolean, grantedAt:(string|null), recorded:boolean} | {ok:false, reason:string}>}
  */
-async function grantAndRecord({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultName, vaultPassword, dir, safeStorage }: { serverOrigin?: string | undefined; accountToken?: unknown; deviceId?: unknown; vaultId?: unknown; vaultType?: unknown; vaultName?: unknown; vaultPassword?: string | Buffer | null | undefined; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<GrantResult | (Extract<GrantResult, { ok: true }> & { recorded: boolean })> {
+async function grantAndRecord({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultName, vaultPassword, dir, safeStorage }: { serverOrigin?: string | null | undefined; accountToken?: unknown; deviceId?: unknown; vaultId?: unknown; vaultType?: unknown; vaultName?: unknown; vaultPassword?: string | Buffer | null | undefined; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: GrantDeps = {} as GrantDeps): Promise<Extract<GrantResult, { ok: false }> | (Extract<GrantResult, { ok: true }> & { recorded: boolean })> {
   const store = deps.store || defaultGrantStore;
   const r = await grantDeviceVault({ serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultPassword }, deps);
   if (!r.ok) return r;

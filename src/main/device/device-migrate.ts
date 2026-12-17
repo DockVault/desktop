@@ -47,7 +47,7 @@ export interface MigrationVault {
 }
 
 export interface MigrationFacts {
-  support?: string;
+  support?: string | null;
   deviceStatus?: string;
   configured?: unknown;
   currentOrigin?: unknown;

@@ -118,7 +118,7 @@ const CANCELLED = Symbol('cancelled');
 class Cancelled extends Error { readonly cancelled: boolean; constructor() { super('sync setup cancelled'); this.cancelled = true; } }
 
 /**
- * @param {object} io  every side effect, injected (see index.js for the app's wiring):
+ * @param {object} io  every side effect, injected (see index.ts for the app's wiring):
  *   gather()                      -> { signedIn, support: 'ok'|'too-old'|'auth'|'indeterminate', deviceStatus,
  *                                      otherServerHost, sftpSaved, sftpSuggestion, configUnreadable, label,
  *                                      existing: [{vaultId, vaultName, hasPassword}] }   (existing = vaults syncing

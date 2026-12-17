@@ -107,7 +107,7 @@ const confirmIn = (scopeText, label) => `(async () => { const s = [...document.q
 // What a build's metadata looks like when the pipeline stamped it, and when nothing did.
 const STAMPED = { version: '0.1.0', buildCommit: '3d6bcc8f0e1d2c3b4a5968778695a4b3c2d1e0f9', buildDate: '2026-09-09' };
 const UNSTAMPED = { version: '0.1.0' };
-// The SAME composition main does (src/main/index.js), so this proves the page renders what main sends —
+// The SAME composition main does (src/main/index.ts), so this proves the page renders what main sends —
 // not a line this check wrote for itself — and behind the SAME shell-page gate, so a page that is not
 // the shell's gets the build fields absent, exactly as it would from the real handler.
 const appInfoFor = (meta, shell) => {

@@ -132,7 +132,7 @@ test('a missing action never throws — a menu item that cannot act is inert, no
 
 const fs = require('node:fs');
 const path = require('node:path');
-const main = fs.readFileSync(path.join(path.resolve(__dirname, '..', '..', '..'), 'src', 'main', 'index.js'), 'utf8');
+const main = fs.readFileSync(path.join(path.resolve(__dirname, '..', '..', '..'), 'src', 'main', 'index.ts'), 'utf8');
 
 test('the menu is installed, and installed before any window can exist', () => {
   assert.match(main, /Menu\.setApplicationMenu\(Menu\.buildFromTemplate\(appMenu\.buildMenuTemplate\(/,
@@ -163,7 +163,7 @@ test('every door the menu opens is a real function in the app', () => {
     assert.ok(call.includes(`${name}: () => { void ${fn}(); }`), `${name} opens ${fn}: ${call}`);
     assert.ok(owner.includes(`function ${fn}(`), `${fn} exists`);
   }
-  assert.match(main, /const \{ appStamp, showAbout \} = require\('\.\/core\/about'\);/, 'and the menu gets the real one');
+  assert.match(main, /import \{ appStamp, showAbout \} from '\.\/core\/about';/, 'and the menu gets the real one');
   // Quit goes through the app's own shutdown flag, not a bare app.quit(), so a run in flight is not cut off.
   assert.match(call, /quit: \(\) => \{ appState\.isQuitting = true; app\.quit\(\); \}/);
 });

@@ -23,12 +23,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
 
-// The body of a top-level `async function name() { ... }`, by brace depth, so "does this function do
+// The body of a top-level `async function name(): Promise<void> { ... }`, by brace depth, so "does this function do
 // X" is asked of the function and not of the file.
 function bodyOf(name) {
-  const start = main.indexOf(`async function ${name}() {`);
+  const start = main.indexOf(`async function ${name}(): Promise<void> {`);
   assert.notEqual(start, -1, `${name} exists`);
   let depth = 0;
   for (let i = main.indexOf('{', start); i < main.length; i += 1) {

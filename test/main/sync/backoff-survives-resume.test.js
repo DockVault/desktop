@@ -12,7 +12,7 @@
  *
  * The whole real chain is exercised here — the real idle poller, the real lock state, the real scheduler — and
  * the shell's own wiring is checked against its source, so the behavioural proof below cannot pass while
- * index.js quietly goes back to clearing the window on a resume.
+ * index.ts quietly goes back to clearing the window on a resume.
  *
  * The second half covers the fail-closed ordering in the outcome classifier: a data-safety abort carries a latch
  * that holds the vault until a person deliberately repairs it, and no connection phrase in the same output may
@@ -91,7 +91,7 @@ test('a vault on a refusal back-off survives an idle auto-resume: the real lock/
     getDaemon: () => null,
     onChange: (s) => {
       signals.push(s);
-      // The shell's own handler, wired exactly as index.js wires it: a resume lifts the holds and opens the
+      // The shell's own handler, wired exactly as index.ts wires it: a resume lifts the holds and opens the
       // endpoint gate, then kicks a tick. It does NOT touch the refusal back-off.
       if (s === 'account-active') { sch.releaseHolds(); sch.tickAll(); }
     },
@@ -210,7 +210,7 @@ test('clearRefusalBackoff re-opens the door without also handing back the spent 
 });
 
 test('the shell wires it that way: the presence resume releases holds only, and EVERY identity change goes through the one helper', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
 
   // The presence resume: holds lifted, endpoint gate opened, back-off untouched. Checked over the WHOLE
   // handler statement, not one line, so moving the wipe onto the next line cannot slip past.
@@ -224,9 +224,9 @@ test('the shell wires it that way: the presence resume releases holds only, and 
   // function is the point: the regression this guards against is a new identity path that quietly calls
   // NEITHER method, which no grep for an existing call can ever see — it looks like no code at all.
   const identityChanges = [
-    'async function resetDeviceIdentity() {',      // "reset this computer's sync identity"
-    'async function runDeviceSetupAgain() {',      // "set this computer up again" — a FRESH identity + grants
-    'async function tickDeviceRefresh() {',        // the held secret turned out to be retired
+    'async function resetDeviceIdentity(',         // "reset this computer's sync identity"
+    'async function runDeviceSetupAgain(',         // "set this computer up again" — a FRESH identity + grants
+    'async function tickDeviceRefresh(',           // the held secret turned out to be retired
     'async function reconcileSurvivedRotation(',   // a rotation this side lost the answer to: stale or revoked
     '    register: async (label) => {',            // the wizard registering this computer for the first time
     '    dropLocalIdentity: () => {',              // the server ended the identity; the Computers window drops it
@@ -474,7 +474,7 @@ test('a vault waiting on its password is offered up so the shell can notice the 
 });
 
 test('the shell asks only WHEN a vault was unlocked, never for the password, and acts only on a newer unlock', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   const at = src.indexOf('async function pullVaultUnlockStamp(');
   assert.ok(at > 0, 'the stamp-only probe exists');
   const body = src.slice(at, src.indexOf('\n}', at));
@@ -496,7 +496,7 @@ test('the shell asks only WHEN a vault was unlocked, never for the password, and
 });
 
 test('the shell clears the wait at the moment the re-proof lands', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   const at = src.indexOf('if (out.granted.length)');
   assert.ok(at > 0, 'the re-proof success branch is there');
   const branch = src.slice(at, at + 600);

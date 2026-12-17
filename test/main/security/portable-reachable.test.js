@@ -129,7 +129,7 @@ test('the start-at-login switch writes nothing in a portable run', () => {
 // A guard nothing reaches is not a guard. The app builds its login item once and hands it to every
 // caller, so the flag has to be set there or the tray switch never sees it.
 test('the app actually hands the portable flag to the thing that writes the registry', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   const start = main.indexOf('loginItemMod.createLoginItem({');
   assert.notEqual(start, -1, 'the login item is built in main');
   const body = main.slice(start, main.indexOf('})', start));

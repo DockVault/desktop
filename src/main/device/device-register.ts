@@ -48,6 +48,18 @@ export interface RegisterDeps {
   identity?: LabelIdentity | undefined;
 }
 
+/** A registered computer as the server's device list gives it. */
+export interface ServerDevice {
+  id?: unknown;
+  device_id?: unknown;
+  label?: unknown;
+  is_active?: unknown;
+  epoch?: unknown;
+  created_at?: string | null;
+  last_seen?: string | null;
+  expires_at?: string | null;
+}
+
 export type EnableStep =
   | { action: 'sign-in' | 'account-only' | 'register' | 'grant-only' | 'forget-then-register'; reason: string | null };
 
@@ -140,7 +152,7 @@ function accountInit(accountToken: unknown, method: string, body?: unknown): Fet
  * sync)? GET /devices under the account session, classified honestly.
  * @returns {Promise<{supported:boolean, reason:'ok'|'too-old'|'auth'|'indeterminate', devices?:Array}>}
  */
-async function checkDeviceSyncSupported({ serverOrigin, accountToken }: { serverOrigin?: string | undefined; accountToken?: unknown }, fetchFn: FetchFn): Promise<{ supported: boolean; reason: string; devices?: unknown[] }> {
+async function checkDeviceSyncSupported({ serverOrigin, accountToken }: { serverOrigin?: string | null | undefined; accountToken?: unknown }, fetchFn: FetchFn): Promise<{ supported: boolean; reason: string; devices?: ServerDevice[] }> {
   let res: Awaited<ReturnType<FetchFn>> | undefined;
   try { res = await fetchFn(`${serverOrigin}/devices`, accountInit(accountToken, 'GET')); }
   catch { return { supported: false, reason: 'indeterminate' }; } // transport error -> can't verify -> honest
@@ -158,7 +170,7 @@ async function checkDeviceSyncSupported({ serverOrigin, accountToken }: { server
     if (!body || typeof body !== 'object' || !Array.isArray(body.devices)) {
       return { supported: false, reason: 'indeterminate' };
     }
-    return { supported: true, reason: 'ok', devices: body.devices };
+    return { supported: true, reason: 'ok', devices: body.devices as ServerDevice[] };
   }
   if (s === 404) return { supported: false, reason: 'too-old' };   // route absent -> vault < the device-sync release
   if (s === 401 || s === 403) return { supported: false, reason: 'auth' }; // NOT a version signal
@@ -176,7 +188,7 @@ function registerRefusalReason(status: number): string {
 // Orphan-cleanup: delete the just-created server row (account session). Fail-safe case: if the delete
 // itself fails, retain the deviceId in the advisory sidecar so a later reset/Remove can still name the
 // row, and report the un-cleaned orphan. Never throws.
-async function cleanupOrphan({ serverOrigin, accountToken, deviceId, dir, store, fetchFn }: { serverOrigin: string | undefined; accountToken: unknown; deviceId: string; dir: string; store: DeviceStore; fetchFn: FetchFn }): Promise<{ orphanCleaned: boolean; orphanDeviceId?: string }> {
+async function cleanupOrphan({ serverOrigin, accountToken, deviceId, dir, store, fetchFn }: { serverOrigin: string | null | undefined; accountToken: unknown; deviceId: string; dir: string; store: DeviceStore; fetchFn: FetchFn }): Promise<{ orphanCleaned: boolean; orphanDeviceId?: string }> {
   let res: Awaited<ReturnType<FetchFn>> | null;
   try { res = await fetchFn(`${serverOrigin}/devices/${encodeURIComponent(deviceId)}`, accountInit(accountToken, 'DELETE')); }
   catch { res = null; }
@@ -190,7 +202,7 @@ async function cleanupOrphan({ serverOrigin, accountToken, deviceId, dir, store,
  * result so the caller drives an honest, resolvable UX.
  * @returns {Promise<{ok:true, deviceId:string} | {ok:false, reason:string, orphanCleaned?:boolean, orphanDeviceId?:string}>}
  */
-async function registerDevice({ serverOrigin, accountToken, label, dir, safeStorage }: { serverOrigin?: string | undefined; accountToken?: unknown; label?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: RegisterDeps = {} as RegisterDeps): Promise<{ ok: boolean; reason?: string; deviceId?: string; orphanCleaned?: boolean; orphanDeviceId?: string }> {
+async function registerDevice({ serverOrigin, accountToken, label, dir, safeStorage }: { serverOrigin?: string | null | undefined; accountToken?: unknown; label?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: RegisterDeps = {} as RegisterDeps): Promise<{ ok: boolean; reason?: string; deviceId?: string; orphanCleaned?: boolean; orphanDeviceId?: string }> {
   const fetchFn = deps.fetchFn;
   const store = deps.store || defaultStore;
 
@@ -281,7 +293,7 @@ async function registerDevice({ serverOrigin, accountToken, label, dir, safeStor
  * row — the same retention the registration orphan path uses. The secret itself is always cleared.
  * @returns {Promise<{cleared:boolean, revoked:boolean, deviceId:(string|null), otherOrigin?:string, hintKept?:boolean}>}
  */
-async function forgetDevice({ serverOrigin, accountToken, dir, safeStorage }: { serverOrigin?: string | undefined; accountToken?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: RegisterDeps = {} as RegisterDeps): Promise<{ cleared: boolean; revoked: boolean; deviceId: string | null; otherOrigin?: string; hintKept?: boolean }> {
+async function forgetDevice({ serverOrigin, accountToken, dir, safeStorage }: { serverOrigin?: string | null | undefined; accountToken?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: RegisterDeps = {} as RegisterDeps): Promise<{ cleared: boolean; revoked: boolean; deviceId: string | null; otherOrigin?: string; hintKept?: boolean }> {
   const fetchFn = deps.fetchFn;
   const store = deps.store || defaultStore;
   let read: ReturnType<DeviceStore['readDeviceSecret']>;
@@ -319,7 +331,7 @@ async function forgetDevice({ serverOrigin, accountToken, dir, safeStorage }: { 
 
 // DELETE /devices/{id} under the ACCOUNT session: the server scopes it to the account's own devices, so an
 // unknown or foreign id is refused and reads as not-revoked here. Never throws; never carries a secret.
-async function revokeById({ serverOrigin, accountToken, deviceId, fetchFn }: { serverOrigin?: string | undefined; accountToken?: unknown; deviceId: unknown; fetchFn: FetchFn }): Promise<boolean> {
+async function revokeById({ serverOrigin, accountToken, deviceId, fetchFn }: { serverOrigin?: string | null | undefined; accountToken?: unknown; deviceId: unknown; fetchFn: FetchFn }): Promise<boolean> {
   if (typeof deviceId !== 'string' || !deviceId || typeof accountToken !== 'string' || !accountToken) return false;
   try {
     const res = await fetchFn(`${serverOrigin}/devices/${encodeURIComponent(deviceId)}`, accountInit(accountToken, 'DELETE'));

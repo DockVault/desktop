@@ -31,7 +31,7 @@ import type { SyncStatus, TransferProgress, VaultStatus } from '../sync/sync-sta
 /** The local facts the window is built from. */
 export interface StatusViewIo {
   configured(): { vaultId: string; vaultName?: string | null; localFolder?: string | null; enabled?: boolean }[] | null;
-  liveStatus(): Pick<SyncStatus, 'state' | 'label' | 'vaults'> | null;
+  liveStatus(): (Pick<SyncStatus, 'vaults'> & Partial<Pick<SyncStatus, 'state' | 'label'>>) | null;
   reasonText(live: VaultStatus, name: string): string | null;
   lastSyncedLabel(lastSyncedAt: number): string | null;
   watchedLive?(): string[] | null;
@@ -121,7 +121,7 @@ function buildModel(io: StatusViewIo): StatusModel {
   return {
     // The one-line answer for the window's own title area, from the same model the tray glances at.
     headline: (live && typeof live.label === 'string') ? live.label : null,
-    state: live ? live.state : null,
+    state: live?.state ?? null,
     items,
     // Said explicitly rather than left as an empty list, so the page never renders a blank panel with no
     // explanation of why it is blank.

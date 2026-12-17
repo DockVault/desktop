@@ -162,7 +162,7 @@ function perStepGate({ inFlight, locked, via, accountLive }: { inFlight: boolean
  * Assemble the full injected IO the SyncScheduler needs, from primitive dependencies. Every method is a
  * thin binding onto an already-tested piece (run effects, the fresh-fetch eligibility check, the session
  * gate, the credential cache, the run-state snapshot), so the scheduler's whole IO surface is built in one
- * place and the index.js glue only has to supply the REAL Electron signals (lock / account / online),
+ * place and the index.ts glue only has to supply the REAL Electron signals (lock / account / online),
  * the daemon handle, and the folder/consent effects. Pure — no Electron, no network.
  * @param {object} deps
  * @param {()=>Array} deps.listConfigured

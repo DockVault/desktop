@@ -1,6 +1,6 @@
 /*
  * The words a person reads when a synced folder is not where it was: the offer to find it, why a picked
- * folder was refused, and why the settings could not be saved. Text only; index.js shows the dialogs.
+ * folder was refused, and why the settings could not be saved. Text only; index.ts shows the dialogs.
  */
 
 // Why the sync settings could not be written: the one known cause has its own remedy (the same sentence the

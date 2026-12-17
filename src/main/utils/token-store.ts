@@ -14,6 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import type { SessionBundle } from '../core/app-state';
 
 /** The slice of Electron's safeStorage this store uses. */
 export interface SafeStorageLike {
@@ -60,11 +61,11 @@ function persistSession(safeStorage: SafeStorageLike, dir: string, bundle: unkno
 }
 
 /** Load + decrypt the session bundle, or null (no store, non-secure backend, or a decrypt failure). */
-function loadSession(safeStorage: SafeStorageLike, dir: string): unknown {
+function loadSession(safeStorage: SafeStorageLike, dir: string): SessionBundle | null {
   try {
     if (!isSecureBackend(safeStorage)) return null;
     const enc = fs.readFileSync(storePath(dir));
-    return JSON.parse(safeStorage.decryptString(enc));
+    return JSON.parse(safeStorage.decryptString(enc)) as SessionBundle | null;
   } catch { return null; }
 }
 

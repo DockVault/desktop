@@ -106,7 +106,7 @@ async function reasonFor(res: FetchResponse | null | undefined): Promise<string>
  * @param {(url:string, init:object)=>Promise<{ok:boolean,status:number,json:()=>Promise<any>}>} [fetchFn]
  * @returns {Promise<any>} the parsed 2xx response body
  */
-async function deviceRequest({ serverOrigin, deviceSecret, route, body }: { serverOrigin?: string | undefined; deviceSecret?: unknown; route?: string; body?: unknown } = {}, fetchFn: FetchFn): Promise<unknown> {
+async function deviceRequest({ serverOrigin, deviceSecret, route, body }: { serverOrigin?: string | null | undefined; deviceSecret?: unknown; route?: string; body?: unknown } = {}, fetchFn: FetchFn): Promise<unknown> {
   // OWN-property check: a bracket lookup would also resolve inherited Object.prototype members
   // ('toString', 'constructor', '__proto__', ...), which are truthy and would slip past a `!spec` guard
   // and fire an authenticated request at a bogus URL. Only a real allowlisted route may proceed, and

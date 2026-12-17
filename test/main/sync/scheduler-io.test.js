@@ -427,7 +427,7 @@ test('makeSchedulerIo assembles the io: run-state from the snapshot, resync rout
   assert.deepStrictEqual(io.runState('v1'), { lastResult: 'ok', resyncRequired: false });
   assert.strictEqual(io.runState('other'), null, 'unknown vault -> never-run');
   assert.deepStrictEqual(io.session(), { locked: false, accountLive: true, deviceLive: false, online: true });
-  // The per-step credential provider (index.js) gates on io.hasAccount() before minting each fresh
+  // The per-step credential provider (index.ts) gates on io.hasAccount() before minting each fresh
   // credential; it must be EXPOSED on the io, not only threaded into session — otherwise io.hasAccount()
   // throws a TypeError on every per-step (first-run/resync) request while the dispatch path works.
   assert.strictEqual(typeof io.hasAccount, 'function', 'hasAccount is exposed on the io');

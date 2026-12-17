@@ -430,7 +430,7 @@ test('the outcome detail and the wait travel from the scheduler event to the com
 });
 
 test('the Computers card and the tray say the SAME thing about the same failure', () => {
-  // reasonText (main/index.js) resolves a card's sentence through this same source. Assert the three shapes it
+  // reasonText (main/index.ts) resolves a card's sentence through this same source. Assert the three shapes it
   // relies on, so a change here that broke the card would fail rather than quietly diverge.
   for (const [reason, detail] of [
     ['vault-full', { limitBytes: 100 * 1024 * 1024 }],

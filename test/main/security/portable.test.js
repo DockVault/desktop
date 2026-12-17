@@ -237,7 +237,7 @@ test('a portable run does not register itself to start at login, or claim to be 
   }
   // An INSTALLED first run still does register, or this would have broken what it guards.
   assert.deepEqual(decideOnLaunch({ storedChoice: null, isPackaged: true }), { register: true, notify: true, store: true });
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   assert.match(main, /decideOnLaunch\(\{[^}]*isPortable: portableRun\.portable/);
 });
 
@@ -245,7 +245,7 @@ test('a portable run does not register itself to start at login, or claim to be 
 // Wiring, and the build
 
 test('the app points itself at that folder before anything can read the old one', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   const apply = main.indexOf('portable.applyDataDir(');
   const lock = main.indexOf('requestSingleInstanceLock');
   assert.ok(apply > 0 && lock > 0);

@@ -28,8 +28,8 @@ test('the request helper is built on Electron net and contains no Node http(s) c
 
 test('main binds the helper to Electron net once and passes it everywhere', () => {
   const src = read('index.js');
-  assert.match(src, /createHttpJson\(net\)/);
-  assert.doesNotMatch(src, /require\(\s*['"][^'"]*\/http-json['"]\s*\)\.httpJson/);
+  assert.match(src, /createHttpJson\)\(electron_1\.net\)/);
+  assert.doesNotMatch(src, /\.httpJson\b/);
 });
 
 test('no main-process module reaches for Node http(s) on its own', () => {

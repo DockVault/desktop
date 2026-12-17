@@ -49,7 +49,7 @@ export interface FolderIdentityIo {
   markerIdentity?(folder: string): string | null;
   writeMarker(folder: string, ids: MarkerIds): void;
   repoint(entry: FolderEntry, change: RepointChange): void;
-  find(query: { syncId: string; vaultId: string; lastPath: string }): Promise<FindResult>;
+  find(query: { syncId: string; vaultId: string; lastPath: string }): FindResult | Promise<FindResult>;
   classify(folder: string, vaultId: unknown): Placement | null | undefined;
 }
 

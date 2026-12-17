@@ -380,7 +380,7 @@ function lockedGlance(model: Pick<SyncStatus, 'vaults' | 'online'>, lockReason?:
 // { server } is which server is in force (the installable build), { lockReason } is why the account tier
 // is paused (device sync). A fourth and fifth positional slot is exactly the shape that made this
 // function collide in the first place, so the object is deliberate — callers name what they pass.
-function tooltip(model: SyncStatus, lockPhase: string, pinned?: string | null, options: TooltipOptions = {}): string {
+function tooltip(model: SyncStatus, lockPhase: string | null, pinned?: string | null, options: TooltipOptions = {}): string {
   const { server = null, lockReason = null, now = null } = options || {};
   // With no server in force nothing below can be true — not even the lock — so the glance says that
   // rather than a name with nothing behind it.

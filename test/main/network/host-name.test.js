@@ -237,7 +237,7 @@ test('a Greek SFTP address typed on the setup screen is saved in the ASCII form,
 // address, not a note) is the readable form alone; the Computers page gets the ASCII forms and makes the display
 // itself (manage-view.js, tested there).
 test('main names the server with its ASCII form beside it on the switch-server prompt and in the walk-through', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   const once = (anchor) => {
     const i = src.indexOf(anchor);
     assert.ok(i >= 0, `found: ${anchor}`);
@@ -252,6 +252,6 @@ test('main names the server with its ASCII form beside it on the switch-server p
   const gather = between('    gather: async () => {', '\n    verifySftp:');
   assert.match(gather, /otherServerHost = hostName\.addressWithAscii\(serverProbe\.hostOf\(read\.otherOrigin\)\);/);
   assert.doesNotMatch(gather, /otherServerHost = hostName\.toDisplay/);
-  const endpoint = between('    endpoint: () => ({', '\n    remotePathFor:');
+  const endpoint = between('    endpoint: () => {', '\n    remotePathFor:');
   assert.doesNotMatch(endpoint, /toDisplay|WithAscii/, 'the Computers page is handed the ASCII forms');
 });

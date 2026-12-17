@@ -189,4 +189,4 @@ async function refreshDeviceSecret({ serverOrigin, dir, safeStorage, now }: { se
   return { ok: true, epoch, rotatedAt };
 }
 
-module.exports = { refreshDeviceSecret, isRotationDue, identityIsStaleAfter, reconcileRotationMarker, ROTATE_AFTER_MS, NEVER_SENT_CODES };
+export { refreshDeviceSecret, isRotationDue, identityIsStaleAfter, reconcileRotationMarker, ROTATE_AFTER_MS, NEVER_SENT_CODES };

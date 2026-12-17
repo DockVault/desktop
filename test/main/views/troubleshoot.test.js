@@ -417,7 +417,7 @@ test('this check reaches no network at all', async () => {
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..', '..');
-const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
 const page = fs.readFileSync(path.join(root, 'src', 'renderer', 'troubleshoot.ts'), 'utf8');
 
 // The page used to call openServerSetup() for ANY action, whatever its kind said. That was invisible while

@@ -445,7 +445,7 @@ test('what the person downloaded sits beside other programs\' uninstallers, and 
 // this and nothing read it.
 //
 // Asked BEHAVIOURALLY where it can be. The earlier version of this test compared the positions of two
-// strings in index.js, and that let the log be made permanently unreachable — guarding it on
+// strings in index.ts, and that let the log be made permanently unreachable — guarding it on
 // `portableRun.portable` is enough, since a demotion is by definition not portable — while the ordering
 // it asserted still held. So the reachability question is put to the function that decides, and only the
 // wiring is left to source text.
@@ -475,7 +475,7 @@ test('a run that was told it was portable and refused produces a reason to repor
   assert.equal(good.portable, true);
   assert.equal(notice(good), null);
 
-  // AND IT IS ACTUALLY SAID. Asked, not read: the previous version of this checked that index.js mentioned
+  // AND IT IS ACTUALLY SAID. Asked, not read: the previous version of this checked that index.ts mentioned
   // the reason somewhere, which passes just as well for a value computed and thrown away — and a report
   // nobody makes is precisely the silence that let two isolation defects through two reviews.
   const { reportDemotion } = require('../../../built/main/core/portable');
@@ -494,9 +494,9 @@ test('a run that was told it was portable and refused produces a reason to repor
   assert.equal(reportDemotion(demoted, () => { throw new Error('no console here'); }), true);
 
   // The shell still has to call it. Source text for the wiring only — everything above is behaviour.
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   assert.match(main.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'),
-    /portable\.reportDemotion\(portableRun/, 'index.js hands the result to the reporter');
+    /portable\.reportDemotion\(portableRun/, 'index.ts hands the result to the reporter');
 });
 
 // And the structural half, because the sweep above can only test the names it thought of. The decision
@@ -525,11 +525,11 @@ test('the decision path does not read a temp folder, by construction', () => {
     assert.ok(!pattern.test(code), `the decision must not read ${pattern} — see the note in portable.js`);
   }
   // The caller must not be quietly handing one over either.
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   const call = main.slice(main.indexOf('portable.applyDataDir('), main.indexOf('});', main.indexOf('portable.applyDataDir(')));
   assert.ok(call.length > 0, 'the app applies a data dir');
   assert.ok(!/tmpDir/.test(call.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')),
-    'index.js must not pass a temp folder into the decision');
+    'index.ts must not pass a temp folder into the decision');
 });
 
 // The launch this whole feature is for, with nothing unusual about it, still works. Without this the
@@ -626,7 +626,7 @@ test('an ordinary run and a successful portable launch say nothing at all', () =
 });
 
 test('the app shows that message once it has something to show it with', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
   const code = main.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
   assert.match(code, /const demotionToShow = portable\.demotionMessage\(portableRun\)/,
     'the message is composed where the decision is made');

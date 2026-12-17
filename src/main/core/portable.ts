@@ -239,7 +239,7 @@ function looksInstalled(runDir: string, fs: PortableFs): 'installed' | 'no' | 'u
  * @returns `why` names the check that
  *          failed, for a log line; a failure means "treat this as an ordinary run", never an error.
  */
-function portableLaunch({ env, fs, execPath, platform, appName, isPackaged = true }: { env: PortableEnv | undefined; fs: PortableFs; execPath: unknown; platform: string | undefined; appName: string | undefined; isPackaged?: boolean | undefined }): PortableLaunch {
+function portableLaunch({ env, fs, execPath, platform, appName, isPackaged = true }: { env: PortableEnv | undefined; fs: PortableFs; execPath: unknown; platform: string | undefined; appName: string | null | undefined; isPackaged?: boolean | undefined }): PortableLaunch {
   const dir = str(env && env[PORTABLE_ENV]);
   if (dir === '') return { portable: false, exeDir: null, why: null }; // the ordinary case: not set
   const fail = (why: string): PortableLaunch => ({ portable: false, exeDir: null, why });
@@ -328,7 +328,7 @@ function isRemote(dir: unknown): boolean {
   return false;
 }
 
-function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWrite = () => true }: { exeDir: string; exeFile?: unknown; installedDir: string; localAppData?: string | undefined; fs: PortableFs; canWrite?: (dir: string) => boolean }): DataDirDecision {
+function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWrite = () => true }: { exeDir: string; exeFile?: unknown; installedDir: string; localAppData?: string | null | undefined; fs: PortableFs; canWrite?: (dir: string) => boolean }): DataDirDecision {
   // NAMED AFTER THE EXECUTABLE, not a fixed "DockVault-data", for the reason the fallback is: Electron keys
   // its single-instance lock on the data folder. Two portable builds downloaded into one Downloads folder —
   // the ordinary way of comparing two builds, and the use this feature exists for — would otherwise get the
@@ -372,7 +372,7 @@ function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWri
  *
  * Never throws: a portable run that cannot be isolated is reported, not crashed.
  */
-function applyDataDir(app: PortableApp, { env, fs, localAppData, appName, roamingDir, platform, isPackaged, execPath = process.execPath }: { env: PortableEnv | undefined; fs: PortableFs; localAppData?: string | undefined; appName: string | undefined; roamingDir?: string | undefined; platform: string | undefined; isPackaged?: boolean | undefined; execPath?: unknown }): ApplyResult {
+function applyDataDir(app: PortableApp, { env, fs, localAppData, appName, roamingDir, platform, isPackaged, execPath = process.execPath }: { env: PortableEnv | undefined; fs: PortableFs; localAppData?: string | null | undefined; appName: string | null | undefined; roamingDir?: string | null | undefined; platform: string | undefined; isPackaged?: boolean | undefined; execPath?: unknown }): ApplyResult {
   const nothing: ApplyResult = { portable: false, dir: null, where: null, refused: null, applied: false, why: null };
   const launch = portableLaunch({ env, fs, execPath, platform, appName, isPackaged });
   if (!launch.portable) return { ...nothing, why: launch.why };

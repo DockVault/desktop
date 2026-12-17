@@ -54,7 +54,7 @@ function detectMode(
 
 // A real OS secret store exists (Mode A or B): at-rest persistence and background zero-knowledge sync
 // are allowed. Mode C has none, so those are refused (the app still runs, memory-only).
-function hasSecureStore(mode: KeyMode): boolean { return mode === MODE.HARDWARE || mode === MODE.SOFTWARE; }
+function hasSecureStore(mode: KeyMode | null): boolean { return mode === MODE.HARDWARE || mode === MODE.SOFTWARE; }
 function isHardwareBacked(mode: KeyMode): boolean { return mode === MODE.HARDWARE; }
 
 export { MODE, detectMode, hasSecureStore, isHardwareBacked };

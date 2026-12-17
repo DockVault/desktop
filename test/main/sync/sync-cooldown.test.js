@@ -454,7 +454,7 @@ test('the manage page: a turned-away "Sync now" resolves with the reason and a w
 
 // ---- the sentence a turned-away press actually earns ----------------------------------------------------------
 // The bounds above are only half the answer: a press that mints nothing still has to TELL the person something
-// true. These drive the real copy — the same functions index.js calls — off the scheduler's real verdicts.
+// true. These drive the real copy — the same functions index.ts calls — off the scheduler's real verdicts.
 
 test('the wait is said the same way either side of the minute-and-a-half boundary, and never as a zero', () => {
   // Under a minute and a half, whole seconds: precise enough to be worth waiting out.

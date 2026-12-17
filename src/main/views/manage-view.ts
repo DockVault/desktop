@@ -40,20 +40,12 @@
 import type { Computer, IdentityStatus, ManageModel, ManageRequest, ManageResult, VaultCard, VaultStanding } from '../../preload/types';
 import { toDisplayAddress, addressWithAscii } from '../core/host-name';
 import type { MyGrant } from '../device/device-grant';
+import type { ServerDevice } from '../device/device-register';
 import { formatSftpEndpoint, displaySftpEndpoint } from '../network/sftp-endpoint';
 import type { SftpEndpoint } from '../network/sftp-endpoint';
+import type { PressVerdict } from '../sync/manual-sync-copy';
 import type { CredentialPath } from '../sync/mint-path';
 import type { SyncStatus, VaultStatus } from '../sync/sync-status-model';
-
-/** A registered computer as the server's device list gives it. */
-export interface ServerDevice {
-  device_id?: unknown;
-  label?: unknown;
-  is_active?: unknown;
-  created_at?: string | null;
-  last_seen?: string | null;
-  expires_at?: string | null;
-}
 
 /** A sync set up on this computer. */
 export interface ConfiguredSync {
@@ -81,7 +73,7 @@ export interface ManageViewIo {
   myGrants(): Promise<{ ok: true; grants: MyGrant[] } | { ok: false; reason: string } | null>;
   grantRecord(): { status: 'ok' | 'absent' | 'unreadable'; has(vaultId: string): boolean } | null;
   configured(): ConfiguredSync[];
-  liveStatus(): Pick<SyncStatus, 'vaults'>;
+  liveStatus(): Pick<SyncStatus, 'vaults'> & Partial<Pick<SyncStatus, 'state' | 'label'>>;
   reasonText(live: VaultStatus, name: string | null): string | null;
   endpoint(): Endpoints;
   remotePathFor(vaultId: string, via: CredentialPath, vaultName: string | null): string | null;
@@ -91,7 +83,7 @@ export interface ManageViewIo {
   relocateFolder(vaultId: string): void;
   dropLocalVault(vaultId: string): void;
   dropLocalIdentity(): void;
-  syncNow(vaultId: string): { accepted: boolean; reason?: string; retryInMs?: number; cause?: string } | null | undefined;
+  syncNow(vaultId: string): PressVerdict | null | undefined;
   afterChange(): void;
 }
 

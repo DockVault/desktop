@@ -20,7 +20,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createLoginItem } = require('../../../built/main/utils/login-item');
 const { APP_ID, LOGIN_ITEM_NAME } = require('../../../built/main/core/app-identity');
-// The real app sets this in index.js; Electron files and finds the login item under it.
+// The real app sets this in index.ts; Electron files and finds the login item under it.
 app.setAppUserModelId(APP_ID);
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'login-item-check.json');
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';

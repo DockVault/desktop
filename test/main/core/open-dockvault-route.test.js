@@ -79,7 +79,7 @@ test('a sync problem points at Computers & synced folders, by that exact name', 
 // "reopening DockVault" reads as neither of the two windows it might mean.
 test('no shipped sentence tells a person to open or reopen the app', () => {
   const files = [
-    'src/main/index.js', 'src/main/folder/relocate-copy.ts', 'src/main/views/tray-presentation.ts', 'src/main/sync/manual-sync-copy.ts',
+    'src/main/index.ts', 'src/main/folder/relocate-copy.ts', 'src/main/views/tray-presentation.ts', 'src/main/sync/manual-sync-copy.ts',
     'src/main/sync/sync-status-hub.ts', 'src/renderer/manage.ts', 'src/renderer/sync-wizard.ts',
     'src/renderer/server-setup.ts',
   ];
@@ -121,7 +121,7 @@ test('no shipped sentence tells a person to open or reopen the app', () => {
 // A sentence that names a menu entry which does not exist is worse than a vague one: it sends someone looking
 // for something that is not there. So the words in the copy are checked against the menu the app really builds.
 test('the menu entries the copy names are the menu entries the app builds', () => {
-  const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
   const labels = [...main.matchAll(/template\.push\(\{\s*label: '([^']+)'/g)].map((m) => m[1]);
   assert.ok(labels.length > 3, 'the tray menu labels were found');
 
@@ -157,7 +157,7 @@ test('a sync problem OPENS Computers & synced folders, it does not merely say so
 });
 
 test('the shell asks that function rather than deciding for itself', () => {
-  const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
   const start = main.indexOf('function handleMustAct(');
   assert.notEqual(start, -1, 'the must-act dispatcher exists');
   const body = main.slice(start, main.indexOf('\n}', start));

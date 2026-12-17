@@ -201,14 +201,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..', '..');
-const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
 const preload = fs.readFileSync(path.join(root, 'src', 'preload', 'index.ts'), 'utf8');
 
 test('the status channel is gated to its own window and its own page, like every other first-party page', () => {
   // The shared preload is NOT what keeps the vault's own web interface out of these channels — this
   // per-page sender check is. Every first-party page here has one; a new page without one would be a hole
   // that looks exactly like the others from the preload side.
-  assert.match(main, /const fromStatusPage = \(e\) => serverSetupMod\.isTrustedSetupSender\(/);
+  assert.match(main, /const fromStatusPage = \(e: IpcMainInvokeEvent\) => serverSetupMod\.isTrustedSetupSender\(/);
   const gate = main.slice(main.indexOf('const fromStatusPage'), main.indexOf('ipcMain.handle(\'dockvault:status.model\''));
   assert.match(gate, /webContents: \(appState\.statusWindow && !appState\.statusWindow\.isDestroyed\(\)\)/, 'bound to the status window');
   assert.match(gate, /pagePath: schemeMod\.SHELL_PATH \+ STATUS_PAGE/, 'and to the status page');
@@ -317,7 +317,7 @@ test('the page says it, and only when the answer is actually "not watched"', () 
   const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'status.ts'), 'utf8');
   assert.match(js, /item\.live === false/, 'strictly false — null means unknown and must say nothing');
   assert.match(js, /next check rather than straight away/);
-  const main2 = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
+  const main2 = fs.readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
   assert.match(main2, /watchedLive: \(\) => \(appState\.folderWatch \? appState\.folderWatch\.watching\(\) : null\)/,
     'and it reports what the watcher really has, not a hardcoded answer');
 });
@@ -328,7 +328,7 @@ test('the page says it, and only when the answer is actually "not watched"', () 
 // it went unnoticed: a window that claims to be live and is not is worse than one that says it polls,
 // because the claim is what stops anyone checking.
 test('a change reaches the status window, not only the Computers window', () => {
-  const main3 = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
+  const main3 = fs.readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
   const fn = main3.slice(main3.indexOf('function notifyManageChanged()'), main3.indexOf('\n}', main3.indexOf('function notifyManageChanged()')));
   assert.ok(fn.length > 0, 'the notifier exists');
   assert.match(fn, /manageWindow/, 'the Computers window still gets it');

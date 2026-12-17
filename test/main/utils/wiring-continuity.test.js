@@ -38,7 +38,7 @@ const root = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n');
 
 const preload = read('src', 'preload', 'index.ts');
-const main = read('src', 'main', 'index.js');
+const main = read('src', 'main', 'index.ts');
 
 const RENDERERS = ['manage.ts', 'sync-wizard.ts', 'troubleshoot.ts', 'status.ts', 'server-setup.ts'];
 

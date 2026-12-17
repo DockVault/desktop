@@ -293,7 +293,7 @@ test('with no readConfig it simply does not self-reconcile, and still works', ()
 
 const fs = require('node:fs');
 const path = require('node:path');
-const main = fs.readFileSync(path.join(path.resolve(__dirname, '..', '..', '..'), 'src', 'main', 'index.js'), 'utf8');
+const main = fs.readFileSync(path.join(path.resolve(__dirname, '..', '..', '..'), 'src', 'main', 'index.ts'), 'utf8');
 
 test('the watcher asks with the ROUTINE request, never the deliberate-press path', () => {
   const setup = main.slice(main.indexOf('folderWatch = createFolderWatch({'), main.indexOf('folderWatch.start();'));

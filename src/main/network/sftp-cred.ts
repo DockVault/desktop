@@ -66,7 +66,7 @@ async function postJson(fetchFn: CredFetchFn, url: string, sessionToken: unknown
 }
 
 // POST /auth/temp-credentials over the account session; return only { user, password, expiresAt }.
-async function mintTempCred({ serverOrigin, sessionToken, vaultId, validityMinutes = 15, vaultPassword }: { serverOrigin?: string | undefined; sessionToken?: unknown; vaultId?: unknown; validityMinutes?: number | undefined; vaultPassword?: unknown }, fetchFn: CredFetchFn): Promise<{ user: string; password: string; expiresAt: string | null }> {
+async function mintTempCred({ serverOrigin, sessionToken, vaultId, validityMinutes = 15, vaultPassword }: { serverOrigin?: string | null | undefined; sessionToken?: unknown; vaultId?: unknown; validityMinutes?: number | undefined; vaultPassword?: unknown }, fetchFn: CredFetchFn): Promise<{ user: string; password: string; expiresAt: string | null }> {
   const body = { ...buildSyncScope(vaultId, vaultPassword), validity_minutes: validityMinutes };
   const data = (await postJson(fetchFn, `${serverOrigin}/auth/temp-credentials`, sessionToken, body)) as { temp_username?: string; credential?: string; expires_at?: string } | null;
   if (!data || !data.temp_username || !data.credential) throw new Error('mint response missing credentials');
@@ -79,7 +79,7 @@ async function mintTempCred({ serverOrigin, sessionToken, vaultId, validityMinut
 // server offers only a FINGERPRINT (a fingerprint alone cannot be used to pin the connection; the
 // server must expose its full public key, or a separate step must fetch the full key and verify it
 // against this fingerprint before pinning).
-async function fetchHostKey({ serverOrigin, sessionToken }: { serverOrigin?: string | undefined; sessionToken?: unknown }, fetchFn: CredFetchFn): Promise<string> {
+async function fetchHostKey({ serverOrigin, sessionToken }: { serverOrigin?: string | null | undefined; sessionToken?: unknown }, fetchFn: CredFetchFn): Promise<string> {
   const res = await fetchFn(`${serverOrigin}/sftp/host-key`, { headers: { Authorization: `Bearer ${sessionToken}` } });
   if (!res || !res.ok) {
     const e: StatusError = new Error(`host-key request failed: ${(res && res.status) || 'no response'}`);
@@ -107,7 +107,7 @@ async function fetchHostKey({ serverOrigin, sessionToken }: { serverOrigin?: str
 
 // The full flow: mint the scoped cred + fetch the pinned host key. Returns the per-run bundle for the
 // daemon. Contains no account token and no vault-password proof.
-async function mintSftpAccess({ serverOrigin, sessionToken, vaultId, validityMinutes, vaultPassword }: { serverOrigin?: string | undefined; sessionToken?: unknown; vaultId?: unknown; validityMinutes?: number | undefined; vaultPassword?: unknown }, fetchFn: CredFetchFn) {
+async function mintSftpAccess({ serverOrigin, sessionToken, vaultId, validityMinutes, vaultPassword }: { serverOrigin?: string | null | undefined; sessionToken?: unknown; vaultId?: unknown; validityMinutes?: number | undefined; vaultPassword?: unknown }, fetchFn: CredFetchFn) {
   const hostKeys = await fetchHostKey({ serverOrigin, sessionToken }, fetchFn);
   const cred = await mintTempCred({ serverOrigin, sessionToken, vaultId, validityMinutes, vaultPassword }, fetchFn);
   let host: string;
