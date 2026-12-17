@@ -64,6 +64,8 @@ The main entry point that wires together all modules. Key sections:
 | `host-name.ts` | Hostname resolution |
 | `portable.ts` | Portable mode detection |
 | `build-stamp.ts` | Build version/hash |
+| `about.ts` | Running build's stamp and the About box |
+| `shell-state.ts` | Saved window bounds and one-time offer flags |
 
 ### 2. Security & Keys
 
@@ -109,6 +111,8 @@ The main entry point that wires together all modules. Key sections:
 | `folder-identity.ts` | Folder identity management |
 | `folder-watch.ts` | Folder filesystem watching |
 | `folder-secure.ts` | Secure folder classification |
+| `folder-permissions.ts` | icacls, whoami and chmod calls behind `folder-secure.ts` |
+| `relocate-copy.ts` | Wording for a synced folder that moved or went missing |
 
 ### 6. Device Lifecycle
 

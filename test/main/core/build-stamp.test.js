@@ -231,6 +231,21 @@ test('the workflow refuses to build without a stamp, and refuses a build the sta
 // run under `node --test`: test/manage-check.js scenario L drives the real page over the real preload
 // in a real window, and the tray self-test (DOCKVAULT_TRAY_SELFTEST=1) reads the drawn menu, in a
 // packaged build as well as from source. Deleting `void showBuild();` passes this file and fails those.
+test('the running app finds its own package metadata', () => {
+  // A wrong path to package.json does not throw: the app would only say it does not know its build. With no
+  // version from Electron the stamp can only come from the file, so this fails if the file is not found.
+  const Module = require('node:module');
+  const load = Module._load;
+  Module._load = function (request, ...rest) {
+    if (request === 'electron') return { app: { getVersion: () => null }, clipboard: {}, dialog: {} };
+    return load.call(this, request, ...rest);
+  };
+  try {
+    const { appStamp } = require('../../../built/main/core/about');
+    assert.equal(appStamp().version, require('../../../package.json').version);
+  } finally { Module._load = load; }
+});
+
 test('the app shows the build where a person can find it, in both places', () => {
   const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.ts'), 'utf8');

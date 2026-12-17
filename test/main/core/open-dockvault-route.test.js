@@ -79,7 +79,7 @@ test('a sync problem points at Computers & synced folders, by that exact name', 
 // "reopening DockVault" reads as neither of the two windows it might mean.
 test('no shipped sentence tells a person to open or reopen the app', () => {
   const files = [
-    'src/main/index.js', 'src/main/views/tray-presentation.ts', 'src/main/sync/manual-sync-copy.ts',
+    'src/main/index.js', 'src/main/folder/relocate-copy.ts', 'src/main/views/tray-presentation.ts', 'src/main/sync/manual-sync-copy.ts',
     'src/main/sync/sync-status-hub.ts', 'src/renderer/manage.ts', 'src/renderer/sync-wizard.ts',
     'src/renderer/server-setup.ts',
   ];

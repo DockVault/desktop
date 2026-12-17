@@ -27,7 +27,7 @@
  * renderer secure-context probe), writes .local/shell-smoke-result.json, and exits.
  */
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session, clipboard, dialog, safeStorage, powerMonitor, Notification, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session, dialog, safeStorage, powerMonitor, Notification, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -51,6 +51,8 @@ const rcloneBundle = require('./utils/rclone-bundle');
 const { APP_ID } = require('./core/app-identity');
 const portable = require('./core/portable');
 const buildStamp = require('./core/build-stamp');
+const { appStamp, showAbout } = require('./core/about');
+const { readState, writeState } = require('./core/shell-state');
 const loginItemMod = require('./utils/login-item');
 const serverProbe = require('./network/server-probe');
 const serverSetupMod = require('./network/server-setup');
@@ -95,6 +97,8 @@ const { SyncScheduler } = require('./sync/sync-scheduler');
 const schedulerIo = require('./ipc/scheduler-io');
 const { manualCompletionBody, turnedAwayBody } = require('./sync/manual-sync-copy');
 const { ensureFolderSecure, recoverOwnerOnly, classifyForeignAces } = require('./folder/folder-secure');
+const { runIcacls, resolveUserSid, folderSecureIo } = require('./folder/folder-permissions');
+const { configWriteTrouble, relocateDetail, findVerb, relocateRefusal } = require('./folder/relocate-copy');
 
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', 'vendor', 'vault', 'static');
 const PRELOAD = path.join(__dirname, '..', 'preload', 'index.js');
@@ -283,17 +287,6 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Persistent shell state (userData): window bounds and the remembered close-to-tray choice.
-// ---------------------------------------------------------------------------------------------
-function statePath() { return path.join(app.getPath('userData'), 'shell-state.json'); }
-function readState() { try { return JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch { return {}; } }
-function writeState(patch) {
-  const next = { ...readState(), ...patch };
-  try { fs.mkdirSync(path.dirname(statePath()), { recursive: true }); fs.writeFileSync(statePath(), JSON.stringify(next)); } catch { /* best effort */ }
-  return next;
-}
-
 // Standard-vault sync uses a pinned rclone binary that the installer bundles beside the app archive;
 // its pinned version + SHA-256 come from the manifest inside the integrity-checked archive (see
 // rclone-bundle.js for the rules, including the development-only environment override). Null means the
@@ -443,43 +436,6 @@ async function boot() {
   // later in boot, and refreshTray's pre-hub early return draws buildTrayMenu([], null), which is itself the
   // failure mode (a) exists to catch (a false red). By here syncHub and the tray both exist.
   await finishTraySelftestIfNeeded();
-}
-
-// ---------------------------------------------------------------------------------------------
-// Which build is this? The app's package metadata carries what the build baked in (build-stamp.js
-// explains the whole path); read once, because a build's identity cannot change while it runs.
-// The version comes from Electron rather than the file, so the app can never name a version other
-// than the one it is actually running as. A metadata read that fails leaves an unstamped stamp —
-// the honest answer — instead of throwing inside a menu or an IPC reply.
-let cachedStamp = null;
-function appStamp() {
-  if (!cachedStamp) {
-    let meta = {};
-    try { meta = require('../../package.json'); } catch { meta = {}; }
-    let version = null;
-    try { version = app.getVersion(); } catch { version = null; }
-    cachedStamp = buildStamp.readStamp({ ...meta, version: version || meta.version });
-  }
-  return cachedStamp;
-}
-
-// "About DockVault" — the direct answer to "which build am I running?". It hangs off the tray, so it
-// does not need a window open or anyone signed in. KNOWN GAP: on a desktop with no usable tray the app
-// falls back to a window and there is no menu to hang this on, so neither this nor the Computers window
-// (also reached from the tray) is reachable there — the one environment where the question is most
-// likely to be asked. An app menu is where that belongs, and there is not one yet.
-// The copy button is the point of the box: the reason to open it is almost always to paste what it says.
-async function showAbout() {
-  try {
-    const about = buildStamp.aboutDialog(appStamp(), {
-      platform: process.platform, arch: process.arch, electron: process.versions.electron,
-    });
-    const { response } = await dialog.showMessageBox({
-      type: 'info', title: about.title, message: about.message, detail: about.detail,
-      buttons: about.buttons, defaultId: about.defaultIndex, cancelId: about.closeIndex, noLink: true,
-    });
-    if (response === about.copyIndex) clipboard.writeText(about.copyText);
-  } catch { /* an About box that cannot be shown is never worth failing anything for */ }
 }
 
 function hardenSession(ses) {
@@ -1511,57 +1467,6 @@ async function tickSync({ manual = false } = {}) {
   // more frequent than the password-freshness window, so an open vault is never missed). Fire-and-forget and
   // single-flighted, so it never blocks or stacks on the tick.
   void maybeResumeDeviceGrants();
-}
-
-// A per-run icacls invocation (an argv array, never a shell string) for the owner-only folder ACL on
-// win32. Resolves { code, stdout } so ensureFolderSecure can read the ACL back and verify it.
-function runIcacls(args) {
-  return new Promise((resolve) => {
-    execFile('icacls', args, { windowsHide: true }, (err, stdout) => {
-      resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '' });
-    });
-  });
-}
-
-// The current user's SID, resolved once at startup (win32) so ACL entries can be matched by SID as well as
-// by name — a directory account (Entra/AzureAD) prints in a listing as a display name whose leaf is not the
-// login username, which a name-only match would misread as a foreign account. Resolution is async and
-// best-effort; until (or unless) it resolves, the name match is the fallback, so nothing blocks on it.
-let currentUserSid = null;
-function resolveUserSid() {
-  if (process.platform !== 'win32') return;
-  try {
-    execFile('whoami', ['/user', '/fo', 'csv', '/nh'], { windowsHide: true }, (err, stdout) => {
-      if (err) return;
-      const m = String(stdout || '').match(/S-1-[0-9-]+/); // the account SID in the CSV row
-      if (m) currentUserSid = m[0];
-    });
-  } catch { /* best-effort; name matching remains the fallback */ }
-}
-
-// The injected io the folder-secure module needs to apply/verify an owner-only ACL and to run the
-// consented recovery: the real platform, the current account (name for the grant, SID for robust matching),
-// the icacls runner, and POSIX chmod/mode.
-function folderSecureIo() {
-  return {
-    platform: process.platform,
-    user: { name: qualifiedUserName(), sid: currentUserSid },
-    icacls: runIcacls,
-    chmod: (d, m) => fs.chmodSync(d, m),
-    mode: (d) => fs.statSync(d).mode,
-  };
-}
-
-// The current account as an ACL listing prints it: the FULLY-QUALIFIED "DOMAIN\user" (or "MACHINE\user" for a local
-// account), so the owner match is exact and never a bare-leaf over-match. Falls back to the bare username only when
-// no domain is known (the SID is the robust match in that case).
-function qualifiedUserName() {
-  const name = process.env.USERNAME || process.env.USER || '';
-  // COMPUTERNAME (the NetBIOS machine name) is what an ACL lists for a LOCAL account, and it equals USERDOMAIN
-  // for one — so it is the right fallback when USERDOMAIN is somehow unset, avoiding a bare-name qualifier that
-  // (with no SID) would make every folder read acl-non-owner forever. The SID stays the robust primary key.
-  const domain = process.platform === 'win32' ? (process.env.USERDOMAIN || process.env.COMPUTERNAME || '') : '';
-  return domain && name ? `${domain}\\${name}` : name;
 }
 
 // The first upload of a vault is confirmed here. A deliberate Repair always asks (keep-both, nothing
@@ -2803,56 +2708,6 @@ function pinAccepts(pinned, presented) {
 
 function infoBox(title, detail) {
   try { return dialog.showMessageBox(mainWindow, { type: 'info', title, noLink: true, message: title, detail, buttons: ['OK'] }).then(() => undefined).catch(() => undefined); } catch { return Promise.resolve(); }
-}
-
-// Why the sync settings could not be written: the one known cause has its own remedy (the same sentence the
-// Computers window shows); anything else is a plain try-again.
-function configWriteTrouble(e) {
-  if (e && e.code === 'CONFIG_UNREADABLE') return 'Your sync settings could not be read, so nothing was changed. This usually clears up after unlocking your login keychain, then closing DockVault and starting it again.';
-  return "DockVault couldn't update its sync settings just now. Nothing was changed. Try again in a moment.";
-}
-
-// The words for the offer: what is known, what is not, and what each button does. Paths named here are the
-// person's own, shown on their own screen only. "Marker" is explained once, in the trailer.
-function relocateDetail(name, lastPath, reason, candidates, placement) {
-  const where = `It was at ${lastPath}.`;
-  let what;
-  switch (reason) {
-    case 'folder-marker-missing': what = `${where} A folder is there now, but it isn't the one DockVault was syncing. If you moved the original folder, find it; if you made a fresh folder on purpose, stop syncing here and set ${name} up again.`; break;
-    case 'folder-other-vault': what = `${where} The folder there now is synced by a different vault. Find ${name}'s own folder, or stop syncing here.`; break;
-    case 'folder-marker-unreadable': what = `${where} The folder there has a DockVault marker file that can't be read, so DockVault can't tell whether it is ${name}'s folder. If it is, choose Stop syncing here, then Set up sync… from the tray and pick this same folder; nothing in it is lost.`; break;
-    case 'folder-ambiguous': what = `${where} Two or more folders now look like ${name}'s (a copy was made):\n${candidates.map((c) => `• ${c}`).join('\n')}\nChoose the one to keep syncing (the picker opens at the first); the others are left as they are.`; break;
-    case 'folder-moved-rejected': what = `${where} It is now at ${candidates[0] || 'a new location'}, but DockVault doesn't sync there (${placementWords(placement)}). Move the folder back, or to a folder of your own like Documents, then press Find the folder… and point at it — or stop syncing here.`; break;
-    case 'folder-found-elsewhere': what = `${where} A folder that looks like ${name}'s is at ${candidates[0] || 'another place'}, but it isn't the same folder as before — it may be a copy of it, or the folder may have moved to another drive. If it is the right one, press Confirm the folder… and pick it; DockVault syncs it from here on. If not, find the right folder, or stop syncing here.`; break;
-    case 'folder-marker-unwritable': what = `${where} DockVault can't write its hidden marker file there — the folder may be read-only. Make the folder writable and press Find the folder… to pick it again, or stop syncing here.`; break;
-    default: what = `${where} It may have been moved, renamed, or deleted, or it may be on a drive that isn't plugged in. Nothing is synced until it is found, and no files are touched meanwhile. If you plug the drive back in or put the folder back, syncing carries on by itself.`;
-  }
-  return `${what}\n\n${findVerb(reason)} lets you point at it; DockVault accepts only the same folder, which it knows by the hidden marker file it left there when the sync was set up. Stop syncing here forgets this sync on this computer. Either way, your files and the vault on the server are not touched.`;
-}
-function findVerb(reason) { return reason === 'folder-ambiguous' ? 'Choose the folder…' : (reason === 'folder-found-elsewhere' ? 'Confirm the folder…' : 'Find the folder…'); }
-
-// The placement rule a found folder fell foul of, in a few words (the setup screen's own refusal sentences carry more).
-function placementWords(reason) {
-  switch (reason) {
-    case 'system-location': return "it's a system folder";
-    case 'home-root-or-above': return "it's your whole home folder, or above it";
-    case 'filesystem-root': return "it's the top of a drive";
-    case 'app-data-dir': return "it's inside DockVault's own data";
-    case 'overlaps-another-sync': return "it's inside, or around, another synced folder";
-    case 'inside-cloud-sync': return "it's inside a cloud storage folder, which would sync the same files twice";
-    default: return "it's not a place DockVault syncs";
-  }
-}
-
-// A refused pick: what that folder is, and what to do instead. Each ends with a way forward.
-function relocateRefusal(name, reason) {
-  switch (reason) {
-    case 'no-marker': return { title: `That isn't ${name}'s folder`, detail: `That isn't the folder DockVault was syncing for ${name}. If you want ${name} in a different folder, choose Not now, then Stop syncing here, then Set up sync… from the tray and pick that folder.` };
-    case 'other-sync': return { title: `That isn't ${name}'s folder`, detail: `That folder is synced by a different vault, not ${name}. Point at the folder ${name} was using, or stop syncing here.` };
-    case 'marker-unreadable': return { title: `That folder can't be recognised`, detail: `That folder has a DockVault marker file that can't be read, so DockVault can't tell whether it is ${name}'s folder. If it is, choose Not now, then Stop syncing here, then Set up sync… from the tray and pick this same folder; nothing in it is lost.` };
-    case 'folder-missing': return { title: `That folder can't be opened`, detail: "DockVault can't open that folder. Check it is still there and try again, or choose Not now." };
-    default: return { title: `${name}'s folder can't be synced there`, detail: `That is ${name}'s folder, but DockVault doesn't sync in that place (${placementWords(reason)}). Move the folder somewhere of your own, like Documents, then try again.` };
-  }
 }
 
 // ---------------------------------------------------------------------------------------------

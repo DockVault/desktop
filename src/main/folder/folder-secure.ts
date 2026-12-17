@@ -21,7 +21,7 @@
 // name-only match would read the OWNER'S OWN ACE as foreign (failing owner-only, and — worse — offering to
 // remove the owner's own access). Granting is still BY NAME; matching accepts the SID or the name.
 /** The account that owns a folder: a bare name, or a name with its SID. */
-export type AclUser = string | { name?: string; sid?: string } | null | undefined;
+export type AclUser = string | { name?: string; sid?: string | null } | null | undefined;
 
 export interface IcaclsResult {
   code: number;

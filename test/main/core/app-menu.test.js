@@ -156,12 +156,14 @@ test('the real build is told whether it is packaged, so the shipped one drops th
 
 test('every door the menu opens is a real function in the app', () => {
   const call = main.slice(main.indexOf('appMenu.buildMenuTemplate('), main.indexOf('})));', main.indexOf('appMenu.buildMenuTemplate(')));
-  for (const [name, fn] of [['status', 'openStatusView'], ['computers', 'openManageView'], ['troubleshoot', 'openTroubleshoot'], ['about', 'showAbout']]) {
+  const about = fs.readFileSync(path.join(path.resolve(__dirname, '..', '..', '..'), 'src', 'main', 'core', 'about.ts'), 'utf8');
+  for (const [name, fn, owner] of [['status', 'openStatusView', main], ['computers', 'openManageView', main], ['troubleshoot', 'openTroubleshoot', main], ['about', 'showAbout', about]]) {
     // Plain string containment, not a built regex: the parens and braces here are regex metacharacters, and
     // an under-escaped pattern compiles into something that matches almost anything rather than failing.
     assert.ok(call.includes(`${name}: () => { void ${fn}(); }`), `${name} opens ${fn}: ${call}`);
-    assert.ok(main.includes(`function ${fn}(`), `${fn} exists`);
+    assert.ok(owner.includes(`function ${fn}(`), `${fn} exists`);
   }
+  assert.match(main, /const \{ appStamp, showAbout \} = require\('\.\/core\/about'\);/, 'and the menu gets the real one');
   // Quit goes through the app's own shutdown flag, not a bare app.quit(), so a run in flight is not cut off.
   assert.match(call, /quit: \(\) => \{ isQuitting = true; app\.quit\(\); \}/);
 });
