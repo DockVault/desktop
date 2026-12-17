@@ -17,6 +17,7 @@
  */
 
 import { STATE } from '../sync/sync-status-model';
+import type { MustActItem } from '../sync/sync-status-hub';
 import type { OutcomeDetail, SyncStatus, TransferProgress, VaultStatus } from '../sync/sync-status-model';
 
 /** A vault's display name by its id: a function, or a plain map. */
@@ -551,6 +552,31 @@ function mustActItems(model: Pick<SyncStatus, 'state' | 'reason' | 'condition' |
   return items;
 }
 
+/**
+ * The notification for one item a person has to act on, in the same words as the tray menu. `name` is the
+ * vault's name when the app knows it; `pinned` is the sync helper version this app needs.
+ */
+function mustActBody(item: MustActItem, { name = null, pinned = null }: { name?: string | null; pinned?: string | null } = {}): string {
+  // The only item that is not about one vault is a sync helper that stopped. Restarting it is a tray action, so
+  // the text names the tray menu.
+  if (item.scope === 'daemon') return 'Sync stopped working. Your files are safe. Use Restart sync in the DockVault tray menu.';
+  if (!item.reason) return 'A sync item needs your attention. Your files are safe.';
+  if (item.reason === 'helper-not-ready') return helperDetail(item.sub, item.installed, pinned);
+  const line = itemForVault(item, name ? { [item.vault]: name } : {});
+  // A lost folder: the files may be wherever the folder went, so the one honest promise is what was NOT done.
+  if (line.kind === 'relocate-folder') return `${line.label}. Nothing was changed; your vault on the server is untouched.`;
+  return withReassurance(line.label);
+}
+
+// Append the standing reassurance to a line, joined properly. The labels are a mix of fragments and full
+// sentences now, so appending blindly produced "…keeps syncing.. Your files are safe." A line that already
+// says the files are untouched does not need it said twice.
+function withReassurance(line: string): string {
+  const text = line.trim();
+  if (/untouched|files are safe|nothing here was (?:lost|changed)/i.test(text)) return text;
+  return /[.!?]$/.test(text) ? `${text} Your files are safe.` : `${text}. Your files are safe.`;
+}
+
 // Calm "finish setting up on this computer" to-dos for vaults whose device grant is pending — a deferred setup
 // (finish it) or a password re-proof after a change (keep syncing it), told apart by whether the vault was ever
 // granted. kind 'open': the door opens the app to that vault, where opening it proves the password once and the
@@ -699,4 +725,4 @@ function stillListedNotice(host: string): { title: string; detail: string } {
   };
 }
 
-export { tooltip, lockedGlance, mustActItems, itemForVault, reasonSentence, destinationFor, MANAGE_ITEM, waitWords, waitUntilWords, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, formatBytes, progressDetail, helperDetail, REASON_DETAIL, HANDLED_ACTION_KINDS, helperRemedy, setPackaged, installedNotification, loginItemMenu, serverMenuItems, changeServerConsent, stillListedNotice };
+export { tooltip, lockedGlance, mustActItems, mustActBody, itemForVault, reasonSentence, destinationFor, MANAGE_ITEM, waitWords, waitUntilWords, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, formatBytes, progressDetail, helperDetail, REASON_DETAIL, HANDLED_ACTION_KINDS, helperRemedy, setPackaged, installedNotification, loginItemMenu, serverMenuItems, changeServerConsent, stillListedNotice };

@@ -36,7 +36,7 @@ export type HelperEvents = Pick<DaemonManager, 'on'>;
 
 /** Something a person has to act on. */
 export type MustActItem =
-  | { scope: 'vault'; vault: string; state: SyncState; reason: string | null; detail: OutcomeDetail | null; retryAt: number | null; resyncRequired: boolean }
+  | { scope: 'vault'; vault: string; state: SyncState; reason: string | null; detail: OutcomeDetail | null; retryAt: number | null; resyncRequired: boolean; sub: string | null; installed: string | null }
   | { scope: 'daemon'; state: SyncState; reason: string };
 
 export interface StatusHubDeps {
@@ -304,8 +304,8 @@ class SyncStatusHub {
         // `detail`/`retryAt` ride along so the notification can be composed from the SAME copy source as the
         // tray menu. Without them the one message a person gets without opening anything would fall back to a
         // generic "something needs your attention" while every other surface named the real cause — the exact
-        // divergence honest reasons exist to close.
-        if (MUST_ACT.has(v.state) && v.reason !== 'sync-stopped') nowActive.set(`${v.vault}:${v.state}:${v.reason || ''}`, { scope: 'vault', vault: v.vault, state: v.state, reason: v.reason || null, detail: v.detail || null, retryAt: v.retryAt != null ? v.retryAt : null, resyncRequired: !!v.resyncRequired });
+        // divergence honest reasons exist to close. `sub`/`installed` say what is wrong with the sync helper.
+        if (MUST_ACT.has(v.state) && v.reason !== 'sync-stopped') nowActive.set(`${v.vault}:${v.state}:${v.reason || ''}`, { scope: 'vault', vault: v.vault, state: v.state, reason: v.reason || null, detail: v.detail || null, retryAt: v.retryAt != null ? v.retryAt : null, resyncRequired: !!v.resyncRequired, sub: v.sub || null, installed: v.installed || null });
       }
       // A stuck helper is one global must-act item (crash-looped OR a persistent per-vault down-helper escalation).
       // Fire it whenever the aggregate is sync-stopped OR ANY vault escalated to it — never only when it wins the

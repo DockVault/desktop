@@ -1281,48 +1281,12 @@ function notifyMustAct(item: MustActItem): void {
     // this callback (manualHookPending is set just for that window), so a must-act raised outside a press's
     // terminal event is never dropped — never zero.
     if (item && item.scope === 'vault' && item.vault === appState.manualHookPending) return;
-    const n = new Notification({ title: 'DockVault', body: mustActBody(item) });
+    let name: string | null = null;
+    if (item.scope === 'vault') { try { const e = storedConfig().find((c) => c.vaultId === item.vault); name = (e && e.vaultName) || null; } catch { /* no config to name */ } }
+    const n = new Notification({ title: 'DockVault', body: trayPresentation.mustActBody(item, { name, pinned: appState.rcloneCfg && appState.rcloneCfg.version }) });
     n.on('click', () => { void showOrCreateWindow(); });
     n.show();
   } catch { /* notifications are best-effort */ }
-}
-
-function mustActBody(item: MustActItem & Partial<Pick<TrayItem, 'kind' | 'label' | 'sub' | 'installed'>>): string {
-  // The restart is a tray action — "Open DockVault" pointed at the file browser, which cannot restart
-  // anything, for a fix that is one click away in the menu this notification came from.
-  if (item && item.kind === 'restart') return 'Sync stopped working. Your files are safe. Use Restart sync in the DockVault tray menu.';
-  // A per-vault must-act: compose the body from the SAME source the tray menu and the Computers card use, with
-  // this vault's own outcome detail, so the one message a person gets WITHOUT opening anything names the real
-  // cause instead of falling through to "something needs your attention". (The hub carries the detail on the
-  // payload for exactly this.)
-  if (item && item.scope === 'vault' && item.vault && item.reason) {
-    let name: string | null = null;
-    try { const e = storedConfig().find((c) => c.vaultId === item.vault); name = (e && e.vaultName) || null; } catch { /* no config to name */ }
-    const line = trayPresentation.itemForVault(
-      { vault: item.vault, reason: item.reason, detail: item.detail, retryAt: item.retryAt, resyncRequired: item.resyncRequired },
-      name ? { [item.vault]: name } : {},
-    );
-    if (line && line.label) return withReassurance(line.label);
-  }
-  // The unlock-and-reopen guidance already carries its own reassurance and next step — use it verbatim rather
-  // than appending the generic "Your files are safe." (which it already states).
-  if (item && item.kind === 'reopen') return (item && item.label) || 'DockVault could not read its saved sync state. Your files are safe.';
-  // The sync helper isn't ready: the notification body is the per-sub detail (with the app's pinned version for
-  // a version-mismatch). The menu label carries the "Set up the sync helper" fix; the body says what's wrong.
-  if (item && item.kind === 'setup-helper') return trayPresentation.helperDetail(item.sub, item.installed, appState.rcloneCfg && appState.rcloneCfg.version);
-  const base = (item && item.label) || 'A sync item needs your attention';
-  // A lost folder: the files may be wherever the folder went, so the one honest promise is what was NOT done.
-  if (item && item.kind === 'relocate-folder') return `${base}. Nothing was changed; your vault on the server is untouched.`;
-  return withReassurance(base);
-}
-
-// Append the standing reassurance to a line, joined properly. The labels are a mix of fragments and full
-// sentences now, so appending blindly produced "…keeps syncing.. Your files are safe." A line that already
-// says the files are untouched does not need it said twice.
-function withReassurance(line: string): string {
-  const text = String(line || '').trim();
-  if (/untouched|files are safe|nothing here was (?:lost|changed)/i.test(text)) return text;
-  return /[.!?]$/.test(text) ? `${text} Your files are safe.` : `${text}. Your files are safe.`;
 }
 
 // One positive notification the first time a vault syncs successfully (the hub fires it at most once per

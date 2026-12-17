@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { SyncStatusHub } = require('../../../built/main/sync/sync-status-hub');
 const { STATE } = require('../../../built/main/sync/sync-status-model');
+const { mustActBody } = require('../../../built/main/views/tray-presentation');
 
 function fakeDaemon() {
   const ls = [];
@@ -83,6 +84,26 @@ test("daemon 'ready' encrypted:false with a no-secure-store reason is a benign u
   hub.setVaults(['a']);
   daemon.emit('ready', { encrypted: false, reason: 'no-secure-store' });
   assert.strictEqual(hub.current().state, STATE.UNAVAILABLE);
+});
+
+test('the notification says what is wrong, from exactly what the hub hands over', () => {
+  const { hub, daemon, notifies } = harness();
+  hub.setVaults(['a']);
+  const textOf = (reason) => mustActBody(notifies.find((n) => n.reason === reason), { name: 'Finance', pinned: '1.70.0' });
+
+  daemon.emit('crash-loop', { restarts: 5 });
+  assert.strictEqual(textOf('sync-stopped'), 'Sync stopped working. Your files are safe. Use Restart sync in the DockVault tray menu.');
+  daemon.emit('resume', {});
+  daemon.emit('ready', {});
+
+  hub.recordCondition('a', { state: STATE.SYNC_PROBLEM, reason: 'helper-not-ready', sub: 'version-mismatch', installed: '1.60.0' });
+  assert.strictEqual(textOf('helper-not-ready'), 'The sync helper (rclone) is version 1.60.0, but this app needs 1.70.0.');
+
+  hub.recordCondition('a', { state: STATE.NEEDS_DECISION, reason: 'folder-missing' });
+  assert.match(textOf('folder-missing'), /^The folder for Finance can't be found .* Nothing was changed; your vault on the server is untouched\.$/);
+
+  hub.recordCondition('a', { state: STATE.NEEDS_DECISION, reason: 'needs-unlock' });
+  assert.strictEqual(textOf('needs-unlock'), 'Unlock Finance to sync it. Your files are safe.');
 });
 
 test('a must-act item notifies once, not on every recompute, and re-notifies only after it clears and recurs', () => {
