@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * A main-side cache of each configured vault's run-state (last typed result + whether a resync is owed),
  * refreshed from the helper's authoritative store. The scheduler reads it SYNCHRONOUSLY to tell a
@@ -12,32 +10,39 @@
  * `get()` still returns the last known entry for display; only `fresh()` authorises a dispatch decision.
  */
 
+export interface RunStateEntry {
+  lastResult?: string | null;
+  resyncRequired?: boolean | null;
+}
+
+export type RunStateFetch = (vaultIds: string[]) => Promise<{ ok: boolean; states?: Record<string, RunStateEntry | null> }>;
+
 class RunStateSnapshot {
+  private readonly _fetch: RunStateFetch | undefined;
+  private _states = new Map<string, RunStateEntry | null>(); // vaultId -> entry | null
+  private _fresh = false;      // did the LAST refresh succeed?
+
   /**
-   * @param {object} io
-   * @param {(vaultIds:string[]) => Promise<{ok:boolean, states?:object}>} io.fetch  the helper query
-   *   (daemon-manager.runStates): { ok:true, states } on a real answer (states may be empty = all
-   *   genuinely never-run), { ok:false } on failure/timeout/dead helper.
+   * `io.fetch` is the helper query (daemon-manager.runStates): { ok:true, states } on a real answer
+   * (states may be empty = all genuinely never-run), { ok:false } on failure/timeout/dead helper.
    */
-  constructor(io = {}) {
+  constructor(io: { fetch?: RunStateFetch } = {}) {
     this._fetch = io.fetch;
-    this._states = new Map(); // vaultId -> { lastResult, resyncRequired } | null
-    this._fresh = false;      // did the LAST refresh succeed?
   }
 
   /**
    * Refresh from the helper. On a real answer, replace the snapshot and mark it fresh. On a failed query,
    * mark it NOT fresh (keeping the prior entries only for display) so the caller fails closed.
-   * @returns {Promise<boolean>} whether the refresh succeeded
+   * Resolves to whether the refresh succeeded.
    */
-  async refresh(vaultIds) {
+  async refresh(vaultIds: string[]): Promise<boolean> {
     const ids = Array.isArray(vaultIds) ? vaultIds : [];
-    let res;
-    try { res = await this._fetch(ids); } catch { res = { ok: false }; }
+    let res: Awaited<ReturnType<RunStateFetch>>;
+    try { res = (await this._fetch?.(ids)) ?? { ok: false }; } catch { res = { ok: false }; }
     if (res && res.ok) {
       const states = res.states || {};
-      const next = new Map();
-      for (const v of ids) next.set(v, Object.prototype.hasOwnProperty.call(states, v) ? states[v] : null);
+      const next = new Map<string, RunStateEntry | null>();
+      for (const v of ids) next.set(v, Object.prototype.hasOwnProperty.call(states, v) ? (states[v] ?? null) : null);
       this._states = next;
       this._fresh = true;
       return true;
@@ -47,7 +52,7 @@ class RunStateSnapshot {
   }
 
   /** Whether the last refresh succeeded — the ONLY basis for authorising a dispatch decision. */
-  fresh() { return this._fresh; }
+  fresh(): boolean { return this._fresh; }
 
   /**
    * The scheduler's io.runState(vaultId): the stored entry for a vault the last refresh COVERED — a real
@@ -57,7 +62,7 @@ class RunStateSnapshot {
    * possibly-latched vault. The property holds by construction: no dispatch runs against a vault the daemon
    * was not asked about in the current snapshot.
    */
-  get(vaultId) { return this._states.has(vaultId) ? this._states.get(vaultId) : 'unknown'; }
+  get(vaultId: string): RunStateEntry | null | 'unknown' { return this._states.has(vaultId) ? (this._states.get(vaultId) ?? null) : 'unknown'; }
 }
 
-module.exports = { RunStateSnapshot };
+export { RunStateSnapshot };

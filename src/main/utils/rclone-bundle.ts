@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Where the sync helper (rclone) lives, and what it is pinned to.
  *
@@ -18,16 +16,38 @@
  * is NOT null here: the runner reports it as not ready, so it surfaces as a damaged installation.
  */
 
-const path = require('node:path');
+import path from 'node:path';
+
+export interface BundledRclone {
+  bin: string;
+  version: string | null;
+  sha256: string | null;
+}
+
+interface RcloneManifest {
+  version?: unknown;
+  targets?: Record<string, { binary?: unknown; binarySha256?: unknown } | undefined>;
+}
 
 const MANIFEST = path.join(__dirname, '..', '..', '..', 'build', 'rclone.json');
 const DEV_ROOT = path.join(__dirname, '..', '..', '..', 'build', 'rclone');
 
-function readManifest(file) {
-  try { return require(file); } catch { return null; }
+function readManifest(file: string): RcloneManifest | null {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- the manifest path is chosen at run time
+  try { return require(file) as RcloneManifest; } catch { return null; }
 }
 
-function resolveBundledRclone({ isPackaged, resourcesPath, platform, arch, env = {}, manifestPath = MANIFEST, devRoot = DEV_ROOT } = {}) {
+interface ResolveOptions {
+  isPackaged?: boolean | undefined;
+  resourcesPath?: string | undefined;
+  platform?: string | undefined;
+  arch?: string | undefined;
+  env?: Record<string, string | undefined> | undefined;
+  manifestPath?: string | undefined;
+  devRoot?: string | undefined;
+}
+
+function resolveBundledRclone({ isPackaged, resourcesPath, platform, arch, env = {}, manifestPath = MANIFEST, devRoot = DEV_ROOT }: ResolveOptions = {}): BundledRclone | null {
   if (!isPackaged && env.DOCKVAULT_RCLONE) {
     return { bin: env.DOCKVAULT_RCLONE, version: env.DOCKVAULT_RCLONE_VERSION || null, sha256: env.DOCKVAULT_RCLONE_SHA256 || null };
   }
@@ -36,8 +56,8 @@ function resolveBundledRclone({ isPackaged, resourcesPath, platform, arch, env =
   const t = manifest && manifest.targets && manifest.targets[target];
   if (!t || typeof t.binary !== 'string' || typeof t.binarySha256 !== 'string' || typeof manifest.version !== 'string') return null;
   if (t.binary.includes('/') || t.binary.includes('\\') || t.binary.includes('..')) return null; // a bare file name, nothing else
-  const bin = isPackaged ? path.join(resourcesPath, 'rclone', t.binary) : path.join(devRoot, target, t.binary);
+  const bin = isPackaged ? path.join(resourcesPath ?? '', 'rclone', t.binary) : path.join(devRoot, target, t.binary);
   return { bin, version: manifest.version, sha256: t.binarySha256 };
 }
 
-module.exports = { resolveBundledRclone, MANIFEST, DEV_ROOT };
+export { resolveBundledRclone, MANIFEST, DEV_ROOT };

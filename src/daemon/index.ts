@@ -41,7 +41,7 @@
  */
 
 import path from 'node:path';
-import stateDb from '../main/utils/state-db';
+import * as stateDb from '../main/utils/state-db';
 import { RcloneRunner } from './rclone-runner';
 import * as ephemeralConfig from './ephemeral-config';
 import { deriveCredSub } from './helper-sub';
@@ -234,7 +234,7 @@ function onRunState(m: Message<'run-state'>) {
   }
   for (const v of vaults) {
     try {
-      const st = stateDb.getRunState(db, v);
+      const st = stateDb.getRunState(db, v as string);
       // getRunState synthesises lastResult:null only for a MISSING row (a real row always has a result),
       // so a null result IS the never-run signal — report it as null rather than a synthesised default.
       states[String(v)] = st.lastResult == null ? null : { lastResult: st.lastResult, resyncRequired: !!st.resyncRequired };

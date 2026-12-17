@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Durable, encrypted store for the account session (the server bearer token plus the small,
  * non-secret session metadata the UI keeps alongside it).
@@ -14,12 +12,20 @@
  * without a live keychain; the real Electron safeStorage is passed in at runtime.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** The slice of Electron's safeStorage this store uses. */
+export interface SafeStorageLike {
+  isEncryptionAvailable?(): boolean;
+  getSelectedStorageBackend?(): string;
+  encryptString(plain: string): Buffer;
+  decryptString(encrypted: Buffer): string;
+}
 
 const FILE = 'session.bin';
 
-function backendName(safeStorage) {
+function backendName(safeStorage: SafeStorageLike | null | undefined): string {
   try {
     if (safeStorage && typeof safeStorage.getSelectedStorageBackend === 'function') {
       return safeStorage.getSelectedStorageBackend();
@@ -29,7 +35,7 @@ function backendName(safeStorage) {
 }
 
 /** True only when the keychain is available AND not the hardcoded-key fallback. */
-function isSecureBackend(safeStorage) {
+function isSecureBackend(safeStorage: SafeStorageLike | null | undefined): boolean {
   try {
     if (!safeStorage || typeof safeStorage.isEncryptionAvailable !== 'function') return false;
     if (!safeStorage.isEncryptionAvailable()) return false;
@@ -38,14 +44,13 @@ function isSecureBackend(safeStorage) {
   } catch { return false; }
 }
 
-function storePath(dir) { return path.join(dir, FILE); }
+function storePath(dir: string): string { return path.join(dir, FILE); }
 
 /**
  * Persist the session bundle, encrypted, only if the backend is secure. Never throws for a
  * non-secure backend — it reports { persisted:false } so the caller can fall back to session-only.
- * @returns {{persisted: boolean, backend: string}}
  */
-function persistSession(safeStorage, dir, bundle) {
+function persistSession(safeStorage: SafeStorageLike, dir: string, bundle: unknown): { persisted: boolean; backend: string } {
   const backend = backendName(safeStorage);
   if (!isSecureBackend(safeStorage)) return { persisted: false, backend };
   const enc = safeStorage.encryptString(JSON.stringify(bundle));
@@ -55,7 +60,7 @@ function persistSession(safeStorage, dir, bundle) {
 }
 
 /** Load + decrypt the session bundle, or null (no store, non-secure backend, or a decrypt failure). */
-function loadSession(safeStorage, dir) {
+function loadSession(safeStorage: SafeStorageLike, dir: string): unknown {
   try {
     if (!isSecureBackend(safeStorage)) return null;
     const enc = fs.readFileSync(storePath(dir));
@@ -64,8 +69,8 @@ function loadSession(safeStorage, dir) {
 }
 
 /** Remove the stored session (sign-out / OS-lock / uninstall). Best-effort. */
-function clearSession(dir) {
+function clearSession(dir: string): void {
   try { fs.rmSync(storePath(dir), { force: true }); } catch { /* best effort */ }
 }
 
-module.exports = { isSecureBackend, persistSession, loadSession, clearSession, backendName };
+export { isSecureBackend, persistSession, loadSession, clearSession, backendName };

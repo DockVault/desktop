@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Start-at-login as one honest fact.
  *
@@ -17,19 +15,54 @@
  * Everything that touches the OS is injected, so the logic is testable without a desktop.
  */
 
-const path = require('node:path');
-const { LOGIN_ITEM_NAME } = require('../core/app-identity');
+import path from 'node:path';
+import { LOGIN_ITEM_NAME } from '../core/app-identity';
 
-function createLoginItem({ app, platform, fs, homeDir, env = {}, execPath, isPortable = false, desktopName = 'dockvault.desktop', productName = 'DockVault' }) {
+/** The slice of Electron's `app` the login item uses. */
+export interface LoginItemApp {
+  getLoginItemSettings(options: { path: string }): { openAtLogin?: boolean; launchItems?: Array<{ name?: string; enabled?: boolean } | null | undefined> };
+  setLoginItemSettings(settings: { openAtLogin: boolean; enabled: boolean; name: string; path: string }): void;
+}
+
+/** The slice of `node:fs` the login item and its choice store use. */
+export interface LoginItemFs {
+  existsSync(p: string): boolean;
+  readFileSync(p: string, enc: 'utf8'): string | Buffer;
+  writeFileSync(p: string, data: string, options?: { mode?: number }): void;
+  mkdirSync(p: string, options?: { recursive?: boolean }): unknown;
+  unlinkSync(p: string): void;
+  renameSync(from: string, to: string): void;
+}
+
+export interface LoginItem {
+  isEnabled(): boolean;
+  setEnabled(enabled: boolean): boolean;
+  canChange(): boolean;
+  autostartFile: string;
+}
+
+export interface LoginItemOptions {
+  app: LoginItemApp;
+  platform: string;
+  fs: LoginItemFs;
+  homeDir?: string | undefined;
+  env?: Record<string, string | undefined> | undefined;
+  execPath: string;
+  isPortable?: boolean | undefined;
+  desktopName?: string | undefined;
+  productName?: string | undefined;
+}
+
+function createLoginItem({ app, platform, fs, homeDir, env = {}, execPath, isPortable = false, desktopName = 'dockvault.desktop', productName = 'DockVault' }: LoginItemOptions): LoginItem {
   const autostartDir = path.join(homeDir || '', '.config', 'autostart');
   const autostartFile = path.join(autostartDir, desktopName);
   // The command the desktop runs at login: the AppImage itself when running from one, else this executable.
-  const launchPath = () => (platform === 'linux' && env.APPIMAGE) ? env.APPIMAGE : execPath;
+  const launchPath = (): string => (platform === 'linux' && env.APPIMAGE) ? env.APPIMAGE : execPath;
   // Electron parses the path it is given as a command line, so a path with spaces must be handed over
   // quoted or it is cut at the first space and never matches the entry it wrote itself.
   const quotedPath = () => `"${String(launchPath()).replace(/"/g, '')}"`;
 
-  function isEnabled() {
+  function isEnabled(): boolean {
     if (platform === 'linux') {
       // Desktops disable an autostart entry IN PLACE (KDE and gnome-session-properties write Hidden=true
       // or X-GNOME-Autostart-enabled=false) rather than deleting it, so "the file exists" is not the state.
@@ -53,7 +86,7 @@ function createLoginItem({ app, platform, fs, homeDir, env = {}, execPath, isPor
     } catch { return false; }
   }
 
-  function setEnabled(enabled) {
+  function setEnabled(enabled: boolean): boolean {
     if (platform === 'linux') {
       if (enabled) {
         fs.mkdirSync(autostartDir, { recursive: true });
@@ -73,7 +106,7 @@ function createLoginItem({ app, platform, fs, homeDir, env = {}, execPath, isPor
           '',
         ].join('\n'), { mode: 0o644 });
       } else {
-        try { fs.unlinkSync(autostartFile); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+        try { fs.unlinkSync(autostartFile); } catch (e) { if (!e || (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
       }
     } else {
       // `enabled: true` also flips the Windows "startup apps" switch back on for an item the person had
@@ -119,19 +152,21 @@ function createLoginItem({ app, platform, fs, homeDir, env = {}, execPath, isPor
  */
 const CHOICE_FILE = 'login-item.json';
 
-function createLoginChoiceStore({ fs, dir }) {
+export type StoredChoice = boolean | null | 'unreadable';
+
+function createLoginChoiceStore({ fs, dir }: { fs: LoginItemFs; dir: string }): { read(): StoredChoice; write(startAtLogin: boolean): void; file: string } {
   const file = path.join(dir, CHOICE_FILE);
   // null = no choice was ever stored; 'unreadable' = a file exists but cannot be trusted (truncated,
   // malformed, unreadable). Unreadable is NOT absent: the app then writes nothing unasked.
-  function read() {
-    let raw;
-    try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { return (e && e.code === 'ENOENT') ? null : 'unreadable'; }
+  function read(): StoredChoice {
+    let raw: string | Buffer;
+    try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { return (e && (e as NodeJS.ErrnoException).code === 'ENOENT') ? null : 'unreadable'; }
     try {
-      const v = JSON.parse(raw);
+      const v = JSON.parse(String(raw)) as { startAtLogin?: unknown };
       return typeof v.startAtLogin === 'boolean' ? v.startAtLogin : 'unreadable';
     } catch { return 'unreadable'; }
   }
-  function write(startAtLogin) {
+  function write(startAtLogin: boolean): void {
     fs.mkdirSync(dir, { recursive: true });
     const tmp = `${file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify({ startAtLogin: !!startAtLogin, decidedAt: new Date().toISOString() }) + '\n', { mode: 0o600 });
@@ -142,7 +177,7 @@ function createLoginChoiceStore({ fs, dir }) {
 
 // What an installed app does at launch, from the stored choice alone. Development runs never register,
 // and only a genuinely ABSENT choice (null) may register: an unreadable one is not "no choice".
-function decideOnLaunch({ storedChoice, isPackaged, isPortable = false }) {
+function decideOnLaunch({ storedChoice, isPackaged, isPortable = false }: { storedChoice: StoredChoice | undefined; isPackaged: boolean; isPortable?: boolean }): { register: boolean; notify: boolean; store: boolean | null } {
   if (!isPackaged) return { register: false, notify: false, store: null };
   // A PORTABLE run never registers and never announces itself, and this is not a nicety.
   // Registration is keyed on the application id, which is the same string for every copy of
@@ -160,4 +195,4 @@ function decideOnLaunch({ storedChoice, isPackaged, isPortable = false }) {
   return { register: false, notify: false, store: null };
 }
 
-module.exports = { createLoginItem, createLoginChoiceStore, decideOnLaunch, CHOICE_FILE };
+export { createLoginItem, createLoginChoiceStore, decideOnLaunch, CHOICE_FILE };

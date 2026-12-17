@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * "Is this vault out of room?" — asked of the SERVER, and answered only from the server's own two numbers.
  *
@@ -21,7 +19,16 @@
 
 // The vault record's own field names (the server's), with the aliases the reused web UI normalizes to. Only a
 // finite, non-negative number counts as either; anything else leaves the pair unknown.
-function num(v) {
+export type FetchFn = (url: string, init: { method: string; headers: Record<string, string> }) => Promise<{ status: number; json: () => Promise<unknown> }>;
+
+export interface VaultSpace {
+  known: boolean;
+  limitBytes: number | null;
+  usedBytes: number | null;
+  freeBytes: number | null;
+}
+
+function num(v: unknown): number | null {
   return (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : null;
 }
 
@@ -33,11 +40,10 @@ function num(v) {
  * different limit the client cannot see, so a refused upload on an unlimited vault stays the honest generic
  * rather than being blamed on the vault.
  *
- * @param {object} record the server's vault record (`size_limit`, `total_size_bytes`)
- * @returns {{known:boolean, limitBytes:(number|null), usedBytes:(number|null), freeBytes:(number|null)}}
+ * @param record the server's vault record (`size_limit`, `total_size_bytes`)
  */
-function vaultSpaceOf(record) {
-  const r = record && typeof record === 'object' ? record : {};
+function vaultSpaceOf(record: unknown): VaultSpace {
+  const r = (record && typeof record === 'object' ? record : {}) as Record<string, unknown>;
   const limitBytes = num(r.size_limit != null ? r.size_limit : r.sizeLimit);
   const usedBytes = num(r.total_size_bytes != null ? r.total_size_bytes : r.totalSizeBytes);
   if (!limitBytes || limitBytes <= 0 || usedBytes == null) {
@@ -51,7 +57,7 @@ function vaultSpaceOf(record) {
  * a vault that still has room is not called full even though this space picture is what a refused upload
  * prompted, because a file may have been refused for a reason that has nothing to do with the allowance.
  */
-function isOutOfSpace(space) {
+function isOutOfSpace(space: Partial<VaultSpace> | null | undefined): boolean {
   return !!(space && space.known === true && space.freeBytes != null && space.freeBytes <= 0);
 }
 
@@ -60,26 +66,24 @@ function isOutOfSpace(space) {
  * failure (no session, a network error, a non-200, an unreadable body, a scoped answer that omits the
  * aggregates) resolves to the unknown picture, which the caller reads as "don't claim a cause".
  *
- * @param {object} o
- * @param {string} o.serverOrigin
- * @param {string} o.sessionToken   the account bearer; without one there is no answer to be had
- * @param {string} o.vaultId
- * @param {(url:string, init:object)=>Promise<{status:number, json:()=>Promise<any>}>} fetchFn
- * @returns {Promise<{known:boolean, limitBytes:(number|null), usedBytes:(number|null), freeBytes:(number|null)}>}
+ * `sessionToken` is the account bearer; without one there is no answer to be had.
  */
-async function fetchVaultSpace({ serverOrigin, sessionToken, vaultId }, fetchFn) {
-  const unknown = { known: false, limitBytes: null, usedBytes: null, freeBytes: null };
+async function fetchVaultSpace(
+  { serverOrigin, sessionToken, vaultId }: { serverOrigin: string; sessionToken: string; vaultId: string },
+  fetchFn: FetchFn,
+): Promise<VaultSpace> {
+  const unknown: VaultSpace = { known: false, limitBytes: null, usedBytes: null, freeBytes: null };
   if (!serverOrigin || !sessionToken || !vaultId || typeof fetchFn !== 'function') return unknown;
-  let res;
+  let res: Awaited<ReturnType<FetchFn>>;
   try {
     res = await fetchFn(`${String(serverOrigin).replace(/\/+$/, '')}/vaults/${encodeURIComponent(vaultId)}`,
       { method: 'GET', headers: { Authorization: `Bearer ${sessionToken}` } });
   } catch { return unknown; }
   if (!res || res.status !== 200) return unknown;
-  let body = null;
+  let body: unknown;
   try { body = await res.json(); } catch { return unknown; }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return unknown;
   return vaultSpaceOf(body);
 }
 
-module.exports = { vaultSpaceOf, isOutOfSpace, fetchVaultSpace };
+export { vaultSpaceOf, isOutOfSpace, fetchVaultSpace };
