@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The testable half of the background scheduler's injected IO: the two pieces whose CORRECTNESS is a
  * pure transformation and must be proven without Electron or a network. The Electron-only glue (folder
@@ -16,16 +14,56 @@
  *  - applySchedulerEvent folds each run event into the status hub, keeping the tray glance honest.
  */
 
-const { STATE } = require('../sync/sync-status-model');
-const { isTransportError } = require('../network/net-errors');
+import { STATE } from '../sync/sync-status-model';
+import type { VaultState } from '../sync/sync-status-model';
+import type { SyncStatusHub } from '../sync/sync-status-hub';
+import type { CredentialPath } from '../sync/mint-path';
+import type { ConfiguredVault, Eligibility, RunOutcome, RunSpec, SchedulerEvent, SchedulerIo, SessionState } from '../sync/sync-scheduler';
+import type { SyncRunSpec } from '../../daemon/protocol';
+import type { RunStateEntry } from '../utils/run-state-snapshot';
+import { isTransportError } from '../network/net-errors';
+
+type RunHelper = { runSync(spec: SyncRunSpec): Promise<RunOutcome | null> };
+type FetchStandard = () => Promise<{ vaults: { vaultId: string; vaultName: string }[] } | null>;
+
+/** The signals behind the gate every dispatch passes. */
+export interface SessionSignals {
+  isAccountUsable(): boolean;
+  hasAccount(): boolean;
+  hasDeviceIdentity?: (() => boolean) | undefined;
+  isOnline(): boolean;
+  snapshotFresh(): boolean;
+}
+
+/** What makeSchedulerIo assembles the scheduler's side effects from. */
+export interface SchedulerDeps extends Omit<SessionSignals, 'snapshotFresh'>, Pick<SchedulerIo, 'secureFolder' | 'classify' | 'resolveFolder' | 'confirmFirstUpload' | 'vaultHasPassword'> {
+  listConfigured(): ConfiguredVault[];
+  snapshot: { get(vaultId: string): RunStateEntry | 'unknown' | null; fresh(): boolean };
+  fetchStandard: FetchStandard;
+  remotePathForVault(name: string): string;
+  credCache: { ensureSent(vaultId: string): ReturnType<SchedulerIo['refreshCred']> };
+  daemon: RunHelper & { syncStatus(): ReturnType<NonNullable<SchedulerIo['helperReady']>> };
+  onEvent(vaultId: string, event: SchedulerEvent): void;
+}
+
+/** The three setters an event can drive. */
+export type StatusHub = Pick<SyncStatusHub, 'setRunning' | 'recordOutcome' | 'recordCondition'>;
+
+/** A reason a vault cannot run, as the status shows it. */
+export interface RunCondition {
+  state: VaultState;
+  reason: string;
+  sub?: string;
+  installed?: string;
+}
 
 /**
  * Bind the scheduler's run effects to a ready helper handle whose runSync(spec) takes
  * { vault, local, remotePath, movedFrom?, remoteMovedFrom?, resync? }. The scheduler speaks { vaultId, local, remotePath, … }.
  * @param {{ runSync: (spec:object)=>Promise<object> }} daemon
  */
-function makeRunEffects(daemon) {
-  const toSpec = (s) => ({
+function makeRunEffects(daemon: RunHelper): Pick<SchedulerIo, 'runSync' | 'runResync'> {
+  const toSpec = (s: RunSpec): SyncRunSpec => ({
     vault: s.vaultId, local: s.local, remotePath: s.remotePath,
     ...(typeof s.movedFrom === 'string' ? { movedFrom: s.movedFrom } : {}),
     ...(typeof s.remoteMovedFrom === 'string' ? { remoteMovedFrom: s.remoteMovedFrom } : {}),
@@ -43,11 +81,12 @@ function makeRunEffects(daemon) {
  * @param {{ fetchStandard: ()=>Promise<{vaults:Array<{vaultId:string,vaultName:string}>}>, remotePathForVault: (name:string)=>string }} io
  * @returns {(vaultId:string)=>Promise<{ok:true,remotePath:string,vaultName:string}|{ok:false,reason:string}>}
  */
-function makeVerifyEligible({ fetchStandard, remotePathForVault }) {
+function makeVerifyEligible({ fetchStandard, remotePathForVault }: { fetchStandard: FetchStandard; remotePathForVault: (name: string) => string }): (vaultId: string) => Promise<Eligibility> {
   return async (vaultId) => {
-    let res;
+    let res: Awaited<ReturnType<FetchStandard>>;
     try { res = await fetchStandard(); }
-    catch (e) {
+    catch (err) {
+      const e = err as { reason?: string; status?: number; name?: string; code?: unknown } | null;
       if (e && e.reason) return { ok: false, reason: e.reason };
       // A 401/403 on the vault list is an expired or invalid ACCOUNT SESSION, not connectivity — surface it as
       // 'no-session' so the person is shown "sign in", never "check your connection" or "our own step failed".
@@ -62,7 +101,7 @@ function makeVerifyEligible({ fetchStandard, remotePathForVault }) {
     }
     const v = (res && res.vaults || []).find((x) => x && x.vaultId === vaultId);
     if (!v) return { ok: false, reason: 'not-standard-or-removed' }; // re-tiered / renamed-away id / deleted → all fail closed
-    let remotePath;
+    let remotePath: string;
     try { remotePath = remotePathForVault(v.vaultName); }
     catch { return { ok: false, reason: 'bad-vault-name' }; }
     return { ok: true, remotePath, vaultName: v.vaultName };
@@ -87,10 +126,10 @@ function makeVerifyEligible({ fetchStandard, remotePathForVault }) {
  * eligibility step, and a vault that needs the missing one is refused there with its own honest reason.
  * @param {{ isAccountUsable:()=>boolean, hasAccount:()=>boolean, hasDeviceIdentity?:()=>boolean, isOnline:()=>boolean, snapshotFresh:()=>boolean }} io
  */
-function makeSession({ isAccountUsable, hasAccount, hasDeviceIdentity, isOnline, snapshotFresh }) {
+function makeSession({ isAccountUsable, hasAccount, hasDeviceIdentity, isOnline, snapshotFresh }: SessionSignals): () => Partial<SessionState> & { uncertain?: true } {
   return () => {
     if (!snapshotFresh()) return { uncertain: true }; // no fresh run-state view → don't decide blind
-    let deviceLive = false;
+    let deviceLive: boolean;
     try { deviceLive = typeof hasDeviceIdentity === 'function' && hasDeviceIdentity() === true; } catch { deviceLive = false; }
     return { locked: !isAccountUsable(), accountLive: !!hasAccount(), deviceLive, online: !!isOnline() };
   };
@@ -108,7 +147,7 @@ function makeSession({ isAccountUsable, hasAccount, hasDeviceIdentity, isOnline,
  * fails closed: only an explicit device path bypasses the lock; an account path or an un-latched one pauses.
  * @param {{inFlight:boolean, locked:boolean, via:('device'|'account'|null), accountLive:boolean}} o
  */
-function perStepGate({ inFlight, locked, via, accountLive }) {
+function perStepGate({ inFlight, locked, via, accountLive }: { inFlight: boolean; locked: boolean; via: CredentialPath | null; accountLive: boolean }): string | null {
   if (!inFlight) return 'not-in-flight';
   // The device path is not gated by the account-tier lock — a device/Standard vault keeps syncing under the lock.
   if (via === 'device') return null;
@@ -143,7 +182,7 @@ function perStepGate({ inFlight, locked, via, accountLive }) {
  * @param {()=>boolean} deps.isOnline
  * @param {(vaultId:string, ev:object)=>void} deps.onEvent
  */
-function makeSchedulerIo(deps) {
+function makeSchedulerIo(deps: SchedulerDeps): SchedulerIo & { hasAccount(): boolean } {
   const fx = makeRunEffects(deps.daemon);
   return {
     listConfigured: deps.listConfigured,
@@ -198,7 +237,7 @@ function makeSchedulerIo(deps) {
  *
  * `hub` exposes setRunning, recordOutcome and recordCondition({state,reason}).
  */
-function applySchedulerEvent(hub, vaultId, ev) {
+function applySchedulerEvent(hub: StatusHub, vaultId: string, ev: SchedulerEvent): void {
   const phase = ev && ev.phase;
   const reason = ev && ev.reason;
   if (reason === 'host-key-mismatch') { hub.recordOutcome(vaultId, { result: 'host-key-mismatch' }); return; }
@@ -210,7 +249,7 @@ function applySchedulerEvent(hub, vaultId, ev) {
     // `via` names the credential path this run took ('device' | 'account'), so the glance can say which.
     case 'running': hub.setRunning(vaultId, true, ev.via || null); return;
     case 'done': {
-      const o = ev.outcome || {};
+      const o: RunOutcome = ev.outcome || {};
       // `detail` is the bounded pair that lets the human line NAME the thing that failed (a file, a size the
       // server stated, the room the vault has left) instead of a generic "couldn't sync"; `retryAt` is when a
       // refused door will be tried again, so the wait can be said in words and keep counting down. Both are
@@ -248,7 +287,7 @@ function applySchedulerEvent(hub, vaultId, ev) {
 // The ratified persistent-vs-transient table. A persistent reason yields a live can't-run condition
 // (a non-green honest state); a transient one yields null (keep the last state). Exact reason->state
 // vocabulary is a presentation-layer concern; the persistent-vs-transient distinction is the anti-lie rule.
-function conditionForReason(phase, reason) {
+function conditionForReason(phase: string | undefined, reason: string | null | undefined): RunCondition | null {
   switch (reason) {
     case 'not-standard-or-removed':
     case 'bad-vault-name':   return { state: STATE.NEEDS_DECISION, reason: 'vault-unavailable' };
@@ -344,9 +383,9 @@ function conditionForReason(phase, reason) {
 // 'error', these should read as a calm retry at first but must NOT read that way forever: repeated, they
 // mean the vault simply is not syncing. The reasons that already have their own honest state — sign-in,
 // cannot-verify-yet, a host-key mismatch, a bad folder or an unavailable vault — are deliberately NOT here.
-const RETRYABLE_FAILURE_REASONS = new Set(['mint-failed', 'cred-send-failed', 'cred-refresh-failed', 'vault-list-unavailable', 'helper-unavailable', 'network', 'server-error', 'sync-server-unreachable']);
+const RETRYABLE_FAILURE_REASONS = new Set<string | undefined>(['mint-failed', 'cred-send-failed', 'cred-refresh-failed', 'vault-list-unavailable', 'helper-unavailable', 'network', 'server-error', 'sync-server-unreachable']);
 
-function isRetryableFailure(phase, reason) {
+function isRetryableFailure(phase: string, reason: string | undefined): boolean {
   if (phase === 'error') return reason !== 'host-key-mismatch'; // a dispatched run that failed (identity alert excluded)
   if (phase === 'paused' || phase === 'refused') return RETRYABLE_FAILURE_REASONS.has(reason);
   return false;
@@ -355,7 +394,7 @@ function isRetryableFailure(phase, reason) {
 // The failure a scheduler event stands for on the retry streak, or null when it is not one. A completed run whose
 // typed result says the door could not be reached is a failure like any other on the streak (it is NOT the
 // completion that ends one), carried under the endpoint reason so its escalation keeps naming the real cause.
-function streakFailureReason(ev) {
+function streakFailureReason(ev: SchedulerEvent): string | null {
   const phase = ev && ev.phase;
   const reason = ev && ev.reason;
   if (phase === 'done' && ev.outcome && ev.outcome.result === 'connect-failed') return 'sync-server-unreachable';
@@ -373,13 +412,17 @@ function streakFailureReason(ev) {
  * alert, never a retry).
  */
 class StatusSink {
-  constructor(hub, { errorThreshold = 3 } = {}) {
+  private readonly _hub: StatusHub;
+  private readonly _threshold: number;
+  private readonly _errors: Map<string, number>;
+
+  constructor(hub: StatusHub, { errorThreshold = 3 }: { errorThreshold?: number } = {}) {
     this._hub = hub;
     this._threshold = Math.max(1, errorThreshold | 0);
     this._errors = new Map(); // vaultId -> consecutive failure count (dispatched OR pre-dispatch)
   }
 
-  apply(vaultId, ev) {
+  apply(vaultId: string, ev: SchedulerEvent): void {
     const phase = ev && ev.phase;
     const reason = streakFailureReason(ev);
     if (phase === 'done' && reason == null) this._errors.set(vaultId, 0); // a completed run ends the failure streak
@@ -410,4 +453,4 @@ class StatusSink {
   }
 }
 
-module.exports = { makeRunEffects, makeVerifyEligible, makeSession, makeSchedulerIo, perStepGate, applySchedulerEvent, conditionForReason, streakFailureReason, StatusSink };
+export { makeRunEffects, makeVerifyEligible, makeSession, makeSchedulerIo, perStepGate, applySchedulerEvent, conditionForReason, streakFailureReason, StatusSink };

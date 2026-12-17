@@ -45,7 +45,7 @@
  * Pure orchestration over injected IO, so every invariant is unit-testable with no Electron or network.
  */
 
-import type { RunState } from '../utils/state-db';
+import type { RunStateEntry } from '../utils/run-state-snapshot';
 import type { VaultSpace } from '../utils/vault-space';
 import type { CredentialPath } from './mint-path';
 import type { OutcomeDetail } from './sync-status-model';
@@ -56,7 +56,7 @@ export interface RunOutcome {
   ran?: boolean | undefined;
   result?: string | null | undefined;
   code?: number | null | undefined;
-  refused?: string | undefined;
+  refused?: string | null | undefined;
   reason?: string | null | undefined;
   error?: string | undefined;
   resyncRequired?: boolean | null | undefined;
@@ -77,6 +77,8 @@ export interface SchedulerEvent {
   sub?: string | null;
   installed?: string | null;
   folders?: string[] | undefined;
+  /** Added by the app to a 'running' event: the identity the run uses. */
+  via?: CredentialPath | null;
 }
 
 /** The immediate answer to a request. */
@@ -137,20 +139,20 @@ interface HelperAnswer extends Verdict {
 export interface SchedulerIo {
   listConfigured(): ConfiguredVault[] | null;
   /** null means the vault never ran, 'unknown' that it cannot be told. */
-  runState?(vaultId: string): Pick<RunState, 'lastResult' | 'resyncRequired'> | 'unknown' | null;
+  runState?(vaultId: string): RunStateEntry | 'unknown' | null;
   /** Missing fields mean the state is uncertain, and nothing is dispatched. */
   session?(): Partial<SessionState> | null;
   verifyEligible(vaultId: string): Promise<Eligibility | null>;
-  resolveFolder?(cfg: ConfiguredVault): Promise<FolderAnswer | null>;
+  resolveFolder?: ((cfg: ConfiguredVault) => Promise<FolderAnswer | null>) | undefined;
   secureFolder(localFolder: string): Verdict | Promise<Verdict>;
   classify(localFolder: string): Verdict;
   helperReady?(): Promise<HelperAnswer | null>;
   probeEndpoint?(): Promise<Verdict | null>;
   vaultSpace?(vaultId: string): Promise<VaultSpace | null>;
-  vaultHasPassword?(vaultId: string): boolean;
+  vaultHasPassword?: ((vaultId: string) => boolean) | undefined;
   credentialPath?(vaultId: string): CredentialPath | null;
   refreshCred(vaultId: string): Promise<HelperAnswer | null>;
-  confirmFirstUpload?(ask: { vaultId: string; kind: 'repair' | 'initial' }): Promise<boolean>;
+  confirmFirstUpload?: ((ask: { vaultId: string; kind: 'repair' | 'initial' }) => Promise<boolean>) | undefined;
   runSync(spec: RunSpec): Promise<RunOutcome | null>;
   runResync(spec: RunSpec): Promise<RunOutcome | null>;
   onEvent?(vaultId: string, event: SchedulerEvent): void;

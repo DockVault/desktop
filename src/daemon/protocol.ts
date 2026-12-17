@@ -30,25 +30,25 @@ export interface SyncRunSpec {
   resync?: boolean;
 }
 
-/** Main to the daemon. */
+/** Main to the daemon. The ids of the requests main starts are numbers; the daemon's own request ids are text. */
 export type ParentMessage =
   | {
       type: 'init';
       dir: string;
       /** The database key. Absent means the daemon runs without an encrypted store. */
       dbk?: Uint8Array | null;
-      keyReason?: string;
-      rclone?: { bin: string; version?: string | null; sha256?: string | null };
+      keyReason?: string | null;
+      rclone?: { bin: string; version?: string | null; sha256?: string | null } | null;
     }
   | { type: 'ping'; t: number }
-  | { type: 'sync-status'; id: string }
-  | { type: 'sftp-cred'; id: string; bundle?: SftpCredBundle }
-  | { type: 'sftp-cred-clear'; id: string }
+  | { type: 'sync-status'; id: number }
+  | { type: 'sftp-cred'; id: number; bundle?: SftpCredBundle }
+  | { type: 'sftp-cred-clear'; id: number }
   | { type: 'need-sftp-cred-result'; id: string; ok?: boolean; reason?: string | null }
-  | { type: 'run-state'; id: string; vaults?: unknown[] }
-  | { type: 'sync-run'; id: string; spec?: Partial<SyncRunSpec> }
-  | { type: 'sync-forget'; id: string; vault?: string }
-  | { type: 'zk-lock'; id: string }
+  | { type: 'run-state'; id: number; vaults?: unknown[] }
+  | { type: 'sync-run'; id: number; spec?: Partial<SyncRunSpec> }
+  | { type: 'sync-forget'; id: number; vault?: string }
+  | { type: 'zk-lock'; id: number }
   | { type: 'shutdown' };
 
 /** A vault's last run, or null when it never ran, or 'unknown' when it cannot be told. */
@@ -66,14 +66,14 @@ export type ChildMessage =
   | { type: 'hello' }
   | { type: 'ready'; encrypted: boolean; reason?: string }
   | { type: 'pong'; t: number }
-  | { type: 'sync-status'; id: string; ok: boolean; version?: string | null; sub?: string; installed?: string | null; pinned?: string | null }
-  | { type: 'sftp-cred-ack'; id: string; ok: boolean; sub?: string; installed?: string | null; pinned?: string | null }
+  | { type: 'sync-status'; id: number; ok: boolean; version?: string | null; sub?: string; installed?: string | null; pinned?: string | null }
+  | { type: 'sftp-cred-ack'; id: number; ok: boolean; sub?: string; installed?: string | null; pinned?: string | null }
   | { type: 'need-sftp-cred'; id: string; vault: string }
-  | { type: 'sync-forget-result'; id: string; ok: boolean }
-  | { type: 'run-state-result'; id: string; states: Record<string, RunStateEntry> }
+  | { type: 'sync-forget-result'; id: number; ok: boolean }
+  | { type: 'run-state-result'; id: number; states: Record<string, RunStateEntry> }
   | {
       type: 'sync-run-result';
-      id: string;
+      id: number;
       ok: boolean;
       ran?: boolean | undefined;
       result?: string | null | undefined;
@@ -89,6 +89,6 @@ export type ChildMessage =
       errorSub?: string | null;
     }
   | ({ type: 'sync-progress'; vault: string } & ProgressCounts)
-  | { type: 'zk-locked'; id: string }
+  | { type: 'zk-locked'; id: number }
   | { type: 'bye' }
   | { type: 'error'; op: string };

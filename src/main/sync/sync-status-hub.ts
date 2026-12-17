@@ -16,8 +16,9 @@
  */
 
 import * as model from './sync-status-model';
-import type { OutcomeDetail, SyncState, SyncStatus, TransferProgress, VaultCondition } from './sync-status-model';
+import type { OutcomeDetail, SyncState, SyncStatus, TransferProgress, VaultCondition, VaultState } from './sync-status-model';
 import type { CredentialPath } from './mint-path';
+import type { DaemonManager } from '../ipc/daemon-manager';
 
 /** The transfer numbers a helper reports. Each is checked before use. */
 export interface ProgressReport {
@@ -30,17 +31,8 @@ export interface ProgressReport {
   fileProgress?: unknown;
 }
 
-/** The parts of the helper's messages the hub reads. */
-export interface HelperMessage extends ProgressReport {
-  reason?: unknown;
-  encrypted?: unknown;
-  vault?: string;
-}
-
 /** The supervised helper, as far as the hub listens to it. */
-export interface HelperEvents {
-  on(event: string, listener: (message?: HelperMessage) => void): unknown;
-}
+export type HelperEvents = Pick<DaemonManager, 'on'>;
 
 /** Something a person has to act on. */
 export type MustActItem =
@@ -69,7 +61,7 @@ export interface OutcomeReport {
 
 /** A dispatch that was refused, paused or skipped for a lasting reason. */
 export interface ConditionReport {
-  state?: SyncState | undefined;
+  state?: VaultState | undefined;
   reason?: string | null | undefined;
   sub?: string | null | undefined;
   installed?: string | null | undefined;

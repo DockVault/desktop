@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The single source of the one completion answer a deliberate "Sync now" press earns. Pure (no Notification,
  * no Electron), so every phase/reason maps to exactly one honest line and is unit-tested per reason.
@@ -17,13 +15,26 @@
  * The wording is provisional and is finalized with the rest of the human copy; the one-source structure is not.
  */
 
-const { conditionForReason } = require('../ipc/scheduler-io');
-const { STATE, OUTCOME_STATE } = require('./sync-status-model');
-const { reasonSentence, waitWords } = require('../views/tray-presentation');
+import { conditionForReason } from '../ipc/scheduler-io';
+import { STATE, OUTCOME_STATE } from './sync-status-model';
+import { reasonSentence, waitWords } from '../views/tray-presentation';
+import type { SentenceOptions } from '../views/tray-presentation';
+import type { SchedulerEvent } from './sync-scheduler';
+
+/** The scheduler's answer to a press (sync-scheduler.ts RequestVerdict). */
+export interface PressVerdict {
+  accepted: boolean;
+  reason?: string;
+  retryInMs?: number | undefined;
+  cause?: string | undefined;
+}
+
+/** The one toast a press earns, or nothing when the person declined it themselves. */
+export type ManualAnswer = { silent?: undefined; body: string | null } | { silent: true; body?: undefined };
 
 // A resolved per-vault (state, reason) -> the manual completion line. Shares the reason vocabulary with the
 // tray so the toast and the glance stay one source.
-function bodyForConditionReason(reason, name, opts = {}) {
+function bodyForConditionReason(reason: string, name: string, opts: Omit<SentenceOptions, 'name'> = {}): string {
   // The reasons that can name a file, a stated size, the room a vault has left, or a wait get their sentence
   // from the ONE copy source the tray and the Computers card also read, so a press is answered with exactly
   // what the glance says — never a second, vaguer version of the same failure.
@@ -92,7 +103,7 @@ function bodyForConditionReason(reason, name, opts = {}) {
   }
 }
 
-function manualCompletionBody(ev, name) {
+function manualCompletionBody(ev: SchedulerEvent, name: string): ManualAnswer {
   const phase = ev && ev.phase;
   const reason = ev && ev.reason;
   const result = ev && ev.outcome && ev.outcome.result;
@@ -107,7 +118,7 @@ function manualCompletionBody(ev, name) {
 
   // A run that HAPPENED — classify its typed outcome through the sink's OUTCOME_STATE table.
   if (phase === 'done' || phase === 'error') {
-    const mapped = OUTCOME_STATE[result] || OUTCOME_STATE[reason] || null;
+    const mapped = OUTCOME_STATE[result ?? ''] || OUTCOME_STATE[reason ?? ''] || null;
     if (mapped && mapped.state === STATE.UP_TO_DATE) return { body: `${name} is up to date — safe to work offline.` };
     // The run's own detail (which file, which stated size, the vault's room) and its back-off time travel with
     // it, so the press earns the SPECIFIC sentence and not the generic version of it.
@@ -144,7 +155,7 @@ function manualCompletionBody(ev, name) {
  * status asks for it, lets DockVault try at once; otherwise waiting is what helps, not a fresh credential.
  * Returns null for an accepted verdict (nothing to say yet: the run's own outcome is the answer).
  */
-function turnedAwayBody(verdict, name) {
+function turnedAwayBody(verdict: PressVerdict | null | undefined, name: string): string | null {
   if (!verdict || verdict.accepted !== false) return null;
   const wait = waitWords(verdict.retryInMs);
   switch (verdict.reason) {
@@ -163,4 +174,4 @@ function turnedAwayBody(verdict, name) {
   }
 }
 
-module.exports = { manualCompletionBody, bodyForConditionReason, turnedAwayBody, waitWords };
+export { manualCompletionBody, bodyForConditionReason, turnedAwayBody, waitWords };

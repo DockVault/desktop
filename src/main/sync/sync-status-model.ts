@@ -45,6 +45,9 @@ const STATE = Object.freeze({
 
 export type SyncState = (typeof STATE)[keyof typeof STATE];
 
+/** The states one vault can be in. 'not-configured' is only ever the whole picture. */
+export type VaultState = Exclude<SyncState, 'not-configured'>;
+
 /** The numbers behind a "Syncing…" line. Never a path. */
 export interface TransferProgress {
   files: number | null;
@@ -67,7 +70,7 @@ export interface OutcomeDetail {
 
 /** A live reason a vault cannot run right now. */
 export interface VaultCondition {
-  state: SyncState;
+  state: VaultState;
   reason: string | null;
   sub?: string | null;
   installed?: string | null;
@@ -90,7 +93,7 @@ export interface VaultSignals {
 
 interface VaultFace {
   vault: string;
-  state: SyncState;
+  state: VaultState;
   reason: string | null;
   sub?: string | null;
   installed?: string | null;
@@ -189,7 +192,7 @@ const LABEL: Readonly<Record<SyncState, string>> = Object.freeze({
  * host key that simply cannot be verified yet (an older server without the endpoint) is a calm
  * paused state, not a problem.
  */
-const OUTCOME_STATE: Readonly<Record<string, { state: SyncState; reason?: string }>> = Object.freeze({
+const OUTCOME_STATE: Readonly<Record<string, { state: VaultState; reason?: string }>> = Object.freeze({
   'ok': { state: STATE.UP_TO_DATE },
   'resync-ok': { state: STATE.UP_TO_DATE },
   'conflict-keep-both': { state: STATE.NEEDS_DECISION, reason: 'conflict-keep-both' },

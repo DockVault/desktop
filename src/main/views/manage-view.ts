@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The "Computers" view — the in-app account view of every computer registered to sync, the vaults each one
  * syncs, and the actions that end a sync: as one testable module over injected io.
@@ -39,26 +37,98 @@
  * a confirmation is 'indeterminate': nothing local changes, and the page says the change could not be confirmed.
  */
 
-const { toDisplayAddress, addressWithAscii } = require('../core/host-name');
-const { formatSftpEndpoint, displaySftpEndpoint } = require('../network/sftp-endpoint');
+import type { Computer, IdentityStatus, ManageModel, ManageRequest, ManageResult, VaultCard, VaultStanding } from '../../preload/types';
+import { toDisplayAddress, addressWithAscii } from '../core/host-name';
+import type { MyGrant } from '../device/device-grant';
+import { formatSftpEndpoint, displaySftpEndpoint } from '../network/sftp-endpoint';
+import type { SftpEndpoint } from '../network/sftp-endpoint';
+import type { CredentialPath } from '../sync/mint-path';
+import type { SyncStatus, VaultStatus } from '../sync/sync-status-model';
+
+/** A registered computer as the server's device list gives it. */
+export interface ServerDevice {
+  device_id?: unknown;
+  label?: unknown;
+  is_active?: unknown;
+  created_at?: string | null;
+  last_seen?: string | null;
+  expires_at?: string | null;
+}
+
+/** A sync set up on this computer. */
+export interface ConfiguredSync {
+  vaultId: string;
+  vaultName?: string | null;
+  localFolder: string;
+  enabled?: boolean;
+}
+
+export interface Endpoints {
+  serverHost: string;
+  sftp: SftpEndpoint | null;
+}
+
+interface ServerAnswer {
+  ok: boolean;
+  reason?: string;
+}
+
+/** Every side effect of the view. The comment on createManageView says what each one does. */
+export interface ManageViewIo {
+  signedIn(): boolean;
+  listDevices(): Promise<{ ok: boolean; devices?: ServerDevice[]; reason?: string } | null>;
+  myIdentity(): { status: IdentityStatus; deviceId: string | null } | null;
+  myGrants(): Promise<{ ok: true; grants: MyGrant[] } | { ok: false; reason: string } | null>;
+  grantRecord(): { status: 'ok' | 'absent' | 'unreadable'; has(vaultId: string): boolean } | null;
+  configured(): ConfiguredSync[];
+  liveStatus(): Pick<SyncStatus, 'vaults'>;
+  reasonText(live: VaultStatus, name: string | null): string | null;
+  endpoint(): Endpoints;
+  remotePathFor(vaultId: string, via: CredentialPath, vaultName: string | null): string | null;
+  revokeGrant(deviceId: string, vaultId: string): Promise<ServerAnswer | null>;
+  revokeDevice(deviceId: string): Promise<ServerAnswer | null>;
+  deleteDevice(deviceId: string): Promise<ServerAnswer | null>;
+  relocateFolder(vaultId: string): void;
+  dropLocalVault(vaultId: string): void;
+  dropLocalIdentity(): void;
+  syncNow(vaultId: string): { accepted: boolean; reason?: string; retryInMs?: number; cause?: string } | null | undefined;
+  afterChange(): void;
+}
+
+interface CardInput {
+  vaultId: string;
+  name: string | null;
+  grantedAt: string | null;
+  granted: boolean;
+  cfg: ConfiguredSync | null;
+  live: VaultStatus | null;
+}
+
+interface CardContext {
+  where: ReturnType<typeof endpointForPage>;
+  identityStatus: IdentityStatus;
+  recorded: (vaultId: string) => boolean | null;
+  io: ManageViewIo;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isUuid = (v) => typeof v === 'string' && UUID.test(v);
+const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 // A device id is the server's opaque identifier: one bounded, path-safe segment (the client never assumes
 // its format — see device-secret-store.js), compared exactly as the server returned it.
 const DEVICE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
-const isDeviceId = (v) => typeof v === 'string' && DEVICE_ID.test(v);
+const isDeviceId = (v: unknown): v is string => typeof v === 'string' && DEVICE_ID.test(v);
 
 // The server and the SFTP address for the page. io.endpoint() hands over the ASCII forms, as saved; each is
 // shown readable, followed by its ASCII form whenever the two differ ("τεστ:2322 (xn--qxa2abc:2322)"): the page
 // says which server this computer syncs with, so a name that only looks like another one must not pass for it.
 // `remote` is the SFTP address (the server's when none is saved); a vault's remote path is written after the
 // readable form, and the ASCII form follows the whole ("τεστ:2322/DockVault/x (xn--qxa2abc:2322)").
-function endpointForPage(ep) {
+function endpointForPage(ep: Endpoints | null): { server: string; remote: string; remoteShown: string; asciiNote: string } {
+  const sftp = ep && ep.sftp ? ep.sftp : null;
   const serverAscii = ep && typeof ep.serverHost === 'string' ? ep.serverHost : '';
-  const sftpAscii = ep && ep.sftp ? formatSftpEndpoint(ep.sftp) : '';
+  const sftpAscii = sftp ? formatSftpEndpoint(sftp) : '';
   const remoteAscii = sftpAscii || serverAscii;
-  const remoteShown = sftpAscii ? displaySftpEndpoint(ep.sftp) : toDisplayAddress(serverAscii);
+  const remoteShown = sftp && sftpAscii ? displaySftpEndpoint(sftp) : toDisplayAddress(serverAscii);
   const asciiNote = remoteShown !== remoteAscii ? ` (${remoteAscii})` : '';
   return { server: addressWithAscii(serverAscii), remote: remoteShown + asciiNote, remoteShown, asciiNote };
 }
@@ -69,7 +139,7 @@ function endpointForPage(ep) {
 //   'withdrawn'   recorded here, no longer granted: held
 //   'removed'     recorded here, and this computer has no identity for this server: held
 //   'identity'    this computer's identity is in a problem state (stale, unreadable, elsewhere, no store): held
-function standingOf({ granted, recorded, identityStatus }) {
+function standingOf({ granted, recorded, identityStatus }: { granted: boolean; recorded: boolean; identityStatus: IdentityStatus }): VaultStanding {
   if (granted) return 'device';
   if (identityStatus === 'ok') return recorded ? 'withdrawn' : 'account';
   if (identityStatus === 'absent') return recorded ? 'removed' : 'account';
@@ -95,46 +165,47 @@ function standingOf({ granted, recorded, identityStatus }) {
  *   syncNow(vaultId)           -> the scheduler's verdict on the request: { accepted: true } | { accepted: false, reason, retryInMs? }
  *   afterChange()              -> refresh whatever reads the config / identity
  */
-function createManageView(io) {
-  let inFlightModel = null; // one model build at a time: a second read while one runs shares its answer
+function createManageView(io: ManageViewIo): { model: () => Promise<ManageModel>; act: (action: Partial<ManageRequest> | null | undefined) => Promise<ManageResult> } {
+  let inFlightModel: Promise<ManageModel> | null = null; // one model build at a time: a second read while one runs shares its answer
   let actInFlight = false;  // one action at a time
 
-  function model() {
+  function model(): Promise<ManageModel> {
     if (inFlightModel) return inFlightModel;
     inFlightModel = buildModel().finally(() => { inFlightModel = null; });
     return inFlightModel;
   }
 
-  async function buildModel() {
+  async function buildModel(): Promise<ManageModel> {
     if (!io.signedIn()) return { kind: 'sign-in' };
     const dev = await io.listDevices();
     if (!dev || !dev.ok) return { kind: dev && dev.reason === 'too-old' ? 'unsupported' : (dev && dev.reason === 'auth' ? 'sign-in' : 'unavailable'), reason: (dev && dev.reason) || 'unavailable' };
-    const me = safe(() => io.myIdentity(), null) || { status: 'unreadable', deviceId: null };
+    const me = safe(() => io.myIdentity(), null) || { status: 'unreadable' as const, deviceId: null };
     const myId = isDeviceId(me.deviceId) ? me.deviceId : null; // known for a live identity and for a retired/unreadable one whose meta still reads
     const identityOk = me.status === 'ok' && !!myId;
-    const record = safe(() => io.grantRecord(), null) || { status: 'unreadable', has: () => false };
-    const recorded = (vaultId) => (record.status === 'ok' ? !!record.has(vaultId) : record.status === 'unreadable' ? null : false);
+    const record = safe(() => io.grantRecord(), null) || { status: 'unreadable' as const, has: () => false };
+    const recorded = (vaultId: string): boolean | null => (record.status === 'ok' ? !!record.has(vaultId) : record.status === 'unreadable' ? null : false);
     const configured = safe(() => io.configured(), []);
     const live = safe(() => io.liveStatus(), { vaults: [] });
     const liveById = new Map((live.vaults || []).map((v) => [v.vault, v]));
-    const liveFor = (id) => liveById.get(id) || liveById.get(String(id).toLowerCase()) || null;
+    const liveFor = (id: string): VaultStatus | null => liveById.get(id) || liveById.get(String(id).toLowerCase()) || null;
     const where = endpointForPage(safe(() => io.endpoint(), { serverHost: '', sftp: null }));
-    const mk = (args) => card({ ...args, where, identityStatus: me.status, recorded, io });
+    const mk = (args: CardInput): VaultCard => card({ ...args, where, identityStatus: me.status, recorded, io });
 
     // This computer's vault cards: every grant the server lists for this device, joined with the local
     // configuration; plus configured vaults without an active grant, labelled by their standing.
-    let myVaults = null;
-    let myGrantsReason = null;
+    let myVaults: VaultCard[] | null = null;
+    let myGrantsReason: string | null = null;
     if (identityOk) {
       const g = await io.myGrants();
       if (g && g.ok) {
-        const grantedIds = new Set();
+        const grantedIds = new Set<string>();
         myVaults = [];
         for (const gr of g.grants) {
-          if (!isUuid(gr.vaultId)) continue;
-          grantedIds.add(gr.vaultId.toLowerCase());
-          const cfg = configured.find((c) => c.vaultId && c.vaultId.toLowerCase() === gr.vaultId.toLowerCase()) || null;
-          myVaults.push(mk({ vaultId: cfg ? cfg.vaultId : gr.vaultId, name: gr.name || (cfg && cfg.vaultName) || null, grantedAt: gr.grantedAt || null, granted: true, cfg, live: liveFor(gr.vaultId) }));
+          const grantId = gr.vaultId;
+          if (!isUuid(grantId)) continue;
+          grantedIds.add(grantId.toLowerCase());
+          const cfg = configured.find((c) => c.vaultId && c.vaultId.toLowerCase() === grantId.toLowerCase()) || null;
+          myVaults.push(mk({ vaultId: cfg ? cfg.vaultId : grantId, name: gr.name || (cfg && cfg.vaultName) || null, grantedAt: gr.grantedAt || null, granted: true, cfg, live: liveFor(grantId) }));
         }
         for (const cfg of configured) {
           if (!cfg.vaultId || grantedIds.has(cfg.vaultId.toLowerCase())) continue;
@@ -147,8 +218,8 @@ function createManageView(io) {
 
     // The configured vaults as cards without a grant list behind them: what this computer shows when its identity
     // is not live (each labelled by its standing), and the local block's content when it is not listed at all.
-    const configuredCards = () => configured.map((cfg) => mk({ vaultId: cfg.vaultId, name: cfg.vaultName || null, grantedAt: null, granted: false, cfg, live: liveFor(cfg.vaultId) }));
-    const computers = (dev.devices || []).map((d) => {
+    const configuredCards = (): VaultCard[] => configured.map((cfg) => mk({ vaultId: cfg.vaultId, name: cfg.vaultName || null, grantedAt: null, granted: false, cfg, live: liveFor(cfg.vaultId) }));
+    const computers = (dev.devices || []).map((d): Computer => {
       const id = typeof d.device_id === 'string' ? d.device_id : '';
       const isThis = !!(myId && id === myId);
       return {
@@ -167,13 +238,13 @@ function createManageView(io) {
       };
     });
     // This computer first, then active computers, then revoked ones; each group by label.
-    computers.sort((a, b) => (b.isThis - a.isThis) || (b.isActive - a.isActive) || a.label.localeCompare(b.label));
+    computers.sort((a, b) => (Number(b.isThis) - Number(a.isThis)) || (Number(b.isActive) - Number(a.isActive)) || a.label.localeCompare(b.label));
 
     // The local side when this computer is NOT one of the listed, identity-live computers: no identity here (the
     // vaults sync through the sign-in, or are held as removed), an identity in a problem state, or an identity
     // the server no longer lists. The configured vaults must stay reachable (Stop syncing, Sync now) in every case.
     const listed = computers.some((c) => c.isThis);
-    let local = null;
+    let local: Extract<ManageModel, { kind: 'ok' }>['local'] = null;
     if (!listed) local = { status: identityOk ? 'not-listed' : me.status, vaults: myVaults || configuredCards() };
     return {
       kind: 'ok',
@@ -185,12 +256,12 @@ function createManageView(io) {
     };
   }
 
-  function card({ vaultId, name, grantedAt, granted, cfg, live, where, identityStatus, recorded, io: o }) {
+  function card({ vaultId, name, grantedAt, granted, cfg, live, where, identityStatus, recorded, io: o }: CardInput & CardContext): VaultCard {
     const rec = recorded(vaultId);
     const standing = standingOf({ granted, recorded: rec === true, identityStatus });
-    const via = granted ? 'device' : 'account';
+    const via: CredentialPath = granted ? 'device' : 'account';
     const remoteVia = live && live.via ? live.via : via;
-    let remotePath = null;
+    let remotePath: string | null;
     try { remotePath = o.remotePathFor(vaultId, remoteVia, name || (cfg && cfg.vaultName) || null); } catch { remotePath = null; }
     return {
       vaultId,
@@ -215,13 +286,13 @@ function createManageView(io) {
    * answer changes nothing here). One action at a time.
    * @returns {Promise<{ ok: boolean, reason?: string }>}
    */
-  async function act(action) {
+  async function act(action: Partial<ManageRequest> | null | undefined): Promise<ManageResult> {
     if (actInFlight) return { ok: false, reason: 'busy' };
     actInFlight = true;
     try { return await doAct(action); } finally { actInFlight = false; }
   }
 
-  async function doAct(action) {
+  async function doAct(action: Partial<ManageRequest> | null | undefined): Promise<ManageResult> {
     const kind = action && action.kind;
     const deviceId = action && action.deviceId;
     const vaultId = action && action.vaultId;
@@ -256,13 +327,13 @@ function createManageView(io) {
       }
       case 'stop-sync': {
         if (!isUuid(vaultId)) return { ok: false, reason: 'bad-request' };
-        try { io.dropLocalVault(vaultId); } catch (e) { return { ok: false, reason: e && e.code === 'CONFIG_UNREADABLE' ? 'config-unreadable' : 'refused' }; }
+        try { io.dropLocalVault(vaultId); } catch (e) { return { ok: false, reason: (e as { code?: unknown } | null)?.code === 'CONFIG_UNREADABLE' ? 'config-unreadable' : 'refused' }; }
         try { io.afterChange(); } catch { /* best-effort */ }
         return { ok: true };
       }
       case 'sync-now': {
         if (!isUuid(vaultId)) return { ok: false, reason: 'bad-request' };
-        let verdict;
+        let verdict: ReturnType<ManageViewIo['syncNow']>;
         try { verdict = io.syncNow(vaultId); } catch { return { ok: false, reason: 'refused' }; }
         // The scheduler's immediate answer on the request: turned away by the "Sync now" cooldown or by the
         // vault's refusal back-off (nothing minted) — the page says so, with how long until the next is allowed.
@@ -295,6 +366,6 @@ function createManageView(io) {
   return { model, act };
 }
 
-function safe(fn, fallback) { try { const v = fn(); return v == null ? fallback : v; } catch { return fallback; } }
+function safe<T, F>(fn: () => T, fallback: F): NonNullable<T> | F { try { const v = fn(); return v == null ? fallback : v; } catch { return fallback; } }
 
-module.exports = { createManageView, isUuid, isDeviceId, standingOf };
+export { createManageView, isUuid, isDeviceId, standingOf };

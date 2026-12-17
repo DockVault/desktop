@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The Troubleshoot view: a list of checks, and for the chosen one a picture of what is set up plus a live
  * probe run from this computer right now. The page is a plain renderer of what a check hands back — facts
@@ -18,9 +16,47 @@
  * a bug is never read as "your connection is down".
  */
 
-const { formatSftpEndpoint, displaySftpEndpoint } = require('../network/sftp-endpoint');
-const { toDisplayHost } = require('../core/host-name');
-const { apiIsGreen, failedVerify } = require('../core/setup-verify');
+import type { TroubleshootCheck, TroubleshootLeg, TroubleshootPicture, TroubleshootResult, TroubleshootVerdict } from '../../preload/types';
+import { formatSftpEndpoint, displaySftpEndpoint } from '../network/sftp-endpoint';
+import type { SftpEndpoint } from '../network/sftp-endpoint';
+import { toDisplayHost } from '../core/host-name';
+import { apiIsGreen, failedVerify } from '../core/setup-verify';
+import type { ApiProbe, SftpProbe, VerifyResult } from '../core/setup-verify';
+
+/** The server setting in force, as far as this view reads it. */
+export interface ServerState {
+  status: string;
+  origin: string | null;
+  sftp: SftpEndpoint | null;
+  envOverrides?: boolean;
+}
+
+/** A folder this computer syncs, and where it is expected. */
+export interface SyncedFolder {
+  vaultId: string;
+  name: string;
+  folder: string;
+}
+
+/** What the checks read and reach. None of it writes anything. */
+export interface TroubleshootIo {
+  serverState(): ServerState | null;
+  verify(fields: { input: string; sftp: string }): Promise<Partial<VerifyResult> | null>;
+  syncedFolders?(): Partial<SyncedFolder>[] | null;
+  inspectFolder?(folder: string, vaultId: string): Promise<{ kind: string } | null>;
+}
+
+/** One entry of the registry. */
+export interface Check extends TroubleshootCheck {
+  describe(io: TroubleshootIo): TroubleshootPicture;
+  probe(io: TroubleshootIo): Promise<TroubleshootResult>;
+}
+
+interface Hints {
+  change: string;
+  add: string;
+  landing: string;
+}
 
 const LEG_SERVER = 'Server';
 const LEG_SFTP = 'File transfer (SFTP)';
@@ -28,7 +64,7 @@ const ADMIN = 'whoever runs your server';
 // Where a fix leads. The saved addresses are changed from the setup screen; an address forced by the
 // environment variable cannot be changed there, and the sentences must not send a person to a door that
 // is not offered.
-const HINTS = {
+const HINTS: { saved: Hints; env: Hints } = {
   saved: { change: 'Use Change server… to enter it again.', add: 'Use Change server… to add one.', landing: 'use Change server… to enter the address it lands on.' },
   env: { change: "The address comes from the DOCKVAULT_SERVER environment variable, so it can't be changed here.", add: "The address comes from the DOCKVAULT_SERVER environment variable, so one can't be added here.", landing: "the address comes from the DOCKVAULT_SERVER environment variable, so it can't be changed here." },
 };
@@ -36,7 +72,7 @@ const HINTS = {
 // --- Words -------------------------------------------------------------------------------------------
 
 // The SFTP address a leg names, readable, with the ASCII form beside it when the verify says the two differ.
-function endpointText(leg) {
+function endpointText(leg: Partial<SftpProbe> | null | undefined): string {
   if (!leg || !leg.host) return 'that address';
   const h = leg.host.includes(':') ? `[${leg.host}]` : leg.host;
   const ascii = typeof leg.ascii === 'string' && leg.ascii && leg.ascii !== leg.host ? ` (${leg.ascii}:${leg.port})` : '';
@@ -44,9 +80,9 @@ function endpointText(leg) {
 }
 
 // The server leg, as what happened and what to do. Only the host of the normalised origin is ever named.
-function apiSentence(api, hints = HINTS.saved) {
+function apiSentence(api: ApiProbe | null | undefined, hints = HINTS.saved): string {
   const host = (api && api.host) || 'the server';
-  switch (api && api.kind) {
+  switch (api?.kind) {
     case 'ok': return api.from && api.from !== host ? `${api.from} sent DockVault to ${host}, which answered as a DockVault server.` : `${host} answered as a DockVault server.`;
     case 'degraded': return `${host} answered as a DockVault server, but it reports a problem on its side. Signing in may still work; if it doesn't, ask ${ADMIN}.`;
     case 'unreachable': return `Nothing answered at ${host}. Check that this computer is online and the server is up, and that nothing between them (a firewall, a VPN) is in the way.`;
@@ -63,7 +99,7 @@ function apiSentence(api, hints = HINTS.saved) {
   }
 }
 
-function sftpSentence(sftp, hints = HINTS.saved) {
+function sftpSentence(sftp: SftpProbe | null | undefined, hints = HINTS.saved): string {
   const at = endpointText(sftp);
   switch (sftp && sftp.kind) {
     case 'ok': return `${at} answered as an SFTP server and proved it is who it says it is.`;
@@ -79,7 +115,7 @@ function sftpSentence(sftp, hints = HINTS.saved) {
   }
 }
 
-function syncSentence(kind) {
+function syncSentence(kind: string | null | undefined): string {
   switch (kind) {
     case 'supported': return 'This server can sync folders from this computer.';
     case 'unsupported': return "This server doesn't support syncing folders from a computer. You can still sign in and use your files in the app.";
@@ -90,21 +126,21 @@ function syncSentence(kind) {
 
 // The light for each leg: green only for a proven door, amber for a door that answered with a caveat of its
 // own (a server reporting a problem), grey for a door that is not needed, red for everything else.
-function apiState(api) {
+function apiState(api: ApiProbe): TroubleshootLeg['state'] {
   if (!apiIsGreen(api)) return 'bad';
   return api.kind === 'degraded' ? 'warn' : 'ok';
 }
-function sftpState(sftp) {
+function sftpState(sftp: SftpProbe): TroubleshootLeg['state'] {
   if (sftp.kind === 'ok') return 'ok';
   return sftp.kind === 'not-needed' ? 'skip' : 'bad';
 }
 
 // One sentence on the whole picture, from the two legs. It agrees with the leg sentences: "can't be reached"
 // only when nothing answered, "answered but not usable" when something did, and never green on a doubt.
-const API_SILENT = new Set(['unreachable', 'empty']);
-function verdictOf(verify) {
-  const api = verify.api || {};
-  const sftp = verify.sftp || {};
+const API_SILENT = new Set<string | undefined>(['unreachable', 'empty']);
+function verdictOf(verify: Partial<VerifyResult>): TroubleshootVerdict {
+  const api: Partial<ApiProbe> = verify.api || {};
+  const sftp: Partial<SftpProbe> = verify.sftp || {};
   const host = api.host || 'the server';
   if (api.kind === 'failed' || sftp.kind === 'failed') return { state: 'bad', text: "This check couldn't run, so it says nothing about your connection. Try again." };
   if (!apiIsGreen(api)) {
@@ -128,13 +164,13 @@ function verdictOf(verify) {
 
 // A host written in another script is shown readable, followed by the ASCII form the network uses, so the
 // address can be compared with either spelling a person was given.
-function withAsciiForm(text, asciiText) {
+function withAsciiForm(text: string, asciiText: string): string {
   return text !== asciiText ? `${text} (${asciiText})` : text;
 }
 
 // The saved origin as an address a person can compare with what they were given: always with its port, in
 // both spellings, so the "API port" is never implied; a plain-http loopback (a development server) says so.
-function addressText(origin) {
+function addressText(origin: string): string {
   try {
     const u = new URL(origin);
     const scheme = u.protocol === 'http:' ? 'http://' : '';
@@ -144,13 +180,13 @@ function addressText(origin) {
   } catch { return String(origin); }
 }
 
-function sftpAddressText(endpoint) {
+function sftpAddressText(endpoint: SftpEndpoint): string {
   return withAsciiForm(displaySftpEndpoint(endpoint), formatSftpEndpoint(endpoint));
 }
 
 const INTRO = "Tries both of your server's doors from this computer, without signing in: the server address (signing in, browsing) and the file transfer address (syncing folders).";
 
-const serverConnection = {
+const serverConnection: Check = {
   id: 'server-connection',
   title: 'Cannot connect to the server',
   describe(io) {
@@ -178,18 +214,18 @@ const serverConnection = {
     const state = safeState(io);
     if (!state.origin) return { id: this.id, ran: false, legs: [], notes: [], verdict: null };
     const hints = state.status === 'env' ? HINTS.env : HINTS.saved;
-    let verify;
+    let verify: Partial<VerifyResult> | null;
     try {
       verify = await io.verify({ input: state.origin, sftp: state.sftp ? formatSftpEndpoint(state.sftp) : '' });
       if (!verify || typeof verify !== 'object') verify = failedVerify();
     } catch { verify = failedVerify(); }
     const api = verify.api || { kind: 'failed' };
     const sftp = verify.sftp || { kind: 'failed', host: '', port: 0 };
-    const legs = [
+    const legs: TroubleshootLeg[] = [
       { id: 'api', label: LEG_SERVER, state: apiState(api), text: apiSentence(api, hints) },
       { id: 'sftp', label: LEG_SFTP, state: sftpState(sftp), text: sftpSentence(sftp, hints), detail: sftp.kind === 'ok' && sftp.fingerprint ? `Host key fingerprint ${sftp.fingerprint}` : '' },
     ];
-    const notes = [];
+    const notes: string[] = [];
     // The SFTP leg already says "not needed" when the server does not sync; saying it twice helps no one.
     const syncText = sftp.kind === 'not-needed' ? '' : syncSentence(verify.sync && verify.sync.kind);
     if (syncText) notes.push(syncText);
@@ -197,7 +233,7 @@ const serverConnection = {
   },
 };
 
-function safeState(io) {
+function safeState(io: TroubleshootIo): ServerState {
   try {
     const s = io.serverState();
     return s && typeof s === 'object' ? s : { status: 'unreadable', origin: null, sftp: null };
@@ -221,7 +257,7 @@ function safeState(io) {
  * expected. The channel is gated to this page and this window, the same as the Computers view, which shows
  * the same paths for the same reason.
  */
-const FOLDER_STATE = Object.freeze({
+const FOLDER_STATE: Readonly<Record<string, Pick<TroubleshootLeg, 'state' | 'text'>>> = Object.freeze({
   ok: { state: 'ok', text: 'Found, and it is the folder this vault syncs.' },
   'folder-missing': { state: 'bad', text: 'Not found. It may have been moved, renamed into a place DockVault has not looked, deleted, or be on a drive that is not plugged in.' },
   'folder-marker-missing': { state: 'bad', text: "A folder is there, but it is not this vault's - it does not carry the marker DockVault wrote. Nothing in it has been touched." },
@@ -230,11 +266,11 @@ const FOLDER_STATE = Object.freeze({
   'folder-ambiguous': { state: 'bad', text: 'More than one folder looks like this one - a copy was probably made. DockVault will not guess which is which.' },
   'not-checked': { state: 'idle', text: '' },
 });
-const folderProblem = (kind) => kind !== 'ok' && kind !== 'not-checked';
+const folderProblem = (kind: string): boolean => kind !== 'ok' && kind !== 'not-checked';
 
 const FOLDER_INTRO = 'Looks for each folder you sync on this computer, and says whether DockVault can still recognise it. Nothing is written or changed.';
 
-const folderMissing = {
+const folderMissing: Check = {
   id: 'folder-missing',
   title: 'A synced folder is missing',
   describe(io) {
@@ -256,15 +292,15 @@ const folderMissing = {
   async probe(io) {
     const folders = safeFolders(io);
     if (folders.length === 0) return { id: this.id, ran: false, legs: [], notes: [], verdict: null, action: null };
-    const legs = [];
-    const broken = [];
+    const legs: TroubleshootLeg[] = [];
+    const broken: SyncedFolder[] = [];
     for (const f of folders) {
-      let kind = 'not-checked';
+      let kind: string;
       try {
-        const r = await io.inspectFolder(f.folder, f.vaultId);
+        const r = await io.inspectFolder?.(f.folder, f.vaultId);
         kind = (r && typeof r.kind === 'string' && FOLDER_STATE[r.kind]) ? r.kind : 'not-checked';
       } catch { kind = 'not-checked'; }
-      const face = FOLDER_STATE[kind];
+      const face = FOLDER_STATE[kind] as Pick<TroubleshootLeg, 'state' | 'text'>;
       legs.push({ id: f.vaultId, label: f.name, state: face.state, text: face.text, detail: f.folder || '' });
       if (folderProblem(kind)) broken.push(f);
     }
@@ -276,7 +312,7 @@ const folderMissing = {
       : [];
     return {
       id: this.id, ran: true, legs, notes,
-      verdict: broken.length === 0
+      verdict: !first
         ? { state: 'ok', text: folders.length === 1 ? 'The folder you sync is where DockVault expects it.' : 'Every folder you sync is where DockVault expects it.' }
         : { state: 'bad', text: broken.length === 1 ? `DockVault cannot recognise the folder for ${first.name}.` : 'DockVault cannot recognise some of the folders you sync.' },
       action: first ? { kind: 'relocate-folder', vaultId: first.vaultId, label: `Find ${first.name}'s folder, or stop syncing it…` } : null,
@@ -286,7 +322,7 @@ const folderMissing = {
 
 // The synced folders as this computer has them: id, the vault's name, and where the folder is expected.
 // Never throws - a configuration that cannot be read is "nothing to look for", not a broken page.
-function safeFolders(io) {
+function safeFolders(io: TroubleshootIo): SyncedFolder[] {
   try {
     const list = typeof io.syncedFolders === 'function' ? io.syncedFolders() : [];
     if (!Array.isArray(list)) return [];
@@ -296,7 +332,7 @@ function safeFolders(io) {
   } catch { return []; }
 }
 
-const CHECKS = Object.freeze([serverConnection, folderMissing]);
+const CHECKS: readonly Check[] = Object.freeze([serverConnection, folderMissing]);
 
 // --- The view --------------------------------------------------------------------------------------------
 
@@ -306,32 +342,33 @@ const CHECKS = Object.freeze([serverConnection, folderMissing]);
  *   verify       the setup verify over the real network (setup-verify.js verifySetup with main's deps)
  * @param {{ checks?: ReadonlyArray<object> }} [options]  the registry; tests slot a check in here
  */
-function createTroubleshoot(io, { checks = CHECKS } = {}) {
+function createTroubleshoot(io: TroubleshootIo, { checks = CHECKS }: { checks?: readonly Check[] } = {}): { checks: () => TroubleshootCheck[]; describe: (id: unknown) => TroubleshootPicture | null; probe: (id: unknown) => Promise<TroubleshootResult | null> } {
   const byId = new Map(checks.map((c) => [c.id, c]));
-  const inFlight = new Map(); // one live probe per check at a time; a second ask joins the first
+  const inFlight = new Map<string, Promise<TroubleshootResult>>(); // one live probe per check at a time; a second ask joins the first
 
-  function find(id) { return typeof id === 'string' ? byId.get(id) || null : null; }
+  function find(id: unknown): Check | null { return typeof id === 'string' ? byId.get(id) || null : null; }
 
-  function list() { return checks.map((c) => ({ id: c.id, title: c.title })); }
+  function list(): TroubleshootCheck[] { return checks.map((c) => ({ id: c.id, title: c.title })); }
 
-  function describe(id) {
+  function describe(id: unknown): TroubleshootPicture | null {
     const check = find(id);
     if (!check) return null;
     try { return check.describe(io); } catch { return { id: check.id, title: check.title, intro: '', facts: [], legs: [], canProbe: false, note: "This check couldn't read what is set up.", action: null }; }
   }
 
-  function probe(id) {
+  function probe(id: unknown): Promise<TroubleshootResult | null> {
     const check = find(id);
     if (!check) return Promise.resolve(null);
-    if (inFlight.has(id)) return inFlight.get(id);
-    const p = (async () => {
+    const running = inFlight.get(check.id);
+    if (running) return running;
+    const p = (async (): Promise<TroubleshootResult> => {
       try { return await check.probe(io); } catch { return { id: check.id, ran: false, legs: [], notes: [], verdict: { state: 'bad', text: "This check couldn't run. Try again." } }; }
-    })().finally(() => inFlight.delete(id));
-    inFlight.set(id, p);
+    })().finally(() => inFlight.delete(check.id));
+    inFlight.set(check.id, p);
     return p;
   }
 
   return { checks: list, describe, probe };
 }
 
-module.exports = { createTroubleshoot, CHECKS, apiSentence, sftpSentence, syncSentence, verdictOf, apiState, sftpState, HINTS };
+export { createTroubleshoot, CHECKS, apiSentence, sftpSentence, syncSentence, verdictOf, apiState, sftpState, HINTS };

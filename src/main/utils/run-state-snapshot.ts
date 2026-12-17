@@ -15,11 +15,11 @@ export interface RunStateEntry {
   resyncRequired?: boolean | null;
 }
 
-export type RunStateFetch = (vaultIds: string[]) => Promise<{ ok: boolean; states?: Record<string, RunStateEntry | null> }>;
+export type RunStateFetch = (vaultIds: string[]) => Promise<{ ok: boolean; states?: Record<string, RunStateEntry | null | 'unknown'> }>;
 
 class RunStateSnapshot {
   private readonly _fetch: RunStateFetch | undefined;
-  private _states = new Map<string, RunStateEntry | null>(); // vaultId -> entry | null
+  private _states = new Map<string, RunStateEntry | null | 'unknown'>(); // vaultId -> entry | null
   private _fresh = false;      // did the LAST refresh succeed?
 
   /**
@@ -41,7 +41,7 @@ class RunStateSnapshot {
     try { res = (await this._fetch?.(ids)) ?? { ok: false }; } catch { res = { ok: false }; }
     if (res && res.ok) {
       const states = res.states || {};
-      const next = new Map<string, RunStateEntry | null>();
+      const next = new Map<string, RunStateEntry | null | 'unknown'>();
       for (const v of ids) next.set(v, Object.prototype.hasOwnProperty.call(states, v) ? (states[v] ?? null) : null);
       this._states = next;
       this._fresh = true;

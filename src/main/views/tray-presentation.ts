@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Compose the tray tooltip and the must-act menu items from the computed sync status and the current
  * lock phase. Pure and side-effect free — the Electron tray layer applies whatever this returns — so
@@ -18,11 +16,53 @@
  * with the rest of the human copy; the structure — one reachable action per unresolved item — is not.
  */
 
-const { STATE } = require('../sync/sync-status-model');
+import { STATE } from '../sync/sync-status-model';
+import type { OutcomeDetail, SyncStatus, TransferProgress, VaultStatus } from '../sync/sync-status-model';
+
+/** A vault's display name by its id: a function, or a plain map. */
+export type NameLookup = ((vaultId: string) => string | null | undefined) | Record<string, string | undefined> | null | undefined;
+
+/** One entry for the tray menu. */
+export interface TrayItem {
+  kind: ActionKind;
+  label: string;
+  vault?: string;
+  sub?: string | null;
+  installed?: string | null;
+}
+
+/** What a vault's line is composed from. */
+export interface VaultLine {
+  vault: string;
+  reason: string | null;
+  detail?: OutcomeDetail | null | undefined;
+  retryAt?: number | null | undefined;
+  resyncRequired?: boolean | undefined;
+}
+
+export interface SentenceOptions {
+  name?: string | null | undefined;
+  detail?: OutcomeDetail | null | undefined;
+  retryAt?: number | null | undefined;
+  now?: number | null | undefined;
+  repairOwed?: boolean | undefined;
+}
+
+export interface TooltipOptions {
+  server?: { origin: string | null } | null;
+  lockReason?: string | null;
+  now?: number | null;
+}
+
+export interface PendingSetupOptions {
+  nameById?: NameLookup;
+  wasGranted?: (vaultId: string) => boolean;
+  alreadyShown?: (vaultId: string) => boolean;
+}
 
 // A short suffix appended to the tooltip for the calmer paused/transient reasons, so the glance says
 // a little about WHY without a novel. The alarming states carry their meaning in the label itself.
-const REASON_DETAIL = Object.freeze({
+const REASON_DETAIL: Readonly<Record<string, string>> = Object.freeze({
   'waiting-to-reconnect': 'waiting to reconnect',
   'reconnecting': 'reconnecting',
   'helper-unavailable': 'reconnecting', // a down helper (wedged/crashed) retrying — reads as reconnecting until it escalates to restart
@@ -79,7 +119,7 @@ const REASON_DETAIL = Object.freeze({
 // Human-readable transfer size for the "Syncing…" detail. Binary steps (1024) with familiar labels; a
 // round number below 10 of a unit, one decimal otherwise. Returns null for a non-positive/absent count so
 // the caller can omit it. Numbers only — never a path.
-function formatBytes(n) {
+function formatBytes(n: unknown): string | null {
   if (typeof n !== 'number' || !(n > 0)) return null;
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let v = n;
@@ -92,10 +132,10 @@ function formatBytes(n) {
 // The transfer detail from the numbers the helper parsed out of rclone's stats: the percentage when rclone
 // states one, what has moved of what is queued ("4.2 MB of 9.1 MB", "3 of 8 files"), or just what has moved so
 // far when no total is known yet. Numbers only — never a path.
-function progressDetail(progress) {
+function progressDetail(progress: Partial<TransferProgress> | null | undefined): string | null {
   if (!progress) return null;
-  const parts = [];
-  if (Number.isInteger(progress.percent) && progress.percent >= 0 && progress.percent <= 100) parts.push(`${progress.percent}%`);
+  const parts: string[] = [];
+  if (progress.percent != null && Number.isInteger(progress.percent) && progress.percent >= 0 && progress.percent <= 100) parts.push(`${progress.percent}%`);
   const f = progress.files; const ft = progress.filesTotal;
   if (typeof f === 'number' && typeof ft === 'number' && ft > 0) parts.push(`${f} of ${ft} ${ft === 1 ? 'file' : 'files'}`);
   else if (typeof f === 'number' && f > 0) parts.push(f === 1 ? '1 file' : `${f} files`);
@@ -109,7 +149,7 @@ function progressDetail(progress) {
 // Defined here, with the rest of the human copy, so the tray glance, the Computers card and the "Sync now"
 // toast all say a wait the same way — one phrasing, one rounding, no surface saying "2 minutes" while another
 // says "in about 90 seconds" for the same instant.
-function waitWords(ms) {
+function waitWords(ms: unknown): string {
   const sec = Math.max(1, Math.ceil((Number(ms) || 0) / 1000));
   if (sec < 90) return sec === 1 ? '1 second' : `${sec} seconds`;
   const min = Math.ceil(sec / 60);
@@ -119,7 +159,7 @@ function waitWords(ms) {
 // The wait until an absolute time, in words — or null when there is no time, or it has already passed. A wait
 // that has lapsed says NOTHING rather than "0 seconds": the next tick is what will actually try again, and a
 // promise about a moment already gone is worse than no promise.
-function waitUntilWords(retryAt, now) {
+function waitUntilWords(retryAt: unknown, now?: unknown): string | null {
   if (typeof retryAt !== 'number' || !Number.isFinite(retryAt)) return null;
   const left = retryAt - (typeof now === 'number' ? now : Date.now());
   return left > 0 ? waitWords(left) : null;
@@ -132,13 +172,14 @@ function waitUntilWords(retryAt, now) {
 // direction-overriding and zero-width characters too: a name can come from the remote side of a shared
 // vault, and one that reverses the text around it must never reach a menu. Quoted, so a name with spaces
 // reads as one thing.
+// eslint-disable-next-line no-control-regex -- control characters are exactly what it rejects
 const RENDERABLE_NAME = /^(?!\.\.?$)[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff\\/:*?"<>|]{1,80}$/;
-function fileWord(detail) {
+function fileWord(detail: OutcomeDetail | null): string | null {
   const f = detail && typeof detail.file === 'string' ? detail.file : null;
   return f && RENDERABLE_NAME.test(f) ? `“${f}”` : null;
 }
 // A byte count from a detail, in words, or null — the same formatting as everywhere else in the app.
-function sizeWord(n) { return formatBytes(typeof n === 'number' && Number.isFinite(n) ? n : 0); }
+function sizeWord(n: unknown): string | null { return formatBytes(typeof n === 'number' && Number.isFinite(n) ? n : 0); }
 
 /*
  * WHERE A PERSON IS SENT WHEN A SYNC NEEDS THEM. One phrase, one place, because it was previously written
@@ -176,7 +217,7 @@ const MANAGE_ITEM = 'Computers & synced folders';
  * @param {string} kind  a HANDLED_ACTION_KINDS value
  * @returns {'manage'|'window'} which door to open
  */
-function destinationFor(kind) {
+function destinationFor(kind: string | undefined): 'manage' | 'window' {
   return (kind === 'review' || kind === 'sign-in' || kind === 'unlock' || kind === 'check-identity' || kind === 'reopen')
     ? 'window'
     : 'manage';
@@ -202,7 +243,7 @@ function destinationFor(kind) {
  * @param {number} [opts.now]     the clock, injectable for tests
  * @returns {string|null}
  */
-function reasonSentence(reason, opts = {}) {
+function reasonSentence(reason: string | null | undefined, opts: SentenceOptions = {}): string | null {
   const name = (opts && typeof opts.name === 'string' && opts.name) ? opts.name : 'This vault';
   const d = (opts && opts.detail && typeof opts.detail === 'object') ? opts.detail : null;
   const file = fileWord(d);
@@ -273,9 +314,9 @@ function reasonSentence(reason, opts = {}) {
 // Set ONCE by main at startup (app.isPackaged), so every surface that describes the helper — tooltip,
 // notification body, dialog — speaks the same way: an installed app's helper came with the installer.
 let PACKAGED = false;
-function setPackaged(v) { PACKAGED = v === true; }
+function setPackaged(v: boolean): void { PACKAGED = v === true; }
 
-function helperDetail(sub, installed, pinned, packaged = PACKAGED) {
+function helperDetail(sub: string | null | undefined, installed?: string | null, pinned?: string | null, packaged = PACKAGED): string {
   switch (sub) {
     case 'version-mismatch': return `The sync helper (rclone) is version ${installed || 'unknown'}, but this app needs ${pinned || 'a different version'}.`;
     case 'checksum-mismatch': return "The sync helper failed a safety check — it doesn't match its expected version.";
@@ -295,7 +336,7 @@ function helperDetail(sub, installed, pinned, packaged = PACKAGED) {
 // a missing / altered / wrong-version helper IS a damaged installation and only a reinstall repairs it; a helper
 // that was BLOCKED from starting is not damaged and a reinstall would change nothing; a helper that ran and then
 // failed gets the calm remedy first. Never a path, a value, or a SHA. Development checkouts get their own text.
-function helperRemedy(sub, platform) {
+function helperRemedy(sub: string | null | undefined, platform: string): string {
   switch (sub) {
     case 'version-mismatch':
     case 'checksum-mismatch':
@@ -317,7 +358,7 @@ function helperRemedy(sub, platform) {
 // vaults transfer; "Locked · N vaults paused while locked" when the lock is holding account-path vaults;
 // "Locked · up to date" when every vault is up to date; plain "Locked" when every configured vault is paused
 // by the lock (or nothing more specific is true).
-function lockedGlance(model, lockReason) {
+function lockedGlance(model: Pick<SyncStatus, 'vaults' | 'online'>, lockReason?: string | null): string {
   const vs = Array.isArray(model && model.vaults) ? model.vaults : [];
   // A machine woken from sleep does NOT auto-resume the account tier on mere input (unlike an idle lock, and
   // unlike an OS-screen lock which resumes on the unlock-screen): the desktop is unlocked but sync stays
@@ -339,7 +380,7 @@ function lockedGlance(model, lockReason) {
 // { server } is which server is in force (the installable build), { lockReason } is why the account tier
 // is paused (device sync). A fourth and fifth positional slot is exactly the shape that made this
 // function collide in the first place, so the object is deliberate — callers name what they pass.
-function tooltip(model, lockPhase, pinned, options = {}) {
+function tooltip(model: SyncStatus, lockPhase: string, pinned?: string | null, options: TooltipOptions = {}): string {
   const { server = null, lockReason = null, now = null } = options || {};
   // With no server in force nothing below can be true — not even the lock — so the glance says that
   // rather than a name with nothing behind it.
@@ -361,7 +402,7 @@ function tooltip(model, lockPhase, pinned, options = {}) {
     const d = progressDetail(model.progress);
     return 'DockVault — ' + model.label + (d ? ' · ' + d : '');
   }
-  const detail = REASON_DETAIL[model.reason];
+  const detail = REASON_DETAIL[model.reason ?? ''];
   // The rate-limit glance carries its WAIT, because "it will try again on its own" is only half an answer
   // without when. The rest of that sentence (that signing in and deactivating credentials do not help) is too
   // long for a tooltip and lives on the menu item, which is one click away. A lapsed wait simply drops.
@@ -379,12 +420,14 @@ const HANDLED_ACTION_KINDS = Object.freeze([
   'restart', 'recover-folder', 'repair', 'setup-helper',
   'open', 'reopen', 'review', 'sign-in', 'unlock', 'check-identity', 'choose-folder', 'reset-device', 'set-up-again',
   'relocate-folder', 'troubleshoot',
-]);
+] as const);
+
+export type ActionKind = (typeof HANDLED_ACTION_KINDS)[number];
 
 // The vault's display NAME for a label, resolved from the caller's id→name map (the configured list). The
 // model is keyed by vault id, so without this every label would show the raw UUID; a missing name falls back
 // to the id, never blank or "undefined". nameById may be a function or a plain {id:name} object.
-function displayName(v, nameById) {
+function displayName(v: { vault: string }, nameById: NameLookup): string {
   const n = typeof nameById === 'function' ? nameById(v.vault)
     : (nameById && typeof nameById === 'object' ? nameById[v.vault] : undefined);
   return (typeof n === 'string' && n) ? n : v.vault;
@@ -392,13 +435,13 @@ function displayName(v, nameById) {
 
 // One reachable action per unresolved item. `kind` is the stable action the tray layer wires to a handler;
 // `label` is the (provisional) menu text with the vault's NAME; `vault` stays the vault ID the handler acts on.
-function itemForVault(v, nameById, opts = {}) {
+function itemForVault(v: VaultLine, nameById?: NameLookup, opts: { now?: number } = {}): TrayItem {
   const name = displayName(v, nameById);
   // The reasons that can name a file, a stated size, the room left, or a wait get their full sentence from the
   // ONE copy source, composed from THIS vault's own outcome detail. The switch below still owns everything
   // else, so adding a rich reason never silently changes an existing label.
   const rich = reasonSentence(v.reason, { name, detail: v.detail, retryAt: v.retryAt, now: opts && opts.now, repairOwed: !!v.resyncRequired });
-  if (rich) return { kind: RICH_ACTION[v.reason] || 'open', vault: v.vault, label: rich };
+  if (rich) return { kind: RICH_ACTION[v.reason ?? ''] || 'open', vault: v.vault, label: rich };
   switch (v.reason) {
     case 'conflict-keep-both': return { kind: 'review', vault: v.vault, label: `Review conflicting copies in ${name}` };
     case 'sign-in-needed': return { kind: 'sign-in', vault: v.vault, label: `Sign in to keep ${name} syncing` };
@@ -466,7 +509,7 @@ function itemForVault(v, nameById, opts = {}) {
 // for a server that is answering and merely limiting attempts Troubleshoot would report everything fine —
 // a door that contradicts the sentence that opened it is worse than no door. Every value MUST be in
 // HANDLED_ACTION_KINDS.
-const RICH_ACTION = Object.freeze({
+const RICH_ACTION: Readonly<Record<string, ActionKind>> = Object.freeze({
   'vault-full': 'open',
   'file-too-large': 'open',
   'upload-not-stored': 'open',
@@ -474,8 +517,8 @@ const RICH_ACTION = Object.freeze({
   'sync-server-refusing': 'open',
 });
 
-function mustActItems(model, nameById, opts = {}) {
-  const items = [];
+function mustActItems(model: Pick<SyncStatus, 'state' | 'reason' | 'condition' | 'vaults'>, nameById?: NameLookup, opts: { now?: number } = {}): TrayItem[] {
+  const items: TrayItem[] = [];
   if (model.condition != null) return items; // unavailable / not-configured: nothing to act on here
   // A stuck helper (crash-looped OR a persistent per-vault down-helper escalation) is ONE global restart. Surface
   // it whenever the aggregate is sync-stopped OR ANY vault escalated to it — NOT only when it wins the aggregate,
@@ -513,11 +556,11 @@ function mustActItems(model, nameById, opts = {}) {
 // granted. kind 'open': the door opens the app to that vault, where opening it proves the password once and the
 // resume sweep completes the grant. Suppressed for a vault that already has its own must-act line — a real sync
 // problem outranks a calm setup nudge — so the caller passes alreadyShown for the ids it already surfaced.
-function pendingSetupItems(pendingVaultIds, opts = {}) {
+function pendingSetupItems(pendingVaultIds: string[] | null | undefined, opts: PendingSetupOptions = {}): TrayItem[] {
   const nameById = opts.nameById;
   const wasGranted = typeof opts.wasGranted === 'function' ? opts.wasGranted : () => false;
   const alreadyShown = typeof opts.alreadyShown === 'function' ? opts.alreadyShown : () => false;
-  const out = [];
+  const out: TrayItem[] = [];
   for (const vaultId of (Array.isArray(pendingVaultIds) ? pendingVaultIds : [])) {
     if (!vaultId || alreadyShown(vaultId)) continue;
     const name = displayName({ vault: vaultId }, nameById);
@@ -536,7 +579,7 @@ function pendingSetupItems(pendingVaultIds, opts = {}) {
 // identity and set it up again — distinct from, and shown only after, the calm 'device-identity-unreadable'
 // paused glance that precedes it. kind 'reset-device' runs the forget itself (not an 'open'), so the caller
 // wires it to a confirmed reset; never auto-fires.
-function deviceResetItem() {
+function deviceResetItem(): TrayItem {
   return { kind: 'reset-device', label: "This computer's sync identity can't be read — reset it to set this computer up again" };
 }
 
@@ -546,7 +589,7 @@ function deviceResetItem() {
 // it offers "Sync now", which merely ENQUEUES a manual run: if another vault is mid-run the scheduler
 // queues this one, and the glance moves to syncing in its turn. So the menu never claims a fresh sync
 // "started" while one is already underway; it states what is true right now.
-function syncNowItem(v) {
+function syncNowItem(v: Pick<VaultStatus, 'vault' | 'running'>): { kind: 'syncing' | 'sync-now'; vault: string; enabled: boolean; label: string } {
   if (v.running) return { kind: 'syncing', vault: v.vault, enabled: false, label: `Syncing ${v.vault}…` };
   return { kind: 'sync-now', vault: v.vault, enabled: true, label: `Sync ${v.vault} now` };
 }
@@ -560,7 +603,7 @@ const DAY_MS = 24 * HOUR_MS;
 // Coarse buckets only; the exact wording here is provisional and is finalized with the rest of the human
 // copy (the buckets themselves are the stable part). A time in the future (a clock step) reads "just now"
 // rather than a negative age.
-function lastSyncedLabel(lastSyncedAt, now) {
+function lastSyncedLabel(lastSyncedAt: number | null | undefined, now?: number): string {
   if (lastSyncedAt == null) return 'Not synced yet';
   const t = typeof now === 'number' ? now : Date.now();
   const age = t - lastSyncedAt;
@@ -577,7 +620,7 @@ function lastSyncedLabel(lastSyncedAt, now) {
 // body should instead point at it: "Set up your server to start syncing — click to begin.")
 // `registered` is the READ-BACK after registering, not the intent: a platform that refuses without
 // throwing (a policy blocking the Run key) gets the honest variant, which points at the switch instead.
-function installedNotification(platform, registered = true) {
+function installedNotification(platform: string, registered = true): { title: string; body: string } {
   const signIn = platform === 'win32' ? 'sign in to Windows' : platform === 'darwin' ? 'log in to your Mac' : 'log in';
   const body = registered === true
     ? `It starts when you ${signIn}. You can turn that off in the tray menu.`
@@ -602,7 +645,7 @@ function installedNotification(platform, registered = true) {
  * @param {boolean} enabled     whether the OS really has a registration for this app
  * @param {boolean} [isPortable] a portable run cannot own one
  */
-function loginItemMenu(enabled, isPortable = false) {
+function loginItemMenu(enabled: boolean, isPortable = false): { label: string; type: 'checkbox'; checked: boolean; enabled?: boolean } {
   if (isPortable) {
     return {
       label: 'Start at login — not for a portable copy',
@@ -614,12 +657,18 @@ function loginItemMenu(enabled, isPortable = false) {
   return { label: 'Start at login', type: 'checkbox', checked: enabled === true };
 }
 
+export interface ServerMenuItem {
+  kind: 'server-note' | 'change-server' | 'setup-server';
+  label: string;
+  enabled?: boolean;
+}
+
 // The tray's view of which server is in force, from server-config's state: a saved setting that the
 // DOCKVAULT_SERVER variable silently overrode would be a lie, so when the two differ (or the saved one
 // cannot be read while the variable is set) the menu says so. "Change server…" is offered whenever a
 // server is in force; with none, the setup screen is what opening the app shows anyway.
-function serverMenuItems(state) {
-  const items = [];
+function serverMenuItems(state: { status: string; origin: string | null; envOverrides?: boolean } | null | undefined): ServerMenuItem[] {
+  const items: ServerMenuItem[] = [];
   if (!state) return items;
   if (state.status === 'env') {
     // The variable is a development override that wins over anything saved: a change made here would be
@@ -634,7 +683,7 @@ function serverMenuItems(state) {
 
 // The consent before a server change: the device, the session, the grants, and the sync setup all
 // belong to the old server, so the change is a relationship end and says so. Files stay.
-function changeServerConsent(host) {
+function changeServerConsent(host: string | null | undefined): { title: string; message: string; buttons: string[] } {
   return {
     title: 'Switch to a different server?',
     message: `Switching servers signs you out and removes this computer from sync on ${host || 'the current server'}. Files already synced stay in their folders.`,
@@ -642,4 +691,4 @@ function changeServerConsent(host) {
   };
 }
 
-module.exports = { tooltip, lockedGlance, mustActItems, itemForVault, reasonSentence, destinationFor, MANAGE_ITEM, waitWords, waitUntilWords, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, formatBytes, progressDetail, helperDetail, REASON_DETAIL, HANDLED_ACTION_KINDS, helperRemedy, setPackaged, installedNotification, loginItemMenu, serverMenuItems, changeServerConsent };
+export { tooltip, lockedGlance, mustActItems, itemForVault, reasonSentence, destinationFor, MANAGE_ITEM, waitWords, waitUntilWords, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, formatBytes, progressDetail, helperDetail, REASON_DETAIL, HANDLED_ACTION_KINDS, helperRemedy, setPackaged, installedNotification, loginItemMenu, serverMenuItems, changeServerConsent };

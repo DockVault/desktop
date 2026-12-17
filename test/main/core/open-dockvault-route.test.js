@@ -31,7 +31,7 @@ const NAME = 'Photos';
 // Every reason the app can produce a must-act line for. Taken from the copy table itself rather than typed out
 // here, so a reason added later is covered by these tests without anyone remembering to add it.
 function everyReason() {
-  const src = fs.readFileSync(path.join(root, 'src', 'main', 'views', 'tray-presentation.js'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'src', 'main', 'views', 'tray-presentation.ts'), 'utf8');
   const found = new Set();
   for (const m of src.matchAll(/case '([a-z0-9-]+)':/g)) found.add(m[1]);
   assert.ok(found.size > 25, `the reason table was found and is not empty (got ${found.size})`);
@@ -79,7 +79,7 @@ test('a sync problem points at Computers & synced folders, by that exact name', 
 // "reopening DockVault" reads as neither of the two windows it might mean.
 test('no shipped sentence tells a person to open or reopen the app', () => {
   const files = [
-    'src/main/index.js', 'src/main/views/tray-presentation.js', 'src/main/sync/manual-sync-copy.js',
+    'src/main/index.js', 'src/main/views/tray-presentation.ts', 'src/main/sync/manual-sync-copy.ts',
     'src/main/sync/sync-status-hub.ts', 'src/renderer/manage.ts', 'src/renderer/sync-wizard.ts',
     'src/renderer/server-setup.ts',
   ];
@@ -98,7 +98,7 @@ test('no shipped sentence tells a person to open or reopen the app', () => {
         .trim();
       if (t === '' || line.trim().startsWith('*')) return;
       scanned += 1;
-      if (rel === 'src/main/sync/manual-sync-copy.js' && /conflicting copies/.test(line)) return; // the documented exception
+      if (rel === 'src/main/sync/manual-sync-copy.ts' && /conflicting copies/.test(line)) return; // the documented exception
       // The tray's own "Open DockVault" ENTRY is not an instruction, it is the affordance — the one thing in
       // the menu whose job is to open the file browser, and the name people look for. What this test is about
       // is sentences that SEND someone there for something that is not done there.

@@ -38,7 +38,7 @@ export interface AccessBundle {
 /** The helper's answer to a credential. On failure it carries a typed reason (`sub`), never a raw error string. */
 export interface CredAck {
   ok: boolean;
-  sub?: string | undefined;
+  sub?: string | null | undefined;
   installed?: string | null | undefined;
 }
 
