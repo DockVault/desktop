@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { isTransportError, transportCode } = require('../../../src/main/network/net-errors');
+const { isTransportError, transportCode } = require('../../../built/main/network/net-errors');
 
 test('isTransportError: an HTTP status is a transport failure (retryable)', () => {
   assert.strictEqual(isTransportError({ status: 503 }), true);

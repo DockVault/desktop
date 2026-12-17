@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { planPreservation } = require('../../../src/daemon/resync-plan');
+const { planPreservation } = require('../../../built/daemon/resync-plan');
 
 const AT = new Date(2026, 8, 1, 14, 14); // Sep 1 2026 2.14pm, local parts (tz-independent)
 

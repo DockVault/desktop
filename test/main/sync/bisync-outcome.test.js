@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { classifyBisyncOutcome, RESULT } = require('../../../src/daemon/bisync-outcome');
+const { classifyBisyncOutcome, RESULT } = require('../../../built/daemon/bisync-outcome');
 
 // Representative rclone bisync output (the real emitted phrasings these key on).
 const ABORT = 'ERROR : Safety abort: too many deletes (>50%, 3 of 4). Run with --force if desired. Bisync aborted.';

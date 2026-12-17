@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { runVaultSync } = require('../../../src/daemon/sync-run');
+const { runVaultSync } = require('../../../built/daemon/sync-run');
 
 // Record which engine each run reaches, and with what. The real engines are never invoked here — the
 // point is to prove the ROUTING, i.e. which engine a run is dispatched to.

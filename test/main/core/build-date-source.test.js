@@ -321,7 +321,7 @@ test('the stamp step refuses a commit that is not one, so no installer is named 
 // The two ends have to agree, or the guard passes a value the build then silently drops. One validator
 // is the point of build-stamp.js; this checks the shell in front of it does not admit more than it.
 test('what the shell guard lets through is what the build configuration accepts', () => {
-  const { stampMetadata } = require('../../../src/main/core/build-stamp');
+  const { stampMetadata } = require('../../../built/main/core/build-stamp');
   for (const date of [GOOD_DATE, '2026-12-31', '2027-01-01']) {
     assert.equal(asStamped(good({ [DATE_VAR]: date })).status, 0, `${date}: the shell admits it`);
     assert.equal(stampMetadata({ commit: FULL, date }).buildDate, date, `${date}: and the build keeps it`);

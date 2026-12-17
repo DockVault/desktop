@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { deriveCredSub } = require('../../../src/daemon/helper-sub');
+const { deriveCredSub } = require('../../../built/daemon/helper-sub');
 
 // The daemon's credential-ack failure path names ONE bounded sub-reason and NEVER the raw error. This is the
 // pure derivation behind it (src/daemon/index.js onSftpCred). It must: pass a runner-tagged subReason through

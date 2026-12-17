@@ -28,16 +28,16 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const deviceSecretStore = require('../../../src/main/device/device-secret-store');
-const deviceGrantStore = require('../../../src/main/device/device-grant-store');
-const pendingGrant = require('../../../src/main/device/device-pending-grant');
-const deviceGrant = require('../../../src/main/device/device-grant');
-const { registerDevice, forgetDevice, mayRegisterHere, checkDeviceSyncSupported } = require('../../../src/main/device/device-register');
-const { resumePendingGrants } = require('../../../src/main/device/device-grant-resume');
-const { reconcileRotationMarker, refreshDeviceSecret } = require('../../../src/main/device/device-refresh');
-const { mintDeviceSftpAccess } = require('../../../src/main/device/device-mint');
-const { MintPathSelector } = require('../../../src/main/sync/mint-path');
-const httpJson = require('../../../src/main/network/http-json').createHttpJson(require('electron').net);
+const deviceSecretStore = require('../../../built/main/device/device-secret-store');
+const deviceGrantStore = require('../../../built/main/device/device-grant-store');
+const pendingGrant = require('../../../built/main/device/device-pending-grant');
+const deviceGrant = require('../../../built/main/device/device-grant');
+const { registerDevice, forgetDevice, mayRegisterHere, checkDeviceSyncSupported } = require('../../../built/main/device/device-register');
+const { resumePendingGrants } = require('../../../built/main/device/device-grant-resume');
+const { reconcileRotationMarker, refreshDeviceSecret } = require('../../../built/main/device/device-refresh');
+const { mintDeviceSftpAccess } = require('../../../built/main/device/device-mint');
+const { MintPathSelector } = require('../../../built/main/sync/mint-path');
+const httpJson = require('../../../built/main/network/http-json').createHttpJson(require('electron').net);
 
 const API = String(process.env.DOCKVAULT_PROOF_API || '').replace(/\/+$/, '');
 const ADMIN_PW = process.env.DOCKVAULT_PROOF_ADMIN_PW_FILE ? fs.readFileSync(process.env.DOCKVAULT_PROOF_ADMIN_PW_FILE, 'utf8').trim() : '';

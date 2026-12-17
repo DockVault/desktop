@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
-const { RcloneRunner, FORBIDDEN_FLAGS } = require('../../../src/daemon/rclone-runner');
+const { RcloneRunner, FORBIDDEN_FLAGS } = require('../../../built/daemon/rclone-runner');
 
 // A fake rclone child: emits the given stdout then exits with the given code on the next tick.
 function fakeChild(stdout, code) {

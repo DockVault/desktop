@@ -8,11 +8,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { resolveShellFile, shellPageUrl, SHELL_PATH } = require('../../src/main/network/scheme');
+const { resolveShellFile, shellPageUrl, SHELL_PATH } = require('../../built/main/network/scheme');
 
-const root = path.resolve(__dirname, '..', '..', 'src', 'renderer');
+const root = path.resolve(__dirname, '..', '..', 'built', 'renderer');
 
-test('the shell pages and their scripts resolve to real files under src/renderer', () => {
+test('the shell pages and their scripts resolve to real files under built/renderer', () => {
   for (const name of ['server-setup.html', 'server-setup.js', 'sync-wizard.html', 'sync-wizard.js', 'manage.html', 'manage.js', 'troubleshoot.html', 'troubleshoot.js', 'selftest-fail.html']) {
     const file = resolveShellFile(`${SHELL_PATH}${name}`);
     assert.equal(file, path.join(root, name));

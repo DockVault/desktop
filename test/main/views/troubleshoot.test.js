@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createTroubleshoot, CHECKS, verdictOf, apiSentence, sftpSentence, syncSentence, apiState, sftpState, HINTS } = require('../../../src/main/views/troubleshoot');
+const { createTroubleshoot, CHECKS, verdictOf, apiSentence, sftpSentence, syncSentence, apiState, sftpState, HINTS } = require('../../../built/main/views/troubleshoot');
 
 const SAVED = { status: 'ok', origin: 'https://vault.example.com', envOrigin: null, fileOrigin: 'https://vault.example.com', envOverrides: false, sftp: { host: 'vault.example.com', port: 2222 } };
 

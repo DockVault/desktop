@@ -2,10 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseLogRecord, recordLine, recordSize, maskObjectIn, nameForms, isVerdictLevel, JSON_LOG_ARGS, MAX_MSG_CHARS } = require('../../../src/daemon/rclone-log');
-const { StatsStderrParser, MAX_KEPT_STDERR_BYTES, MAX_FILE_PROGRESS } = require('../../../src/daemon/stats-parse');
-const { classifyBisyncOutcome, classifyConnectionFailure, RESULT } = require('../../../src/daemon/bisync-outcome');
-const { buildBisyncArgs, SYNC_LOG_ARGS } = require('../../../src/daemon/sync-engine');
+const { parseLogRecord, recordLine, recordSize, maskObjectIn, nameForms, isVerdictLevel, JSON_LOG_ARGS, MAX_MSG_CHARS } = require('../../../built/daemon/rclone-log');
+const { StatsStderrParser, MAX_KEPT_STDERR_BYTES, MAX_FILE_PROGRESS } = require('../../../built/daemon/stats-parse');
+const { classifyBisyncOutcome, classifyConnectionFailure, RESULT } = require('../../../built/daemon/bisync-outcome');
+const { buildBisyncArgs, SYNC_LOG_ARGS } = require('../../../built/daemon/sync-engine');
 const { spawnSync } = require('node:child_process');
 
 // ---------------------------------------------------------------------------------------------------
@@ -459,7 +459,7 @@ test('a bounded message stands alone: what is retained is what was charged', () 
   // part that was kept. The budget would then say a quarter of a megabyte and the daemon would be holding
   // sixteen. Measured in a child process, where a forced collection makes the answer real rather than noisy.
   const probe = `
-    const { StatsStderrParser } = require(${JSON.stringify(require.resolve('../../../src/daemon/stats-parse'))});
+    const { StatsStderrParser } = require(${JSON.stringify(require.resolve('../../../built/daemon/stats-parse'))});
     const p = new StatsStderrParser();
     for (let i = 0; i < 400; i += 1) p.push(JSON.stringify({ level: 'error', msg: 'x'.repeat(250 * 1024) }) + '\\n');
     p.end();

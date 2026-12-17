@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { MODE, detectMode, hasSecureStore, isHardwareBacked } = require('../../../src/main/security/key-protection');
+const { MODE, detectMode, hasSecureStore, isHardwareBacked } = require('../../../built/main/security/key-protection');
 
 const ss = (available, backend) => ({
   isEncryptionAvailable: () => available,

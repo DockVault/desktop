@@ -41,19 +41,19 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
-const { createServerSetup, isTrustedSetupSender } = require('../../../src/main/network/server-setup');
-const serverConfig = require('../../../src/main/network/server-config');
-const { createHttpJson } = require('../../../src/main/network/http-json');
-const schemeMod = require('../../../src/main/network/scheme');
-const { buildCsp } = require('../../../src/main/security/csp');
-const { APP_ORIGIN } = require('../../../src/main/core/config');
+const { createServerSetup, isTrustedSetupSender } = require('../../../built/main/network/server-setup');
+const serverConfig = require('../../../built/main/network/server-config');
+const { createHttpJson } = require('../../../built/main/network/http-json');
+const schemeMod = require('../../../built/main/network/scheme');
+const { buildCsp } = require('../../../built/main/security/csp');
+const { APP_ORIGIN } = require('../../../built/main/core/config');
 const { fakeSshServer, listenFake } = require('../network/fake-ssh-server');
 
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'server-setup-check.json');
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
 const SETUP_PAGE = 'server-setup.html';
 const PAGE = schemeMod.shellPageUrl(APP_ORIGIN, SETUP_PAGE); // over the app scheme, as the app loads it
-const PRELOAD = path.join(__dirname, '..', '..', '..', 'src', 'preload', 'index.js');
+const PRELOAD = path.join(__dirname, '..', '..', '..', 'built', 'preload', 'index.js');
 const httpJson = createHttpJson(net); // the app's own helper: Electron net, the OS trust store
 schemeMod.registerPrivileged(); // before 'ready', as the app does
 const out = {};

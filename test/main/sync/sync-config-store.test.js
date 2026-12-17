@@ -5,8 +5,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const store = require('../../../src/main/sync/sync-config-store');
-const { makeConfigEntry } = require('../../../src/main/sync/sync-config');
+const store = require('../../../built/main/sync/sync-config-store');
+const { makeConfigEntry } = require('../../../built/main/sync/sync-config');
 
 const abs = (p) => path.resolve(p);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dv-cfgstore-'));

@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { isSecureBackend, persistSession, loadSession, clearSession } = require('../../../src/main/utils/token-store');
+const { isSecureBackend, persistSession, loadSession, clearSession } = require('../../../built/main/utils/token-store');
 
 // A stand-in for Electron safeStorage. encryptString/decryptString round-trip through base64 (so the
 // "not plaintext on disk" assertion is meaningful — the literal token must not appear in the encoded

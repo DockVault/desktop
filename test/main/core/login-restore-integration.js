@@ -14,11 +14,11 @@
 const { app, BrowserWindow, session, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { APP_ORIGIN } = require('../../../src/main/core/config');
-const schemeMod = require('../../../src/main/network/scheme');
-const { buildCsp } = require('../../../src/main/security/csp');
-const serverConfig = require('../../../src/main/network/server-config');
-const tokenStore = require('../../../src/main/utils/token-store');
+const { APP_ORIGIN } = require('../../../built/main/core/config');
+const schemeMod = require('../../../built/main/network/scheme');
+const { buildCsp } = require('../../../built/main/security/csp');
+const serverConfig = require('../../../built/main/network/server-config');
+const tokenStore = require('../../../built/main/utils/token-store');
 
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
 const PHASE = process.env.DV_PHASE || '1';

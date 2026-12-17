@@ -17,9 +17,9 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { APP_ORIGIN } = require('../../src/main/core/config');
-const schemeMod = require('../../src/main/network/scheme');
-const { buildCsp } = require('../../src/main/security/csp');
+const { APP_ORIGIN } = require('../../built/main/core/config');
+const schemeMod = require('../../built/main/network/scheme');
+const { buildCsp } = require('../../built/main/security/csp');
 
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', 'vendor', 'vault', 'static');
 const RESULT = path.join(__dirname, '..', '..', '.local', 'spa-boot-check.json');

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const nodeCrypto = require('node:crypto');
-const { loadOrMintDBK, openStateDb, wipe, getRunState, recordRun, dbkPath, dbPath } = require('../../../src/main/utils/state-db');
+const { loadOrMintDBK, openStateDb, wipe, getRunState, recordRun, dbkPath, dbPath } = require('../../../built/main/utils/state-db');
 
 // safeStorage stand-in: base64 round-trip (so the wrapped DBK is not literally the DBK on disk);
 // backend name + availability configurable to exercise the fail-closed gate.
@@ -122,7 +122,7 @@ test('run-state defaults fail-closed (resync required) and round-trips per vault
 });
 
 test('forgetRunState removes one vault\'s row, leaving the others; the vault then reads as never-run', () => {
-  const { openStateDb, recordRun, getRunState, forgetRunState } = require('../../../src/main/utils/state-db');
+  const { openStateDb, recordRun, getRunState, forgetRunState } = require('../../../built/main/utils/state-db');
   const os = require('node:os'); const path = require('node:path'); const fs = require('node:fs'); const crypto = require('node:crypto');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-sdb-'));
   const db = openStateDb(dir, crypto.randomBytes(32));

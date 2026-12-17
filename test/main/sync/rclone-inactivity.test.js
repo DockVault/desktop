@@ -3,8 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const { RcloneRunner } = require('../../../src/daemon/rclone-runner');
-const { buildBisyncArgs, SYNC_LOG_ARGS, JSON_LOG_ARGS } = require('../../../src/daemon/sync-engine');
+const { RcloneRunner } = require('../../../built/daemon/rclone-runner');
+const { buildBisyncArgs, SYNC_LOG_ARGS, JSON_LOG_ARGS } = require('../../../built/daemon/sync-engine');
 
 // A fake child the test drives by hand: it does NOT auto-emit or auto-exit.
 function controllableChild() {

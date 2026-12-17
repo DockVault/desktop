@@ -22,14 +22,14 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { classifyBisyncOutcome, outcomeDetail, RESULT } = require('../../../src/daemon/bisync-outcome');
-const { computeStatus, publicStatus, OUTCOME_STATE, STATE, vaultState: statusModelVaultState } = require('../../../src/main/sync/sync-status-model');
-const tray = require('../../../src/main/views/tray-presentation');
-const { manualCompletionBody, bodyForConditionReason, turnedAwayBody } = require('../../../src/main/sync/manual-sync-copy');
-const { vaultSpaceOf, isOutOfSpace, fetchVaultSpace } = require('../../../src/main/utils/vault-space');
-const { SyncScheduler } = require('../../../src/main/sync/sync-scheduler');
-const { applySchedulerEvent } = require('../../../src/main/ipc/scheduler-io');
-const { SyncStatusHub } = require('../../../src/main/sync/sync-status-hub');
+const { classifyBisyncOutcome, outcomeDetail, RESULT } = require('../../../built/daemon/bisync-outcome');
+const { computeStatus, publicStatus, OUTCOME_STATE, STATE, vaultState: statusModelVaultState } = require('../../../built/main/sync/sync-status-model');
+const tray = require('../../../built/main/views/tray-presentation');
+const { manualCompletionBody, bodyForConditionReason, turnedAwayBody } = require('../../../built/main/sync/manual-sync-copy');
+const { vaultSpaceOf, isOutOfSpace, fetchVaultSpace } = require('../../../built/main/utils/vault-space');
+const { SyncScheduler } = require('../../../built/main/sync/sync-scheduler');
+const { applySchedulerEvent } = require('../../../built/main/ipc/scheduler-io');
+const { SyncStatusHub } = require('../../../built/main/sync/sync-status-hub');
 
 // The REAL refusals, copied from the server's own SFTP door. Everything downstream is keyed off these, so if
 // the server ever rewords them these tests are where it shows.
@@ -450,7 +450,7 @@ test('the Computers card and the tray say the SAME thing about the same failure'
 
 
 test("the engine's lookup key for the failing file refuses anything that is not a plain relative path", () => {
-  const { failedRelPath } = require('../../../src/daemon/bisync-outcome');
+  const { failedRelPath } = require('../../../built/daemon/bisync-outcome');
   assert.strictEqual(failedRelPath('ERROR : sub/dir/big.bin.892c9efd.partial: partial file rename failed: x'), 'sub/dir/big.bin');
   // Everything that could point somewhere other than inside the synced folder is refused outright.
   assert.strictEqual(failedRelPath('ERROR : C:/elsewhere/x.txt: Failed to copy: x'), null, 'an absolute path');
@@ -496,7 +496,7 @@ test('a connection that died mid-transfer is a connection failure, not a claim a
   assert.strictEqual(classifyBisyncOutcome({ code: 1, stderr: timedOut }).result, RESULT.CONNECT_FAILED);
   // The scheduler reads that decision to close its endpoint gate — the connection class must stay in the set
   // the gate keys on, or a down door goes back to costing a credential every tick.
-  const { CONNECT_RESULTS } = require('../../../src/main/sync/sync-scheduler');
+  const { CONNECT_RESULTS } = require('../../../built/main/sync/sync-scheduler');
   assert.ok(CONNECT_RESULTS.has(RESULT.CONNECT_FAILED));
   assert.ok(!CONNECT_RESULTS.has(RESULT.UPLOAD_NOT_STORED));
 });

@@ -6,13 +6,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { conditionForReason, applySchedulerEvent, StatusSink, makeSession, perStepGate } = require('../../../src/main/ipc/scheduler-io');
-const { identityEndedBy, IDENTITY_ENDED_REASONS } = require('../../../src/main/sync/mint-path');
-const { STATE } = require('../../../src/main/sync/sync-status-model');
-const { SyncStatusHub } = require('../../../src/main/sync/sync-status-hub');
-const { SyncScheduler } = require('../../../src/main/sync/sync-scheduler');
-const tray = require('../../../src/main/views/tray-presentation');
-const copy = require('../../../src/main/sync/manual-sync-copy');
+const { conditionForReason, applySchedulerEvent, StatusSink, makeSession, perStepGate } = require('../../../built/main/ipc/scheduler-io');
+const { identityEndedBy, IDENTITY_ENDED_REASONS } = require('../../../built/main/sync/mint-path');
+const { STATE } = require('../../../built/main/sync/sync-status-model');
+const { SyncStatusHub } = require('../../../built/main/sync/sync-status-hub');
+const { SyncScheduler } = require('../../../built/main/sync/sync-scheduler');
+const tray = require('../../../built/main/views/tray-presentation');
+const copy = require('../../../built/main/sync/manual-sync-copy');
 
 const DEVICE_REASONS = {
   'grant-needs-reproof': [STATE.NEEDS_DECISION, 'grant-needs-reproof'],

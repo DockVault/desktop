@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { parseSftpEndpoint, formatSftpEndpoint, isSftpEndpoint, suggestSftpEndpoint, applySftpEndpoint, DEFAULT_SFTP_PORT } = require('../../../src/main/network/sftp-endpoint');
+const { parseSftpEndpoint, formatSftpEndpoint, isSftpEndpoint, suggestSftpEndpoint, applySftpEndpoint, DEFAULT_SFTP_PORT } = require('../../../built/main/network/sftp-endpoint');
 
 test('the default is the port a standard install publishes, not the one inside its container', () => {
   // The tests below use the constant by name, so they would pass for any value; this one pins it. A

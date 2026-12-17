@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { probeSyncCapability } = require('../../../src/main/sync/sync-capability');
+const { probeSyncCapability } = require('../../../built/main/sync/sync-capability');
 
 const answer = (status, body) => async (url, init) => {
   answer.calls.push([url, init && init.method, init && init.headers]);

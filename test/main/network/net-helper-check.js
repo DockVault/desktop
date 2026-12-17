@@ -15,8 +15,8 @@
  */
 const { app, net } = require('electron');
 const http = require('node:http');
-const { createHttpJson } = require('../../../src/main/network/http-json');
-const { mintTempCred } = require('../../../src/main/network/sftp-cred');
+const { createHttpJson } = require('../../../built/main/network/http-json');
+const { mintTempCred } = require('../../../built/main/network/sftp-cred');
 
 const out = {};
 const watchdog = setTimeout(() => { out.fatal = 'watchdog-timeout'; finish(3); }, 60000);

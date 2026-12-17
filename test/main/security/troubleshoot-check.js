@@ -22,17 +22,17 @@
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createTroubleshoot, CHECKS } = require('../../../src/main/views/troubleshoot');
-const { isTrustedSetupSender } = require('../../../src/main/network/server-setup');
-const schemeMod = require('../../../src/main/network/scheme');
-const { buildCsp } = require('../../../src/main/security/csp');
-const { APP_ORIGIN } = require('../../../src/main/core/config');
+const { createTroubleshoot, CHECKS } = require('../../../built/main/views/troubleshoot');
+const { isTrustedSetupSender } = require('../../../built/main/network/server-setup');
+const schemeMod = require('../../../built/main/network/scheme');
+const { buildCsp } = require('../../../built/main/security/csp');
+const { APP_ORIGIN } = require('../../../built/main/core/config');
 
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'troubleshoot-check.json');
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
 const PAGE_NAME = 'troubleshoot.html';
 const PAGE = schemeMod.shellPageUrl(APP_ORIGIN, PAGE_NAME);
-const PRELOAD = path.join(__dirname, '..', '..', '..', 'src', 'preload', 'index.js');
+const PRELOAD = path.join(__dirname, '..', '..', '..', 'built', 'preload', 'index.js');
 schemeMod.registerPrivileged();
 const out = {};
 const watchdog = setTimeout(() => { out.fatal = 'watchdog-timeout'; dump(); app.exit(3); }, 120000);

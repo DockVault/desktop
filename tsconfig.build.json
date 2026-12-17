@@ -1,0 +1,12 @@
+{
+  // Compiles src/ to built/ for scripts/build.mts. The pages are browser code, with their own settings.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "noEmit": false,
+    "noEmitOnError": true,
+    "allowImportingTsExtensions": false
+  },
+  "include": ["src/**/*"],
+  "exclude": ["src/renderer", "src/web-ui/download-sw.js"]
+}

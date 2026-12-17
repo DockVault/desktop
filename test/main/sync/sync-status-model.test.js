@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { STATE, computeStatus, vaultState, OUTCOME_STATE } = require('../../../src/main/sync/sync-status-model');
+const { STATE, computeStatus, vaultState, OUTCOME_STATE } = require('../../../built/main/sync/sync-status-model');
 
 const secure = { hasSecureStore: true, online: true, daemon: 'ready' };
 const vault = (over) => ({ vault: 'v', running: false, lastResult: null, resyncRequired: false, ...over });

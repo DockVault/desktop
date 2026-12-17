@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
-const cfg = require('../../../src/main/sync/sync-config');
+const cfg = require('../../../built/main/sync/sync-config');
 
 const abs = (p) => path.resolve(p); // platform-correct absolute path rooted at the current drive
 
@@ -122,7 +122,7 @@ test('platformRefuseRoots returns the right system-dir set per platform (win32 h
 });
 
 test('makeConfigEntry: syncId is optional, normalised to lower case, and must be a well-formed id', () => {
-  const { makeConfigEntry, CONFIG_FIELDS } = require('../../../src/main/sync/sync-config');
+  const { makeConfigEntry, CONFIG_FIELDS } = require('../../../built/main/sync/sync-config');
   const base = { vaultId: 'v1', vaultName: 'V', localFolder: require('node:path').resolve('/f'), remotePath: 'V' };
   assert.ok(CONFIG_FIELDS.includes('syncId'));
   assert.strictEqual(makeConfigEntry(base).syncId, undefined);
@@ -131,7 +131,7 @@ test('makeConfigEntry: syncId is optional, normalised to lower case, and must be
 });
 
 test('makeConfigEntry: movedFrom is optional and must be an absolute path', () => {
-  const { makeConfigEntry } = require('../../../src/main/sync/sync-config');
+  const { makeConfigEntry } = require('../../../built/main/sync/sync-config');
   const p = require('node:path');
   const base = { vaultId: 'v1', vaultName: 'V', localFolder: p.resolve('/f'), remotePath: 'V' };
   assert.strictEqual(makeConfigEntry(base).movedFrom, undefined);
@@ -141,7 +141,7 @@ test('makeConfigEntry: movedFrom is optional and must be an absolute path', () =
 });
 
 test('makeConfigEntry: markerId is optional and must be two integers', () => {
-  const { makeConfigEntry } = require('../../../src/main/sync/sync-config');
+  const { makeConfigEntry } = require('../../../built/main/sync/sync-config');
   const p = require('node:path');
   const base = { vaultId: 'v1', vaultName: 'V', localFolder: p.resolve('/f'), remotePath: 'V' };
   assert.strictEqual(makeConfigEntry(base).markerId, undefined);

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
-const { runEnableFlow } = require('../../../src/main/sync/sync-enable');
+const { runEnableFlow } = require('../../../built/main/sync/sync-enable');
 
 const abs = (p) => path.resolve(p);
 

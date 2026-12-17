@@ -36,7 +36,7 @@ function rcloneConfig() {
 
 app.whenReady().then(async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-daemon-'));
-  const { DaemonManager } = require('../../../src/main/ipc/daemon-manager');
+  const { DaemonManager } = require('../../../built/main/ipc/daemon-manager');
   const rc = rcloneConfig();
   const mgr = new DaemonManager(dir, rc);
 

@@ -25,7 +25,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const PINNED = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static', 'js', 'download-sw.js');
-const SERVED = path.resolve(__dirname, '..', '..', '..', 'src', 'web-ui', 'download-sw.js');
+const SERVED = path.resolve(__dirname, '..', '..', '..', 'built', 'web-ui', 'download-sw.js');
 
 // The change, as edits to the pinned file. Each must apply exactly once.
 const HEADER = [

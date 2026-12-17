@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { serverMenuItems, changeServerConsent } = require('../../../src/main/views/tray-presentation');
+const { serverMenuItems, changeServerConsent } = require('../../../built/main/views/tray-presentation');
 
 test('a saved server silently overridden by the environment is named in the menu, and cannot be "changed" into a file the variable would ignore', () => {
   const items = serverMenuItems({ status: 'env', origin: 'https://env.example.com', envOrigin: 'https://env.example.com', fileOrigin: 'https://saved.example.com', envOverrides: true });
@@ -26,7 +26,7 @@ test('with no server in force the tray offers the setup screen, never a blank st
   assert.deepEqual(serverMenuItems({ status: 'absent', origin: null, envOrigin: null, fileOrigin: null, envOverrides: false }), [{ kind: 'setup-server', label: 'Set up server…' }]);
   assert.deepEqual(serverMenuItems({ status: 'unreadable', origin: null, envOrigin: null, fileOrigin: null, envOverrides: false }), [{ kind: 'setup-server', label: 'Set up server…' }]);
   assert.deepEqual(serverMenuItems(null), []);
-  const { tooltip } = require('../../../src/main/views/tray-presentation');
+  const { tooltip } = require('../../../built/main/views/tray-presentation');
   const model = { state: 'idle', condition: 'not-configured' };
   assert.equal(tooltip(model, 'unlocked', null, { server: { origin: null } }), 'DockVault — Not connected');
   assert.equal(tooltip(model, 'unlocked', null, { server: { origin: 'https://a.example.com' } }), 'DockVault');
@@ -40,8 +40,8 @@ test('the change-server consent names the old server, what ends, and that files 
 });
 
 test('with no server in force the glance says so even while the app is locked — the lock cannot outrank a server that was never set', () => {
-  const { tooltip } = require('../../../src/main/views/tray-presentation');
-  const { STATE } = require('../../../src/main/sync/sync-status-model');
+  const { tooltip } = require('../../../built/main/views/tray-presentation');
+  const { STATE } = require('../../../built/main/sync/sync-status-model');
   // A paused-locked model is the strongest competing glance; without a server nothing behind it can be
   // true, so "Not connected" wins. The two inputs are named, so neither can slide into the other's slot.
   const pausedLocked = { state: STATE.PAUSED, reason: 'locked', condition: null, online: true, label: 'Paused', vaults: [{ vault: 'v1', state: STATE.PAUSED, reason: 'locked' }] };

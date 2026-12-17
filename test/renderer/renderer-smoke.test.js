@@ -24,7 +24,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const RENDERER = path.join(path.resolve(__dirname, '..', '..'), 'src', 'renderer');
+const RENDERER = path.join(path.resolve(__dirname, '..', '..'), 'built', 'renderer');
 
 // A DOM that says yes to everything. It exists to let real page code run, not to model a browser: every
 // node accepts any property, every query returns something usable, and nothing here asserts.

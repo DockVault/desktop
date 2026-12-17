@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { RunStateSnapshot } = require('../../../src/main/utils/run-state-snapshot');
+const { RunStateSnapshot } = require('../../../built/main/utils/run-state-snapshot');
 
 test('a successful refresh stores each entry; a missing vault reads as never-run (null)', async () => {
   const snap = new RunStateSnapshot({ fetch: async () => ({ ok: true, states: { a: { lastResult: 'ok', resyncRequired: false }, b: null } }) });

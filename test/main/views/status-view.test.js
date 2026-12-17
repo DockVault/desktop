@@ -15,7 +15,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createStatusView, transferOf } = require('../../../src/main/views/status-view');
+const { createStatusView, transferOf } = require('../../../built/main/views/status-view');
 
 const V1 = '11111111-1111-1111-1111-111111111111';
 const V2 = '22222222-2222-2222-2222-222222222222';

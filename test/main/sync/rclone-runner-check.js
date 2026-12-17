@@ -18,7 +18,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { RcloneRunner } = require('../../../src/daemon/rclone-runner');
+const { RcloneRunner } = require('../../../built/daemon/rclone-runner');
 
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'rclone-runner-check.json');
 const out = {};

@@ -18,10 +18,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const { parseSftpEndpoint, DEFAULT_SFTP_PORT } = require('../../../src/main/network/sftp-endpoint');
-const { normalizeInput } = require('../../../src/main/network/server-probe');
+const { parseSftpEndpoint, DEFAULT_SFTP_PORT } = require('../../../built/main/network/sftp-endpoint');
+const { normalizeInput } = require('../../../built/main/network/server-probe');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'renderer', 'server-setup.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'built', 'renderer', 'server-setup.js'), 'utf8');
 
 function element() {
   const listeners = {};

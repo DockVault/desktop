@@ -6,7 +6,7 @@ const os = require('node:os');
 const {
   registerDevice, forgetDevice, mayRegisterHere, checkDeviceSyncSupported, validateDeviceLabel, suggestDeviceLabel,
   decideEnableDeviceStep, nextUnreadableStreak,
-} = require('../../../src/main/device/device-register');
+} = require('../../../built/main/device/device-register');
 
 const ORIGIN = 'https://vault.example';
 const ACCOUNT = 'account-jwt-token-DO-NOT-LOG';

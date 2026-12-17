@@ -28,16 +28,16 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
-const { DaemonManager } = require('../../../src/main/ipc/daemon-manager');
-const { CredCache } = require('../../../src/main/security/cred-cache');
-const { MintPathSelector } = require('../../../src/main/sync/mint-path');
-const { mintDeviceSftpAccess } = require('../../../src/main/device/device-mint');
-const deviceSecretStore = require('../../../src/main/device/device-secret-store');
-const deviceGrant = require('../../../src/main/device/device-grant');
-const deviceGrantStore = require('../../../src/main/device/device-grant-store');
-const { registerDevice, forgetDevice } = require('../../../src/main/device/device-register');
-const { refreshDeviceSecret, isRotationDue } = require('../../../src/main/device/device-refresh');
-const httpJson = require('../../../src/main/network/http-json').createHttpJson(require('electron').net);
+const { DaemonManager } = require('../../../built/main/ipc/daemon-manager');
+const { CredCache } = require('../../../built/main/security/cred-cache');
+const { MintPathSelector } = require('../../../built/main/sync/mint-path');
+const { mintDeviceSftpAccess } = require('../../../built/main/device/device-mint');
+const deviceSecretStore = require('../../../built/main/device/device-secret-store');
+const deviceGrant = require('../../../built/main/device/device-grant');
+const deviceGrantStore = require('../../../built/main/device/device-grant-store');
+const { registerDevice, forgetDevice } = require('../../../built/main/device/device-register');
+const { refreshDeviceSecret, isRotationDue } = require('../../../built/main/device/device-refresh');
+const httpJson = require('../../../built/main/network/http-json').createHttpJson(require('electron').net);
 const nodeNet = require('node:net');
 
 // The first line an SSH server sends on connect ("SSH-2.0-..."), or null if nothing answers there.

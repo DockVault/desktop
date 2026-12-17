@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { resumePendingGrants, markerActionForRunReason, runSetupAgainGrants } = require('../../../src/main/device/device-grant-resume');
+const { resumePendingGrants, markerActionForRunReason, runSetupAgainGrants } = require('../../../built/main/device/device-grant-resume');
 
 // A fake IO that records the ORDER of calls and returns configured results, so the sweep's sequence and its
 // keep/clear/ack rules are asserted without Electron, a network, or a keychain.

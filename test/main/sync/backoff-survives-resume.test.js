@@ -24,11 +24,11 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { SyncScheduler, REFUSAL_BACKOFF_BASE_MS, REFUSAL_BACKOFF_MAX_MS } = require('../../../src/main/sync/sync-scheduler');
-const { LockState } = require('../../../src/main/security/lock-state');
-const { AutoLock } = require('../../../src/main/security/auto-lock');
-const { classifyBisyncOutcome, classifyConnectionFailure, maskFileNames, RESULT } = require('../../../src/daemon/bisync-outcome');
-const { turnedAwayBody } = require('../../../src/main/sync/manual-sync-copy');
+const { SyncScheduler, REFUSAL_BACKOFF_BASE_MS, REFUSAL_BACKOFF_MAX_MS } = require('../../../built/main/sync/sync-scheduler');
+const { LockState } = require('../../../built/main/security/lock-state');
+const { AutoLock } = require('../../../built/main/security/auto-lock');
+const { classifyBisyncOutcome, classifyConnectionFailure, maskFileNames, RESULT } = require('../../../built/daemon/bisync-outcome');
+const { turnedAwayBody } = require('../../../built/main/sync/manual-sync-copy');
 
 const vault = (id) => ({ vaultId: id, vaultName: id.toUpperCase(), localFolder: `/folders/${id}`, remotePath: id.toUpperCase(), enabled: true });
 const CHANNEL_REFUSED = async () => ({ result: 'channel-refused', ran: true, resyncRequired: null, needsAttention: true });

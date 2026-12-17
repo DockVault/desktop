@@ -4,8 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { grantDeviceVault, listMyGrants, grantAndRecord } = require('../../../src/main/device/device-grant');
-const { ROUTES } = require('../../../src/main/device/device-http');
+const { grantDeviceVault, listMyGrants, grantAndRecord } = require('../../../built/main/device/device-grant');
+const { ROUTES } = require('../../../built/main/device/device-http');
 
 const ORIGIN = 'https://vault.example';
 const ACCOUNT = 'account-jwt-token-DO-NOT-LOG';
@@ -130,7 +130,7 @@ test('NEVER-LOGGED: no grant path writes the vault password or account token to 
 });
 
 test('the grant module is fingerprint-blind, persists nothing, and stays out of the device-Bearer allowlist', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'device', 'device-grant.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'built', 'main', 'device', 'device-grant.js'), 'utf8');
   // Fingerprint-blind: the client never COMPUTES or holds a fingerprint (the server owns it) — no
   // hashing and no touch of the server's fingerprint field. (The docstring may explain the property;
   // what matters is that no code computes one.)

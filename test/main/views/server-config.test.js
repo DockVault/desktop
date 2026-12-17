@@ -5,8 +5,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { normalizeServer, readServerOrigin, writeServerOrigin } = require('../../../src/main/network/server-config');
-const serverConfig = require('../../../src/main/network/server-config');
+const { normalizeServer, readServerOrigin, writeServerOrigin } = require('../../../built/main/network/server-config');
+const serverConfig = require('../../../built/main/network/server-config');
 
 test('normalizeServer accepts an https remote and derives the wss origin', () => {
   const r = normalizeServer('https://vault.example.com/some/path');

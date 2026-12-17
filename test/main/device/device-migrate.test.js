@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { decideMigration, groupMigrationOutcomes } = require('../../../src/main/device/device-migrate');
+const { decideMigration, groupMigrationOutcomes } = require('../../../built/main/device/device-migrate');
 
 const OK = 'https://vault.example';
 // A configured vault, defaulting to a genuinely un-recorded one on a migratable slot.

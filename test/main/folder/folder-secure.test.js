@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { ensureFolderSecure, recoverOwnerOnly, secureAclArgs, parseIcaclsAces, verifyOwnerOnlyAcl, classifyForeignAces, isOwner } = require('../../../src/main/folder/folder-secure');
+const { ensureFolderSecure, recoverOwnerOnly, secureAclArgs, parseIcaclsAces, verifyOwnerOnlyAcl, classifyForeignAces, isOwner } = require('../../../built/main/folder/folder-secure');
 
 // Sample `icacls <dir>` listings (the shapes the real tool prints).
 const OWNER_ONLY = 'C:\\vault DESKTOP-ABC\\me:(OI)(CI)(F)\n\nSuccessfully processed 1 files; Failed processing 0 files';

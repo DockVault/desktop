@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { proxyRequest, buildTargetUrl } = require('../../../src/main/network/proxy');
+const { proxyRequest, buildTargetUrl } = require('../../../built/main/network/proxy');
 
 test('buildTargetUrl preserves path + query and strips a trailing slash on the origin', () => {
   assert.strictEqual(

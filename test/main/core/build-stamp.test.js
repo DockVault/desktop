@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { readStamp, stampLine, stampNote, stampMetadata, aboutDialog, SHORT } = require('../../../src/main/core/build-stamp');
+const { readStamp, stampLine, stampNote, stampMetadata, aboutDialog, SHORT } = require('../../../built/main/core/build-stamp');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const FULL = '3d6bcc8f0e1d2c3b4a5968778695a4b3c2d1e0f9';

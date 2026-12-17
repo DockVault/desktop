@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { helperDetail, helperRemedy, setPackaged, tooltip } = require('../../../src/main/views/tray-presentation');
+const { helperDetail, helperRemedy, setPackaged, tooltip } = require('../../../built/main/views/tray-presentation');
 
 test('once main marks the app as installed, the tooltip and every other caller speak the same way', () => {
   const model = { state: 'sync-problem', reason: 'helper-not-ready', sub: 'binary-missing', condition: 'ok' };

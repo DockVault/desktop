@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { buildCsp } = require('../../../src/main/security/csp');
+const { buildCsp } = require('../../../built/main/security/csp');
 
 test('the default policy locks script-src and connect-src to self, with no ws/wss wildcard', () => {
   const csp = buildCsp();

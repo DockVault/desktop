@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { APP_ID, LOGIN_ITEM_NAME } = require('../../../src/main/core/app-identity');
+const { APP_ID, LOGIN_ITEM_NAME } = require('../../../built/main/core/app-identity');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 

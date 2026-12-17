@@ -11,13 +11,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { toAsciiHost, toDisplayHost, toDisplayAddress, addressWithAscii, isReadableLabel } = require('../../../src/main/core/host-name');
-const { parseSftpEndpoint, formatSftpEndpoint, displaySftpEndpoint, suggestSftpEndpoint, applySftpEndpoint, DEFAULT_SFTP_PORT } = require('../../../src/main/network/sftp-endpoint');
-const { verifySetup } = require('../../../src/main/core/setup-verify');
-const { createServerSetup } = require('../../../src/main/network/server-setup');
-const { createTroubleshoot } = require('../../../src/main/views/troubleshoot');
-const { formatSftpRemote } = require('../../../src/daemon/ephemeral-config');
-const serverConfig = require('../../../src/main/network/server-config');
+const { toAsciiHost, toDisplayHost, toDisplayAddress, addressWithAscii, isReadableLabel } = require('../../../built/main/core/host-name');
+const { parseSftpEndpoint, formatSftpEndpoint, displaySftpEndpoint, suggestSftpEndpoint, applySftpEndpoint, DEFAULT_SFTP_PORT } = require('../../../built/main/network/sftp-endpoint');
+const { verifySetup } = require('../../../built/main/core/setup-verify');
+const { createServerSetup } = require('../../../built/main/network/server-setup');
+const { createTroubleshoot } = require('../../../built/main/views/troubleshoot');
+const { formatSftpRemote } = require('../../../built/daemon/ephemeral-config');
+const serverConfig = require('../../../built/main/network/server-config');
 
 // "τεστ" is the reported example; its ASCII form is what the URL parser (and an address bar) produces.
 const GREEK = 'τεστ';

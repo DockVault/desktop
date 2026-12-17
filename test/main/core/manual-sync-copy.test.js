@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { manualCompletionBody } = require('../../../src/main/sync/manual-sync-copy');
+const { manualCompletionBody } = require('../../../built/main/sync/manual-sync-copy');
 
 const NAME = 'Photos';
 

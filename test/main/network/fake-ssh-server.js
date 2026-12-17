@@ -8,7 +8,7 @@
 const net = require('node:net');
 const crypto = require('node:crypto');
 
-const { exchangeHash, packet, sshString, nameList, parseKexInit, MSG_KEXINIT, MSG_KEX_ECDH_INIT, MSG_KEX_ECDH_REPLY } = require('../../../src/main/network/sftp-probe');
+const { exchangeHash, packet, sshString, nameList, parseKexInit, MSG_KEXINIT, MSG_KEX_ECDH_INIT, MSG_KEX_ECDH_REPLY } = require('../../../built/main/network/sftp-probe');
 
 const SERVER_VERSION = 'SSH-2.0-FakeVault';
 

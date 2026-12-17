@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { portableLaunch, chooseDataDir, applyDataDir, insideOrSame, canonical, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV, DATA_DIR_NAME, besideDirName, fallbackDirName } = require('../../../src/main/core/portable');
+const { portableLaunch, chooseDataDir, applyDataDir, insideOrSame, canonical, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV, DATA_DIR_NAME, besideDirName, fallbackDirName } = require('../../../built/main/core/portable');
 
 // Real directories, because the module deliberately asks the filesystem what a path is, and a test
 // over invented strings could not tell a working canonicaliser from a broken one.
@@ -230,7 +230,7 @@ test('applying it sets the path, makes the folder, and reports a refusal instead
 // login, aimed at a path that no longer exists. On a machine with no install the entry is left
 // behind for good, because the only thing that removes it is an uninstaller that will never run.
 test('a portable run does not register itself to start at login, or claim to be installed', () => {
-  const { decideOnLaunch } = require('../../../src/main/utils/login-item');
+  const { decideOnLaunch } = require('../../../built/main/utils/login-item');
   for (const storedChoice of [null, true, false]) {
     assert.deepEqual(decideOnLaunch({ storedChoice, isPackaged: true, isPortable: true }),
       { register: false, notify: false, store: null }, `storedChoice=${storedChoice}`);

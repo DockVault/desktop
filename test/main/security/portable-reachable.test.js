@@ -20,8 +20,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { portableLaunch, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV } = require('../../../src/main/core/portable');
-const { createLoginItem } = require('../../../src/main/utils/login-item');
+const { portableLaunch, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV } = require('../../../built/main/core/portable');
+const { createLoginItem } = require('../../../built/main/utils/login-item');
 
 const tmps = [];
 const mk = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tmps.push(d); return d; };
@@ -155,7 +155,7 @@ test('the app actually hands the portable flag to the thing that writes the regi
 // The person would be looking at build A believing it was build B — which is the exact confusion a
 // portable build exists to remove, arriving by the back door.
 test('two portable copies that fall back do not end up in the same folder', () => {
-  const { fallbackDirName, chooseDataDir, FALLBACK_DIR_NAME } = require('../../../src/main/core/portable');
+  const { fallbackDirName, chooseDataDir, FALLBACK_DIR_NAME } = require('../../../built/main/core/portable');
   const a = path.join(mk('dv-dl-'), 'DockVault-0.1.0-portable.exe');
   const b = path.join(mk('dv-dl-'), 'DockVault-0.2.0-portable.exe');
   fs.writeFileSync(a, 'x'); fs.writeFileSync(b, 'x');
@@ -166,7 +166,7 @@ test('two portable copies that fall back do not end up in the same folder', () =
   assert.ok(fallbackDirName(a, fs).startsWith(FALLBACK_DIR_NAME));
 
   // And the choice actually uses it, rather than the bare shared name.
-  const { besideDirName } = require('../../../src/main/core/portable');
+  const { besideDirName } = require('../../../built/main/core/portable');
   const installed = path.join(mk('dv-roaming-'), 'dockvault-desktop');
   const local = mk('dv-local-');
   const beside = path.join(path.dirname(a), besideDirName(a));
@@ -187,7 +187,7 @@ test('two portable copies that fall back do not end up in the same folder', () =
 // unwritable — and it built its two executables in DIFFERENT directories, the one arrangement where the bug
 // cannot appear.
 test('two portable builds in the SAME folder do not get the same data folder', () => {
-  const { chooseDataDir, besideDirName } = require('../../../src/main/core/portable');
+  const { chooseDataDir, besideDirName } = require('../../../built/main/core/portable');
   const downloads = mk('dv-dl-same-');
   const a = path.join(downloads, 'DockVault-0.1.0-portable.exe');
   const b = path.join(downloads, 'DockVault-0.2.0-portable.exe');

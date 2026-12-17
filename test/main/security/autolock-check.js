@@ -20,7 +20,7 @@ const watchdog = setTimeout(() => { dump(); app.exit(3); }, 15000);
 function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch {} }
 
 app.whenReady().then(async () => {
-  const { AutoLock } = require('../../../src/main/security/auto-lock');
+  const { AutoLock } = require('../../../built/main/security/auto-lock');
 
   out.idleTime = powerMonitor.getSystemIdleTime();
   out.idleIsNumber = typeof out.idleTime === 'number';

@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   storeDeviceSecret, readDeviceSecret, readIdentityMeta, hasRotatingMarker, readDeviceIdHint, writeDeviceIdHint, clearDeviceSecret, markDeviceSecretStale, markDeviceSecretRotating, clearDeviceSecretRotating, zeroizeSecret, canonicalOrigin, sameOrigin,
-} = require('../../../src/main/device/device-secret-store');
+} = require('../../../built/main/device/device-secret-store');
 
 // A stand-in for Electron safeStorage with FRAMING fidelity: encryptString prepends a magic marker
 // before base64, and decryptString THROWS unless that marker is present — so a truncated/zero-byte/

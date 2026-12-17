@@ -16,8 +16,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createFolderWatch } = require('../../../src/main/folder/folder-watch');
-const { WatchGate } = require('../../../src/main/folder/watch-gate');
+const { createFolderWatch } = require('../../../built/main/folder/folder-watch');
+const { WatchGate } = require('../../../built/main/folder/watch-gate');
 
 // A fake fs.watch: records what was asked for, hands back a handle a test can fire events through, and can
 // be told to refuse particular folders.

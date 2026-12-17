@@ -43,12 +43,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { APP_ORIGIN, APP_SCHEME } = require('../../../src/main/core/config');
-const schemeMod = require('../../../src/main/network/scheme');
-const { buildCsp } = require('../../../src/main/security/csp');
+const { APP_ORIGIN, APP_SCHEME } = require('../../../built/main/core/config');
+const schemeMod = require('../../../built/main/network/scheme');
+const { buildCsp } = require('../../../built/main/security/csp');
 
 if (process.env.DOCKVAULT_PROOF_INSECURE_TLS === '1') app.commandLine.appendSwitch('ignore-certificate-errors'); // a TEST server's self-signed cert; never the app
-const httpJson = require('../../../src/main/network/http-json').createHttpJson(require('electron').net);
+const httpJson = require('../../../built/main/network/http-json').createHttpJson(require('electron').net);
 
 const API = String(process.env.DOCKVAULT_PROOF_API || '').replace(/\/+$/, '');
 const ADMIN_USER = process.env.DOCKVAULT_PROOF_ADMIN_USER || 'admin';

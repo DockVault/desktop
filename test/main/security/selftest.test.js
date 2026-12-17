@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { webcrypto } = require('node:crypto');
-const { runKatWith, KAT } = require('../../../src/main/security/selftest');
+const { runKatWith, KAT } = require('../../../built/main/security/selftest');
 
 test('boot KAT passes on the Node engine', async () => {
   const r = await runKatWith(webcrypto.subtle);

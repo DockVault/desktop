@@ -20,11 +20,11 @@
  */
 const { app, net } = require('electron');
 const http = require('node:http');
-const { createHttpJson } = require('../../../src/main/network/http-json');
-const { deviceRequest } = require('../../../src/main/device/device-http');
-const { isTransportError, transportCode } = require('../../../src/main/network/net-errors');
-const trayPresentation = require('../../../src/main/views/tray-presentation');
-const { STATE } = require('../../../src/main/sync/sync-status-model');
+const { createHttpJson } = require('../../../built/main/network/http-json');
+const { deviceRequest } = require('../../../built/main/device/device-http');
+const { isTransportError, transportCode } = require('../../../built/main/network/net-errors');
+const trayPresentation = require('../../../built/main/views/tray-presentation');
+const { STATE } = require('../../../built/main/sync/sync-status-model');
 
 const out = {};
 const watchdog = setTimeout(() => { out.fatal = 'watchdog-timeout'; finish(3); }, 90000);

@@ -14,9 +14,9 @@ const path = require('node:path');
 let daemonHandler = null;
 const port = { postMessage: () => {}, on: (e, cb) => { if (e === 'message') daemonHandler = cb; } };
 Object.defineProperty(process, 'parentPort', { value: port, configurable: true, writable: true });
-require('../../../src/daemon');
+require('../../../built/daemon');
 
-const stateDb = require('../../../src/main/utils/state-db');
+const stateDb = require('../../../built/main/utils/state-db');
 
 // Drive one message through the daemon's real handler and collect everything it replied.
 function drive(msg) {

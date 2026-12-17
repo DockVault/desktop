@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { LockState } = require('../../../src/main/security/lock-state');
+const { LockState } = require('../../../built/main/security/lock-state');
 
 // A live window whose renderer purge succeeds (records the injected JS).
 function okWin(rec) {

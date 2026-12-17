@@ -21,7 +21,7 @@ const SQLITE = 'node_modules/better-sqlite3-multiple-ciphers';
 // (the installers target glibc Linux). `forPlatform` then trims the remaining prebuilt binaries to
 // the one the target actually loads.
 const files = [
-  'src/**/*',
+  'built/**/*',
   'vendor/vault/static/**/*',
   'build/icon.png',
   'build/rclone.json',

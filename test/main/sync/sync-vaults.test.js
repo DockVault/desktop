@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { vaultTier, isStandardVault, vaultHasPassword, filterStandardVaults, fetchStandardVaults } = require('../../../src/main/sync/sync-vaults');
+const { vaultTier, isStandardVault, vaultHasPassword, filterStandardVaults, fetchStandardVaults } = require('../../../built/main/sync/sync-vaults');
 
 test('vaultTier reads the server field (vault_type preferred, type accepted); non-string => null', () => {
   assert.strictEqual(vaultTier({ vault_type: 'standard' }), 'standard');
@@ -96,7 +96,7 @@ test('fetchStandardVaults: fails closed on a non-OK response and on missing inpu
 });
 
 test('fetchStandardVaults: a non-OK response carries the HTTP status on the error (retryable transport, not internal-error)', async () => {
-  const { isTransportError } = require('../../../src/main/network/net-errors');
+  const { isTransportError } = require('../../../built/main/network/net-errors');
   await assert.rejects(
     () => fetchStandardVaults({ serverOrigin: 'https://v', sessionToken: 't' }, async () => ({ ok: false, status: 503, json: async () => ({}) })),
     (e) => {

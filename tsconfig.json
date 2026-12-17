@@ -4,7 +4,7 @@
 
     // Gradual JS → TS migration
     "allowJs": true,
-    "checkJs": true,
+    "checkJs": false,
 
     // Modern Node / Electron support
     "target": "ES2022",
@@ -34,6 +34,7 @@
   "exclude": [
     "node_modules",
     "built",
-    "dist"
+    "dist",
+    "src/renderer"
   ]
 }

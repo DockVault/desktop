@@ -16,7 +16,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { WatchGate, isOurs } = require('../../../src/main/folder/watch-gate');
+const { WatchGate, isOurs } = require('../../../built/main/folder/watch-gate');
 
 // A clock the test drives, so every rule here is exact rather than timed.
 function gate(over = {}) {
@@ -174,7 +174,7 @@ test('a change with no vault, or an empty path, is ignored rather than throwing'
 // The defaults ship, so they are worth one assertion of their own: a quiet period long enough to cover an
 // editor's save, a ceiling that keeps watching from ever being the reason a credential allowance is spent.
 test('the shipped defaults are bounded and sane', () => {
-  const { DEFAULTS } = require('../../../src/main/folder/watch-gate');
+  const { DEFAULTS } = require('../../../built/main/folder/watch-gate');
   assert.ok(DEFAULTS.quietMs >= 1000, 'long enough that one save is one sync');
   assert.ok(DEFAULTS.minIntervalMs >= 15000, 'watching cannot ask more than a few times a minute');
   assert.ok(DEFAULTS.settleMs > 0, 'a run\'s trailing writes are always suppressed');

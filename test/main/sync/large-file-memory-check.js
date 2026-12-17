@@ -35,18 +35,18 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const https = require('node:https');
 const http = require('node:http');
-const { DaemonManager } = require('../../../src/main/ipc/daemon-manager');
-const { CredCache } = require('../../../src/main/security/cred-cache');
-const { MintPathSelector } = require('../../../src/main/sync/mint-path');
-const { mintDeviceSftpAccess } = require('../../../src/main/device/device-mint');
-const deviceSecretStore = require('../../../src/main/device/device-secret-store');
-const deviceGrant = require('../../../src/main/device/device-grant');
-const deviceGrantStore = require('../../../src/main/device/device-grant-store');
-const { registerDevice, forgetDevice } = require('../../../src/main/device/device-register');
-const rcloneBundle = require('../../../src/main/utils/rclone-bundle');
+const { DaemonManager } = require('../../../built/main/ipc/daemon-manager');
+const { CredCache } = require('../../../built/main/security/cred-cache');
+const { MintPathSelector } = require('../../../built/main/sync/mint-path');
+const { mintDeviceSftpAccess } = require('../../../built/main/device/device-mint');
+const deviceSecretStore = require('../../../built/main/device/device-secret-store');
+const deviceGrant = require('../../../built/main/device/device-grant');
+const deviceGrantStore = require('../../../built/main/device/device-grant-store');
+const { registerDevice, forgetDevice } = require('../../../built/main/device/device-register');
+const rcloneBundle = require('../../../built/main/utils/rclone-bundle');
 
 if (process.env.DOCKVAULT_PROOF_INSECURE_TLS === '1') app.commandLine.appendSwitch('ignore-certificate-errors'); // a TEST server's self-signed cert; never the app
-const httpJson = require('../../../src/main/network/http-json').createHttpJson(require('electron').net);
+const httpJson = require('../../../built/main/network/http-json').createHttpJson(require('electron').net);
 
 const API = String(process.env.DOCKVAULT_PROOF_API || '').replace(/\/+$/, '');
 const ADMIN_PW = process.env.DOCKVAULT_PROOF_ADMIN_PW_FILE ? fs.readFileSync(process.env.DOCKVAULT_PROOF_ADMIN_PW_FILE, 'utf8').trim() : '';

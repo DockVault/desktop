@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { SyncScheduler } = require('../../../src/main/sync/sync-scheduler');
+const { SyncScheduler } = require('../../../built/main/sync/sync-scheduler');
 
 function deferred() { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; }
 const vault = (id, over = {}) => ({ vaultId: id, vaultName: id.toUpperCase(), localFolder: `/folders/${id}`, remotePath: id.toUpperCase(), enabled: true, ...over });
@@ -398,7 +398,7 @@ test('a benign already-running refusal is a no-op, not an error (never cries wol
   assert.ok(!p.includes('error'), 'the benign refusal is NEVER mapped to error');
 });
 
-const { makeSession } = require('../../../src/main/ipc/scheduler-io');
+const { makeSession } = require('../../../built/main/ipc/scheduler-io');
 
 test('a not-fresh run-state snapshot makes the session state-uncertain -> the scheduler SKIPS, never dispatches (fail-closed)', async () => {
   let fresh = false;
@@ -505,7 +505,7 @@ test('a Repair that hits the auth race retries AS a repair, never a blocked plai
 // pauses dispatch and fires the 'locked' signal the shell consumes to drop the account credential; a resume
 // reopens dispatch, fires the DISTINCT 'account-active' signal (never the zero-knowledge 'unlocked') that kicks
 // the re-mint, and never asserts a zero-knowledge key.
-const { LockState } = require('../../../src/main/security/lock-state');
+const { LockState } = require('../../../built/main/security/lock-state');
 
 test('real LockState drives boot -> dispatch+mint -> idle-lock pause -> resume re-mint (no hand-called markUnlocked)', async () => {
   const events = [];

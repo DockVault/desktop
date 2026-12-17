@@ -7,8 +7,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 
-const { probeServer } = require('../../../src/main/network/server-probe');
-const httpJson = require('../../../src/main/network/http-json').createHttpJson({ fetch: globalThis.fetch });
+const { probeServer } = require('../../../built/main/network/server-probe');
+const httpJson = require('../../../built/main/network/http-json').createHttpJson({ fetch: globalThis.fetch });
 
 function serve(handler) {
   return new Promise((resolve) => {

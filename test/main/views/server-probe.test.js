@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { normalizeInput, probeServer, failureKind, plainHttpOrigin, plainHttpAddress, TLS_CODES, NO_TLS_CODES } = require('../../../src/main/network/server-probe');
+const { normalizeInput, probeServer, failureKind, plainHttpOrigin, plainHttpAddress, TLS_CODES, NO_TLS_CODES } = require('../../../built/main/network/server-probe');
 
 const reply = (ok, status, body) => ({ ok, status, json: async () => { if (body === 'not json') throw new SyntaxError('x'); return body; } });
 const fetchWith = (fn) => async (url, init) => fn(url, init);
@@ -56,7 +56,7 @@ test('an untrusted certificate is its own outcome, and there is no way to accept
   // A wrapped cause carries the same code.
   const wrapped = async () => { const e = new Error('fetch failed'); e.cause = { code: 'CERT_HAS_EXPIRED' }; throw e; };
   assert.equal((await probeServer('vault.example.com', { httpJson: wrapped })).kind, 'tls-untrusted');
-  const src = require('node:fs').readFileSync(require.resolve('../../../src/main/network/server-probe'), 'utf8');
+  const src = require('node:fs').readFileSync(require.resolve('../../../built/main/network/server-probe'), 'utf8');
   assert.doesNotMatch(src, /rejectUnauthorized|NODE_TLS_REJECT_UNAUTHORIZED|insecure|bypass/i, 'nothing in the module can weaken certificate checks');
 });
 
@@ -344,7 +344,7 @@ test('a refused or malformed address never reaches the network', async () => {
 });
 
 test('a REMOTE address whose health check redirects onto a loopback http origin is refused as redirected; a typed loopback address may still land on loopback http', async () => {
-  const { probeServer } = require('../../../src/main/network/server-probe');
+  const { probeServer } = require('../../../built/main/network/server-probe');
   const landing = async (url) => ({ ok: true, status: 200, url: 'http://127.0.0.1:8080/health', json: async () => ({ status: 'healthy' }) });
   const remote = await probeServer('https://front.example.com', { httpJson: landing });
   assert.deepEqual(remote, { kind: 'redirected', origin: 'https://front.example.com', host: 'front.example.com' });

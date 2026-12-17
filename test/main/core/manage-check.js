@@ -32,18 +32,18 @@
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createManageView } = require('../../../src/main/views/manage-view');
-const buildStamp = require('../../../src/main/core/build-stamp');
-const { isTrustedSetupSender } = require('../../../src/main/network/server-setup');
-const schemeMod = require('../../../src/main/network/scheme');
-const { buildCsp } = require('../../../src/main/security/csp');
-const { APP_ORIGIN } = require('../../../src/main/core/config');
+const { createManageView } = require('../../../built/main/views/manage-view');
+const buildStamp = require('../../../built/main/core/build-stamp');
+const { isTrustedSetupSender } = require('../../../built/main/network/server-setup');
+const schemeMod = require('../../../built/main/network/scheme');
+const { buildCsp } = require('../../../built/main/security/csp');
+const { APP_ORIGIN } = require('../../../built/main/core/config');
 
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'manage-check.json');
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
 const PAGE_NAME = 'manage.html';
 const PAGE = schemeMod.shellPageUrl(APP_ORIGIN, PAGE_NAME);
-const PRELOAD = path.join(__dirname, '..', '..', '..', 'src', 'preload', 'index.js');
+const PRELOAD = path.join(__dirname, '..', '..', '..', 'built', 'preload', 'index.js');
 schemeMod.registerPrivileged();
 const out = {};
 const watchdog = setTimeout(() => { out.fatal = 'watchdog-timeout'; dump(); app.exit(3); }, 120000);

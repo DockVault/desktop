@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { buildSyncScope, mintTempCred, fetchHostKey, mintSftpAccess, SYNC_CAPS, SFTP_PORT } = require('../../../src/main/network/sftp-cred');
+const { buildSyncScope, mintTempCred, fetchHostKey, mintSftpAccess, SYNC_CAPS, SFTP_PORT } = require('../../../built/main/network/sftp-cred');
 
 // A mock fetch recording each call; `routes` maps a path substring to a { status, body } response.
 function mockFetch(routes) {

@@ -5,9 +5,9 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { runBisync, credPrepareOutcome } = require('../../../src/daemon/sync-engine');
-const { zeroLossResync } = require('../../../src/daemon/resync-zeroloss');
-const { runVaultSync } = require('../../../src/daemon/sync-run');
+const { runBisync, credPrepareOutcome } = require('../../../built/daemon/sync-engine');
+const { zeroLossResync } = require('../../../built/daemon/resync-zeroloss');
+const { runVaultSync } = require('../../../built/daemon/sync-run');
 
 const AT = new Date(2026, 8, 1, 14, 14).getTime();
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dv-cpp-')); }

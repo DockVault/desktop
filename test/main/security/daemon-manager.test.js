@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const { DaemonManager } = require('../../../src/main/ipc/daemon-manager');
+const { DaemonManager } = require('../../../built/main/ipc/daemon-manager');
 
 // These exercise the zk-lock request->ack contract in isolation with a fake child; the full forked
 // round-trip is covered by the Electron functional check (test/daemon-check.js).
@@ -96,7 +96,7 @@ test('sync-run-result and sync-status resolves carry a bounded reason, never a r
 });
 
 test('_sendInit PRODUCES the typed keyReason from a loadOrMintDBK throw — never mints, never re-escapes', () => {
-  const stateDb = require('../../../src/main/utils/state-db');
+  const stateDb = require('../../../built/main/utils/state-db');
   const origLoad = stateDb.loadOrMintDBK;
   try {
     const mgr = new DaemonManager('/nonexistent');

@@ -21,12 +21,12 @@ require.cache[require.resolve('electron')] = {
   id: 'electron', filename: 'electron', loaded: true,
   exports: { protocol: { registerSchemesAsPrivileged: (list) => { captured.privileged = list; } }, net: {} },
 };
-const proxy = require('../../../src/main/network/proxy');
-const scheme = require('../../../src/main/network/scheme');
+const proxy = require('../../../built/main/network/proxy');
+const scheme = require('../../../built/main/network/scheme');
 
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
 // The app's copy of the pinned worker, with the slot fix (test/download-worker.test.js ties the two).
-const WORKER_SRC = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'src', 'web-ui', 'download-sw.js'));
+const WORKER_SRC = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'built', 'web-ui', 'download-sw.js'));
 
 // The handler as installed on a session, with every forward to the server recorded instead of sent.
 function handler() {

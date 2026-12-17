@@ -8,9 +8,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const main = path.resolve(__dirname, '..', '..', '..', 'src', 'main');
+const main = path.resolve(__dirname, '..', '..', '..', 'built', 'main');
 const read = (f) => fs.readFileSync(path.join(main, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-// Every module under src/main, in its subfolders too.
+// Every compiled module of the main process, in its subfolders too.
 const modules = () => fs.readdirSync(main, { recursive: true }).filter((f) => f.endsWith('.js'));
 
 test('the request helper is built on Electron net and contains no Node http(s) client', () => {

@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { mintDeviceSftpAccess, bundleFromMintResponse, DEVICE_MINT_VALIDITY_MINUTES } = require('../../../src/main/device/device-mint');
-const { ROUTES } = require('../../../src/main/device/device-http');
+const { mintDeviceSftpAccess, bundleFromMintResponse, DEVICE_MINT_VALIDITY_MINUTES } = require('../../../built/main/device/device-mint');
+const { ROUTES } = require('../../../built/main/device/device-http');
 
 const ORIGIN = 'https://vault.example:8443';
 const SECRET = 'opaque-device-secret-DO-NOT-LOG-4477';

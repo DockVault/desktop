@@ -10,12 +10,12 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
   SyncScheduler, REFUSAL_RESULTS, REFUSAL_BACKOFF_BASE_MS, REFUSAL_BACKOFF_MAX_MS, MANUAL_SYNC_COOLDOWN_MS,
-} = require('../../../src/main/sync/sync-scheduler');
-const { conditionForReason, streakFailureReason } = require('../../../src/main/ipc/scheduler-io');
-const { classifyBisyncOutcome, classifyConnectionFailure, RESULT } = require('../../../src/daemon/bisync-outcome');
-const { OUTCOME_STATE, STATE } = require('../../../src/main/sync/sync-status-model');
-const { createManageView } = require('../../../src/main/views/manage-view');
-const { manualCompletionBody, turnedAwayBody, waitWords } = require('../../../src/main/sync/manual-sync-copy');
+} = require('../../../built/main/sync/sync-scheduler');
+const { conditionForReason, streakFailureReason } = require('../../../built/main/ipc/scheduler-io');
+const { classifyBisyncOutcome, classifyConnectionFailure, RESULT } = require('../../../built/daemon/bisync-outcome');
+const { OUTCOME_STATE, STATE } = require('../../../built/main/sync/sync-status-model');
+const { createManageView } = require('../../../built/main/views/manage-view');
+const { manualCompletionBody, turnedAwayBody, waitWords } = require('../../../built/main/sync/manual-sync-copy');
 
 const vault = (id) => ({ vaultId: id, vaultName: id.toUpperCase(), localFolder: `/folders/${id}`, remotePath: id.toUpperCase(), enabled: true });
 
@@ -285,7 +285,7 @@ test('the refusal class is auth-failed + a refused session channel; the channel 
   assert.strictEqual(OUTCOME_STATE['channel-refused'].state, STATE.PAUSED);
   assert.strictEqual(OUTCOME_STATE['channel-refused'].reason, 'sync-server-refusing');
   assert.notStrictEqual(OUTCOME_STATE['channel-refused'].reason, OUTCOME_STATE['auth-failed'].reason, 'a busy or refusing server is not a sign-in matter');
-  const line = require('../../../src/main/sync/manual-sync-copy').bodyForConditionReason('sync-server-refusing', 'Photos');
+  const line = require('../../../built/main/sync/manual-sync-copy').bodyForConditionReason('sync-server-refusing', 'Photos');
   assert.match(line, /limiting sync attempts/, 'the real cause, in plain words');
   assert.doesNotMatch(line, /[Ss]ign in( again)? (to|and)|enter the vault password/, 'never a remedy the person cannot carry out');
   assert.match(line, /won't help/, 'and it says so about the two people reach for');

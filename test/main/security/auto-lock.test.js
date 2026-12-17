@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { AutoLock, UNATTENDED } = require('../../../src/main/security/auto-lock');
+const { AutoLock, UNATTENDED } = require('../../../built/main/security/auto-lock');
 
 function fakePower() {
   return {

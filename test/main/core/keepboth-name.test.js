@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { keepBothName, friendlyDate, splitExt } = require('../../../src/daemon/keepboth-name');
+const { keepBothName, friendlyDate, splitExt } = require('../../../built/daemon/keepboth-name');
 
 // Sep 1 2026, 2:14pm, constructed from LOCAL calendar parts so the assertions are timezone-independent
 // (friendlyDate reads the same local parts back).

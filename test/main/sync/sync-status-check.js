@@ -14,13 +14,13 @@
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { APP_ORIGIN } = require('../../../src/main/core/config');
-const schemeMod = require('../../../src/main/network/scheme');
-const { buildCsp } = require('../../../src/main/security/csp');
-const { SyncStatusHub } = require('../../../src/main/sync/sync-status-hub');
+const { APP_ORIGIN } = require('../../../built/main/core/config');
+const schemeMod = require('../../../built/main/network/scheme');
+const { buildCsp } = require('../../../built/main/security/csp');
+const { SyncStatusHub } = require('../../../built/main/sync/sync-status-hub');
 
 const STATIC_ROOT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
-const PRELOAD = path.join(__dirname, '..', '..', '..', 'src', 'preload', 'index.js');
+const PRELOAD = path.join(__dirname, '..', '..', '..', 'built', 'preload', 'index.js');
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'sync-status-check.json');
 const PARTITION = 'dockvault-ui';
 const FORBIDDEN = ['password', 'hostKeys', 'host', 'token', 'obscured', 'credential', 'expiresAt', 'secret'];

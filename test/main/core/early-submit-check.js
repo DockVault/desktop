@@ -24,9 +24,9 @@ const { app, BrowserWindow, session } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { APP_ORIGIN } = require('../../../src/main/core/config');
-const schemeMod = require('../../../src/main/network/scheme');
-const { buildCsp } = require('../../../src/main/security/csp');
+const { APP_ORIGIN } = require('../../../built/main/core/config');
+const schemeMod = require('../../../built/main/network/scheme');
+const { buildCsp } = require('../../../built/main/security/csp');
 
 const PINNED_STATIC = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'early-submit-check.json');

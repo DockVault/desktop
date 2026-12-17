@@ -7,9 +7,9 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert');
-const { SyncStatusHub } = require('../../../src/main/sync/sync-status-hub');
-const { STATE } = require('../../../src/main/sync/sync-status-model');
-const tray = require('../../../src/main/views/tray-presentation');
+const { SyncStatusHub } = require('../../../built/main/sync/sync-status-hub');
+const { STATE } = require('../../../built/main/sync/sync-status-model');
+const tray = require('../../../built/main/views/tray-presentation');
 
 function hub1() { const h = new SyncStatusHub({ locked: false, online: true }); h.setVaults(['v1']); return h; }
 const vof = (h) => h.current().vaults.find((v) => v.vault === 'v1');
@@ -98,7 +98,7 @@ test('hub.recordProgress: totals, the percentage and the in-flight percentages r
 });
 
 test('model: the transfer numbers ride along while bytes move whatever face the vault wears (a Repair under "needs your decision" shows its progress); they clear when nothing moves', () => {
-  const { vaultState, STATE: S } = require('../../../src/main/sync/sync-status-model');
+  const { vaultState, STATE: S } = require('../../../built/main/sync/sync-status-model');
   const progress = { files: 1, filesTotal: 3, bytes: 10, bytesTotal: 30, percent: 33, transferring: 1, fileProgress: [50] };
   const repairing = vaultState({ vault: 'v', running: true, transferring: true, progress, lastResult: 'needs-resync', resyncRequired: true });
   assert.strictEqual(repairing.state, S.NEEDS_DECISION, 'the latch keeps its face until the repair completes');

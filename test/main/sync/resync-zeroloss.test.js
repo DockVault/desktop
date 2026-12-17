@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const nodeCrypto = require('node:crypto');
-const { parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath, zeroLossResync } = require('../../../src/daemon/resync-zeroloss');
+const { parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath, zeroLossResync } = require('../../../built/daemon/resync-zeroloss');
 
 const AT = new Date(2026, 8, 1, 14, 14);
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dv-rzl-')); }
@@ -73,7 +73,7 @@ function fakeRunner(responses, rec) {
 
 test('zeroLossResync happy path: both loss modes preserved on LOCAL before the resync', async () => {
   const dir = tmp();
-  const { openStateDb } = require('../../../src/main/utils/state-db');
+  const { openStateDb } = require('../../../built/main/utils/state-db');
   const local = path.join(dir, 'data'); fs.mkdirSync(local, { recursive: true });
   fs.writeFileSync(path.join(local, 'a.txt'), 'LOCAL version');   // on both, differs
   fs.writeFileSync(path.join(local, 'localonly.txt'), 'x');       // local-only (no preserve needed)
@@ -100,7 +100,7 @@ test('zeroLossResync happy path: both loss modes preserved on LOCAL before the r
 
 test('preserving ONLY a server-only file (no conflict) stays green — a clean recovery, nothing to reconcile', async () => {
   const dir = tmp();
-  const { openStateDb } = require('../../../src/main/utils/state-db');
+  const { openStateDb } = require('../../../built/main/utils/state-db');
   const local = path.join(dir, 'data'); fs.mkdirSync(local, { recursive: true });
   fs.writeFileSync(path.join(local, 'localonly.txt'), 'x'); // no file shared with the server -> no conflict
   const db = openStateDb(path.join(dir, 'db'), nodeCrypto.randomBytes(32));

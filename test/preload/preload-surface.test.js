@@ -15,7 +15,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const RAW = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'preload', 'index.js'), 'utf8');
+const RAW = fs.readFileSync(path.join(__dirname, '..', '..', 'built', 'preload', 'index.js'), 'utf8');
 const CODE = RAW
   .replace(/\/\*[\s\S]*?\*\//g, ' ')   // strip block comments
   .replace(/\/\/[^\n]*/g, ' ');        // strip line comments

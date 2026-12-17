@@ -3,9 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
-const httpJson = require('../../../src/main/network/http-json').createHttpJson({ fetch: globalThis.fetch });
-const { fetchStandardVaults } = require('../../../src/main/sync/sync-vaults');
-const { mintTempCred } = require('../../../src/main/network/sftp-cred');
+const httpJson = require('../../../built/main/network/http-json').createHttpJson({ fetch: globalThis.fetch });
+const { fetchStandardVaults } = require('../../../built/main/sync/sync-vaults');
+const { mintTempCred } = require('../../../built/main/network/sftp-cred');
 
 // Stand up a throwaway localhost server that records the request it receives (method, url, headers, and
 // the full request body) and lets `handler` reply. `received` is filled in once a request arrives.

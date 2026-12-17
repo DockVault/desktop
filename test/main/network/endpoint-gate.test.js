@@ -9,13 +9,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { SyncScheduler, CONNECT_RESULTS, ENDPOINT_BACKOFF_BASE_MS, ENDPOINT_BACKOFF_MAX_MS } = require('../../../src/main/sync/sync-scheduler');
-const { StatusSink, conditionForReason, streakFailureReason } = require('../../../src/main/ipc/scheduler-io');
-const { SyncStatusHub } = require('../../../src/main/sync/sync-status-hub');
-const { STATE, OUTCOME_STATE } = require('../../../src/main/sync/sync-status-model');
-const { classifyBisyncOutcome, classifyConnectionFailure, RESULT } = require('../../../src/daemon/bisync-outcome');
-const tray = require('../../../src/main/views/tray-presentation');
-const copy = require('../../../src/main/sync/manual-sync-copy');
+const { SyncScheduler, CONNECT_RESULTS, ENDPOINT_BACKOFF_BASE_MS, ENDPOINT_BACKOFF_MAX_MS } = require('../../../built/main/sync/sync-scheduler');
+const { StatusSink, conditionForReason, streakFailureReason } = require('../../../built/main/ipc/scheduler-io');
+const { SyncStatusHub } = require('../../../built/main/sync/sync-status-hub');
+const { STATE, OUTCOME_STATE } = require('../../../built/main/sync/sync-status-model');
+const { classifyBisyncOutcome, classifyConnectionFailure, RESULT } = require('../../../built/daemon/bisync-outcome');
+const tray = require('../../../built/main/views/tray-presentation');
+const copy = require('../../../built/main/sync/manual-sync-copy');
 
 const vault = (id) => ({ vaultId: id, vaultName: id.toUpperCase(), localFolder: `/folders/${id}`, remotePath: id.toUpperCase(), enabled: true });
 
@@ -229,7 +229,7 @@ test('classifyConnectionFailure (the zero-loss resync first step): the same thre
 });
 
 test("credPrepareOutcome: the server's per-computer credential cap met mid-resync is a NOT-RUN skip carrying its own reason (named, never a bare error)", () => {
-  const { credPrepareOutcome } = require('../../../src/daemon/sync-engine');
+  const { credPrepareOutcome } = require('../../../built/daemon/sync-engine');
   assert.deepStrictEqual(credPrepareOutcome('device-cred-cap', true), { ran: false, result: null, reason: 'device-cred-cap', resyncRequired: true, needsAttention: false, preserved: 0 });
   assert.deepStrictEqual(conditionForReason('skipped', 'device-cred-cap'), { state: STATE.NEEDS_DECISION, reason: 'device-cred-cap' });
   assert.strictEqual(credPrepareOutcome('mint-failed', false).result, 'error', 'a plain mint hiccup stays the retryable error');

@@ -21,10 +21,10 @@ const os = require('node:os');
 const path = require('node:path');
 const nodeCrypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
-const { RcloneRunner, BoundedOutput, DEFAULT_MAX_STDOUT_BYTES } = require('../../../src/daemon/rclone-runner');
-const { StatsStderrParser, MAX_KEPT_STDERR_BYTES } = require('../../../src/daemon/stats-parse');
-const { buildBisyncArgs, SINGLE_CONNECTION_ARGS, BISYNC_MAX_STDOUT_BYTES } = require('../../../src/daemon/sync-engine');
-const { zeroLossResync } = require('../../../src/daemon/resync-zeroloss');
+const { RcloneRunner, BoundedOutput, DEFAULT_MAX_STDOUT_BYTES } = require('../../../built/daemon/rclone-runner');
+const { StatsStderrParser, MAX_KEPT_STDERR_BYTES } = require('../../../built/daemon/stats-parse');
+const { buildBisyncArgs, SINGLE_CONNECTION_ARGS, BISYNC_MAX_STDOUT_BYTES } = require('../../../built/daemon/sync-engine');
+const { zeroLossResync } = require('../../../built/daemon/resync-zeroloss');
 
 function controllableChild() {
   const child = new EventEmitter();
@@ -179,7 +179,7 @@ test('every rclone op against the remote pins ONE SSH connection and single-stre
 
 test('the zero-loss resync launches every remote step (lsf / check / copyto) with the same one-connection, single-stream discipline', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-zeroloss-'));
-  const { openStateDb } = require('../../../src/main/utils/state-db');
+  const { openStateDb } = require('../../../built/main/utils/state-db');
   const local = path.join(dir, 'data'); fs.mkdirSync(local, { recursive: true });
   fs.writeFileSync(path.join(local, 'a.txt'), 'LOCAL');
   const db = openStateDb(path.join(dir, 'db'), nodeCrypto.randomBytes(32));
@@ -205,7 +205,7 @@ test('the zero-loss resync launches every remote step (lsf / check / copyto) wit
 
 test('zero-loss resync: a TRUNCATED server list is refused outright — nothing is copied, no resync runs', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-zeroloss-'));
-  const { openStateDb } = require('../../../src/main/utils/state-db');
+  const { openStateDb } = require('../../../built/main/utils/state-db');
   const local = path.join(dir, 'data'); fs.mkdirSync(local, { recursive: true });
   fs.writeFileSync(path.join(local, 'a.txt'), 'LOCAL');
   const db = openStateDb(path.join(dir, 'db'), nodeCrypto.randomBytes(32));
@@ -224,7 +224,7 @@ test('zero-loss resync: a TRUNCATED server list is refused outright — nothing 
 
 test('zero-loss resync: a TRUNCATED compare report is refused — a partial compare is no compare', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-zeroloss-'));
-  const { openStateDb } = require('../../../src/main/utils/state-db');
+  const { openStateDb } = require('../../../built/main/utils/state-db');
   const local = path.join(dir, 'data'); fs.mkdirSync(local, { recursive: true });
   fs.writeFileSync(path.join(local, 'a.txt'), 'LOCAL');
   const db = openStateDb(path.join(dir, 'db'), nodeCrypto.randomBytes(32));

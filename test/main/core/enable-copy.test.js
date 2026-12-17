@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { refuseMessage, cloudServiceName, cloudWarnMessage, consentMessage, deviceOutcomeCopy, LOCK_DISCLOSURE } = require('../../../src/main/sync/enable-copy');
+const { refuseMessage, cloudServiceName, cloudWarnMessage, consentMessage, deviceOutcomeCopy, LOCK_DISCLOSURE } = require('../../../built/main/sync/enable-copy');
 
 test('refuseMessage: every known reason has actionable non-blaming copy; unknown falls back', () => {
   for (const r of ['home-root-or-above', 'app-data-dir', 'system-location', 'overlaps-another-sync', 'not-absolute']) {

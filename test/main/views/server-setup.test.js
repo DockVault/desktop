@@ -10,8 +10,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { createServerSetup, DEGRADED_HOLD_MS } = require('../../../src/main/network/server-setup');
-const serverConfig = require('../../../src/main/network/server-config');
+const { createServerSetup, DEGRADED_HOLD_MS } = require('../../../built/main/network/server-setup');
+const serverConfig = require('../../../built/main/network/server-config');
 
 // One httpJson that serves the health route AND the device route (the sync-capability signal).
 const vault = (health, devicesStatus = 401) => async (url) => {
@@ -146,7 +146,7 @@ test('an unreadable saved setting is never overwritten without the explicit conf
 });
 
 test('only the exact setup page URL passes; a prefix, a suffix, a query or another origin does not', () => {
-  const { isSetupPageUrl } = require('../../../src/main/network/server-setup');
+  const { isSetupPageUrl } = require('../../../built/main/network/server-setup');
   const page = '/__dv_shell__/server-setup.html';
   assert.equal(isSetupPageUrl('dockvault://app/__dv_shell__/server-setup.html', 'dockvault://app', page), true);
   for (const bad of ['dockvault://app/__dv_shell__/server-setup.html?x=1', 'dockvault://app/__dv_shell__/server-setup.html#top', 'dockvault://app/', 'dockvault://app/index.html', 'dockvault://app/__dv_shell__/server-setup.htmlx', 'dockvault://app/__dv_shell__/server-setup.html/../index.html', 'https://vault.example.com/__dv_shell__/server-setup.html', 'file:///C:/x/server-setup.html', '', null, undefined]) {
@@ -155,7 +155,7 @@ test('only the exact setup page URL passes; a prefix, a suffix, a query or anoth
 });
 
 test('the sender check needs all three legs: the main window, its main frame, and the exact setup URL', () => {
-  const { isTrustedSetupSender } = require('../../../src/main/network/server-setup');
+  const { isTrustedSetupSender } = require('../../../built/main/network/server-setup');
   const appOrigin = 'dockvault://app';
   const pagePath = '/__dv_shell__/server-setup.html';
   const main = {}; main.mainFrame = { url: appOrigin + pagePath };

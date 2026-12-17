@@ -5,11 +5,11 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { refreshDeviceSecret, isRotationDue, identityIsStaleAfter, reconcileRotationMarker, ROTATE_AFTER_MS, NEVER_SENT_CODES } = require('../../../src/main/device/device-refresh');
-const { ROUTES } = require('../../../src/main/device/device-http');
-const realStore = require('../../../src/main/device/device-secret-store');
-const { MintPathSelector } = require('../../../src/main/sync/mint-path');
-const { mintDeviceSftpAccess } = require('../../../src/main/device/device-mint');
+const { refreshDeviceSecret, isRotationDue, identityIsStaleAfter, reconcileRotationMarker, ROTATE_AFTER_MS, NEVER_SENT_CODES } = require('../../../built/main/device/device-refresh');
+const { ROUTES } = require('../../../built/main/device/device-http');
+const realStore = require('../../../built/main/device/device-secret-store');
+const { MintPathSelector } = require('../../../built/main/sync/mint-path');
+const { mintDeviceSftpAccess } = require('../../../built/main/device/device-mint');
 
 const A = 'https://a.example';
 const B = 'https://b.example';

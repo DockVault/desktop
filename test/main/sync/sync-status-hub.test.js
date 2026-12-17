@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { SyncStatusHub } = require('../../../src/main/sync/sync-status-hub');
-const { STATE } = require('../../../src/main/sync/sync-status-model');
+const { SyncStatusHub } = require('../../../built/main/sync/sync-status-hub');
+const { STATE } = require('../../../built/main/sync/sync-status-model');
 
 function fakeDaemon() {
   const ls = [];

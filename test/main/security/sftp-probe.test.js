@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
-const probe = require('../../../src/main/network/sftp-probe');
+const probe = require('../../../built/main/network/sftp-probe');
 const { probeSftp } = probe;
 const { fakeSshServer, listenFake: listen, SERVER_VERSION } = require('../network/fake-ssh-server');
 

@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   readPending, isUnreadable, addPending, clearPending, clearAllPending, isPending, listPending,
-} = require('../../../src/main/device/device-pending-grant');
+} = require('../../../built/main/device/device-pending-grant');
 
 function mockSafe(available, backend) {
   return {

@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { installedNotification, loginItemMenu } = require('../../../src/main/views/tray-presentation');
+const { installedNotification, loginItemMenu } = require('../../../built/main/views/tray-presentation');
 
 test('the first-launch notification names the platform sign-in and where to turn the login item off', () => {
   for (const [platform, phrase] of [['win32', 'sign in to Windows'], ['darwin', 'log in to your Mac'], ['linux', 'log in']]) {

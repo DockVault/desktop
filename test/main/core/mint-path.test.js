@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { decideMintPath, deviceRemotePath, MintPathSelector } = require('../../../src/main/sync/mint-path');
+const { decideMintPath, deviceRemotePath, MintPathSelector } = require('../../../built/main/sync/mint-path');
 
 const V = '3f2b1c0a-9d8e-4f7a-b6c5-d4e3f2a1b0c9';
 const OTHER = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';

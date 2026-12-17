@@ -16,7 +16,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildMenuTemplate, labelsOf, rolesOf } = require('../../../src/main/security/app-menu');
+const { buildMenuTemplate, labelsOf, rolesOf } = require('../../../built/main/security/app-menu');
 
 const actions = () => {
   const called = [];

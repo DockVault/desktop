@@ -7,8 +7,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const { createLoginItem } = require('../../../src/main/utils/login-item');
-const { LOGIN_ITEM_NAME } = require('../../../src/main/core/app-identity');
+const { createLoginItem } = require('../../../built/main/utils/login-item');
+const { LOGIN_ITEM_NAME } = require('../../../built/main/core/app-identity');
 
 function fakeApp({ windows = true } = {}) {
   const calls = [];
@@ -135,7 +135,7 @@ test('a platform that refuses to register without throwing is reported as off, s
   assert.equal(item.setEnabled(true), false, 'the read-back, not the intent');
 });
 
-const { createLoginChoiceStore, decideOnLaunch } = require('../../../src/main/utils/login-item');
+const { createLoginChoiceStore, decideOnLaunch } = require('../../../built/main/utils/login-item');
 
 function choiceFs() {
   const files = new Map();
@@ -200,7 +200,7 @@ test('the scenario: turned off, login item deleted by hand, relaunch → still o
 test('the login item is registered under the app id, which is both what Electron reads back and what the uninstaller removes', () => {
   const app = fakeApp();
   createLoginItem({ app, platform: 'win32', fs: fakeFs(), homeDir: 'H', execPath: 'C:/P/DockVault.exe' }).setEnabled(true);
-  const { APP_ID } = require('../../../src/main/core/app-identity');
+  const { APP_ID } = require('../../../built/main/core/app-identity');
   assert.equal(app.calls.find((c) => c[0] === 'set')[1].name, APP_ID);
   assert.equal(LOGIN_ITEM_NAME, APP_ID);
 });

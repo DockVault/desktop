@@ -17,7 +17,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { classifyPick, pickMessage, samePath } = require('../../../src/main/sync/relink');
+const { classifyPick, pickMessage, samePath } = require('../../../built/main/sync/relink');
 
 const VAULT = '11111111-1111-1111-1111-111111111111';
 const OTHER = '22222222-2222-2222-2222-222222222222';

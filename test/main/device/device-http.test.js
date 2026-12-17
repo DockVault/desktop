@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
   deviceRequest, DeviceRequestError, ROUTES,
-} = require('../../../src/main/device/device-http');
+} = require('../../../built/main/device/device-http');
 
 const ORIGIN = 'https://vault.example';
 const SECRET = 'opaque-device-bearer-secret-xyz789';

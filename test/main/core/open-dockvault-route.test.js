@@ -21,9 +21,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const tray = require('../../../src/main/views/tray-presentation');
-const { bodyForConditionReason } = require('../../../src/main/sync/manual-sync-copy');
-const { STATE } = require('../../../src/main/sync/sync-status-model');
+const tray = require('../../../built/main/views/tray-presentation');
+const { bodyForConditionReason } = require('../../../built/main/sync/manual-sync-copy');
+const { STATE } = require('../../../built/main/sync/sync-status-model');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const NAME = 'Photos';

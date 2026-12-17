@@ -2,9 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { makeRunEffects, makeVerifyEligible, makeSession, makeSchedulerIo, applySchedulerEvent, conditionForReason, StatusSink } = require('../../../src/main/ipc/scheduler-io');
-const { SyncStatusHub } = require('../../../src/main/sync/sync-status-hub');
-const { STATE } = require('../../../src/main/sync/sync-status-model');
+const { makeRunEffects, makeVerifyEligible, makeSession, makeSchedulerIo, applySchedulerEvent, conditionForReason, StatusSink } = require('../../../built/main/ipc/scheduler-io');
+const { SyncStatusHub } = require('../../../built/main/sync/sync-status-hub');
+const { STATE } = require('../../../built/main/sync/sync-status-model');
 
 // A hub with one configured vault; assert the PER-VAULT computed state after applying each event, so
 // the mapping is checked by its observable consequence in the real status model.
@@ -463,7 +463,7 @@ test('makeSchedulerIo: session reports uncertain when the snapshot is not fresh 
 });
 
 test('conditionForReason: every way of losing the folder is its own needs-decision, never a calm retry', () => {
-  const { STATE } = require('../../../src/main/sync/sync-status-model');
+  const { STATE } = require('../../../built/main/sync/sync-status-model');
   for (const reason of ['folder-missing', 'folder-marker-missing', 'folder-other-vault', 'folder-marker-unreadable', 'folder-ambiguous', 'folder-moved-rejected', 'folder-found-elsewhere', 'folder-marker-unwritable', 'config-unwritable']) {
     assert.deepStrictEqual(conditionForReason('paused', reason), { state: STATE.NEEDS_DECISION, reason });
   }

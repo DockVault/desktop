@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const fm = require('../../../src/main/folder/folder-marker');
+const fm = require('../../../built/main/folder/folder-marker');
 
 const V = '11111111-1111-4111-8111-111111111111';
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dv-marker-')); }

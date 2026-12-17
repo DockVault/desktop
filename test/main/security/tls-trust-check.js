@@ -17,9 +17,9 @@ const { app, net } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
-const { createHttpJson } = require('../../../src/main/network/http-json');
-const { probeServer } = require('../../../src/main/network/server-probe');
-const { fetchStandardVaults } = require('../../../src/main/sync/sync-vaults');
+const { createHttpJson } = require('../../../built/main/network/http-json');
+const { probeServer } = require('../../../built/main/network/server-probe');
+const { fetchStandardVaults } = require('../../../built/main/sync/sync-vaults');
 
 const dir = process.env.DV_TLS_DIR;
 const out = {};

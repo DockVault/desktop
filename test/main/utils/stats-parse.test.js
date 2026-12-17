@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { StatsStderrParser, isStatsLine, isPerFileLine, perFilePercent, toBytes, MAX_FILE_PROGRESS } = require('../../../src/daemon/stats-parse');
+const { StatsStderrParser, isStatsLine, isPerFileLine, perFilePercent, toBytes, MAX_FILE_PROGRESS } = require('../../../built/daemon/stats-parse');
 
 // A faithful rclone `--stats --stats-log-level NOTICE` block. The per-file "Transferring:" lines carry
 // PATHS (with a distinctive marker so a leak is unmistakable in an assertion).

@@ -16,9 +16,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const { contentType, isAssetPath } = require('../../../src/main/network/scheme');
-const { buildCsp } = require('../../../src/main/security/csp');
-const { RENDERER_PURGE_JS } = require('../../../src/main/security/lock-state');
+const { contentType, isAssetPath } = require('../../../built/main/network/scheme');
+const { buildCsp } = require('../../../built/main/security/csp');
+const { RENDERER_PURGE_JS } = require('../../../built/main/security/lock-state');
 
 const VAULT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault');
 const STATIC_ROOT = path.join(VAULT, 'static');

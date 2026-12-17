@@ -31,7 +31,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { portableLaunch, chooseDataDir, applyDataDir, insideOrSame, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV } = require('../../../src/main/core/portable');
+const { portableLaunch, chooseDataDir, applyDataDir, insideOrSame, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV } = require('../../../built/main/core/portable');
 
 const APP = 'dockvault-desktop';
 const tmps = [];
@@ -198,7 +198,7 @@ test('the launcher directory must be an absolute path, and the executable it nam
 // written to a share they control. A genuine portable run loses nothing that matters — it falls through
 // to a local per-executable folder and still never touches the installed profile.
 test('a portable run never writes its identity to a network location', () => {
-  const { isRemote } = require('../../../src/main/core/portable');
+  const { isRemote } = require('../../../built/main/core/portable');
   for (const remote of ['\\\\server\\share', '\\\\server\\share\\sub', '//server/share', '\\\\?\\UNC\\server\\share']) {
     assert.equal(isRemote(remote), true, `${remote} is not local`);
   }
@@ -450,7 +450,7 @@ test('what the person downloaded sits beside other programs\' uninstallers, and 
 // it asserted still held. So the reachability question is put to the function that decides, and only the
 // wiring is left to source text.
 test('a run that was told it was portable and refused produces a reason to report', () => {
-  const { notice } = require('../../../src/main/core/portable');
+  const { notice } = require('../../../built/main/core/portable');
   const installedExe = installedApp();
   const { dir, file } = downloadedLauncher();
 
@@ -478,7 +478,7 @@ test('a run that was told it was portable and refused produces a reason to repor
   // AND IT IS ACTUALLY SAID. Asked, not read: the previous version of this checked that index.js mentioned
   // the reason somewhere, which passes just as well for a value computed and thrown away — and a report
   // nobody makes is precisely the silence that let two isolation defects through two reviews.
-  const { reportDemotion } = require('../../../src/main/core/portable');
+  const { reportDemotion } = require('../../../built/main/core/portable');
   const said = [];
   const sink = (line) => said.push(line);
 
@@ -549,7 +549,7 @@ test('an ordinary portable launch is still portable', () => {
 // into relocating its data, and a false match demotes a genuine portable launch into opening the installed
 // profile. Both are the severe direction, so it is aimed rather than broadened.
 test('it recognises the uninstaller names installers really write', () => {
-  const { UNINSTALLER } = require('../../../src/main/core/portable');
+  const { UNINSTALLER } = require('../../../built/main/core/portable');
   for (const name of [
     'Uninstall DockVault.exe',      // electron-builder's default
     'Uninstall.exe',
@@ -568,7 +568,7 @@ test('it recognises the uninstaller names installers really write', () => {
 // payload ever gains a matching name, this fails — rather than a portable launch silently opening a real
 // profile because a payload file looked like an uninstaller.
 test('nothing a packaged payload actually contains is read as an uninstaller', () => {
-  const { UNINSTALLER } = require('../../../src/main/core/portable');
+  const { UNINSTALLER } = require('../../../built/main/core/portable');
   for (const name of [
     'DockVault.exe',
     'chrome_crashpad_handler.exe',
@@ -588,7 +588,7 @@ test('nothing a packaged payload actually contains is read as an uninstaller', (
 // from a windowed program started by a silent stub, which is the same "nothing is attached to read it"
 // argument this module already makes about the refusal dialog. A log line there is a line nobody ever sees.
 test('a demoted run has something to SAY, not just something to log', () => {
-  const { demotionMessage, notice } = require('../../../src/main/core/portable');
+  const { demotionMessage, notice } = require('../../../built/main/core/portable');
   const installedExe = installedApp();
   const { dir, file } = downloadedLauncher();
   const env = { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP };
@@ -607,7 +607,7 @@ test('a demoted run has something to SAY, not just something to log', () => {
 });
 
 test('an ordinary run and a successful portable launch say nothing at all', () => {
-  const { demotionMessage } = require('../../../src/main/core/portable');
+  const { demotionMessage } = require('../../../built/main/core/portable');
   const installedExe = installedApp();
   const { dir, file } = downloadedLauncher();
 

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { runDeviceSetup } = require('../../../src/main/device/device-enable');
+const { runDeviceSetup } = require('../../../built/main/device/device-enable');
 
 const VAULT = { vaultId: 'v1', vaultName: 'Payroll', hasPassword: true };
 

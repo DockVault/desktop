@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { verifySetup } = require('../../../src/main/core/setup-verify');
+const { verifySetup } = require('../../../built/main/core/setup-verify');
 
 // An httpJson that answers the health route and the device route separately.
 function server({ health = { status: 'healthy' }, devices = 401 } = {}) {
@@ -119,7 +119,7 @@ test('the API leg reaching the screen carries a redirect source but never the or
   const r = await verifySetup({ input: 'front.example.com', sftp: 'real.example.com:2222' }, { httpJson, probeSftp: sftpOk });
   assert.deepEqual(r.api, { kind: 'ok', host: 'real.example.com', from: 'front.example.com' });
   assert.equal(r.origin, real);
-  const { failedVerify } = require('../../../src/main/core/setup-verify');
+  const { failedVerify } = require('../../../built/main/core/setup-verify');
   const f = failedVerify();
   assert.equal(f.api.kind, 'failed'); assert.equal(f.sftp.kind, 'failed'); assert.equal(f.proceed, false); assert.equal(f.endpoint, null);
 });
@@ -145,7 +145,7 @@ test('the API leg carries loopback with its plain-http suggestion, and plainHttp
 });
 
 test('the screen gets a plain-http suggestion only for a server on this computer, even if the probe offered one otherwise', async () => {
-  const serverProbe = require('../../../src/main/network/server-probe');
+  const serverProbe = require('../../../built/main/network/server-probe');
   const real = serverProbe.probeServer;
   serverProbe.probeServer = async () => ({ kind: 'tls-not-offered', origin: 'https://vault.example.com', host: 'vault.example.com', loopback: false, plainHttpAddress: 'http://vault.example.com:443', extra: 'x' });
   try {

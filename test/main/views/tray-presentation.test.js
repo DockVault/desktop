@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { tooltip, mustActItems, itemForVault, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, HANDLED_ACTION_KINDS, REASON_DETAIL } = require('../../../src/main/views/tray-presentation');
-const { computeStatus, STATE } = require('../../../src/main/sync/sync-status-model');
+const { tooltip, mustActItems, itemForVault, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, HANDLED_ACTION_KINDS, REASON_DETAIL } = require('../../../built/main/views/tray-presentation');
+const { computeStatus, STATE } = require('../../../built/main/sync/sync-status-model');
 
 const secure = { hasSecureStore: true, online: true, daemon: 'ready' };
 const vault = (over) => ({ vault: 'v', running: false, lastResult: null, resyncRequired: false, ...over });

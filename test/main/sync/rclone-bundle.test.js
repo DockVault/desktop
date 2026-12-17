@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { resolveBundledRclone, MANIFEST } = require('../../../src/main/utils/rclone-bundle');
+const { resolveBundledRclone, MANIFEST } = require('../../../built/main/utils/rclone-bundle');
 
 const committed = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
 

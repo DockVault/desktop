@@ -147,6 +147,10 @@ jobs:
             echo "### ${{ matrix.name }}: signed build" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Build the app
+        shell: bash
+        run: node scripts/build.mts
+
       # Fetch and electron-builder run as SEPARATE steps, not chained with `&&` inside one npm
       # script: on the Windows runner npm ran the script string through cmd.exe and dropped the
       # command after `&&`, so electron-builder never started (mac/Linux, on bash, were fine).

@@ -13,10 +13,10 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { carryListings, pairKey, canonicalPath } = require('../../../src/daemon/sync-engine');
-const { makeConfigEntry } = require('../../../src/main/sync/sync-config');
-const { SyncScheduler } = require('../../../src/main/sync/sync-scheduler');
-const { makeRunEffects } = require('../../../src/main/ipc/scheduler-io');
+const { carryListings, pairKey, canonicalPath } = require('../../../built/daemon/sync-engine');
+const { makeConfigEntry } = require('../../../built/main/sync/sync-config');
+const { SyncScheduler } = require('../../../built/main/sync/sync-scheduler');
+const { makeRunEffects } = require('../../../built/main/ipc/scheduler-io');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dv-remote-carry-'));
 const ID = '11111111-1111-4111-8111-111111111111';

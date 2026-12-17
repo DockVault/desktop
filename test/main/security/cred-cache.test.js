@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { CredCache } = require('../../../src/main/security/cred-cache');
+const { CredCache } = require('../../../built/main/security/cred-cache');
 
 const NOW = 1_700_000_000_000;
 const iso = (ms) => new Date(ms).toISOString();

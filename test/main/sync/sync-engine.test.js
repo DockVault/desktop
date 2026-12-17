@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const nodeCrypto = require('node:crypto');
-const { buildBisyncArgs, runBisync, bisyncWorkdir, MAX_DELETE_PERCENT, credPrepareOutcome, BISYNC_MAX_STDOUT_BYTES } = require('../../../src/daemon/sync-engine');
-const { openStateDb, getRunState } = require('../../../src/main/utils/state-db');
+const { buildBisyncArgs, runBisync, bisyncWorkdir, MAX_DELETE_PERCENT, credPrepareOutcome, BISYNC_MAX_STDOUT_BYTES } = require('../../../built/daemon/sync-engine');
+const { openStateDb, getRunState } = require('../../../built/main/utils/state-db');
 
 test('credPrepareOutcome: a code-fault cred reason (provider-error / internal-error) is a distinct non-retrying sync-error outcome', () => {
   // Nothing ran, so the resync-owed latch is carried through untouched; the result is the distinct sync-error,
@@ -124,7 +124,7 @@ test('runBisync: after the block clears, a normal run proceeds; a plain error le
 
 // --- the empty-pair baseline (a new vault into a new folder) -----------------------------------------
 test('emptyPairBaseline: true only for an empty prior listing AND a local side holding nothing but its marker', () => {
-  const { emptyPairBaseline, localHasNoFiles, priorListingEmpty, canonicalPath } = require('../../../src/daemon/sync-engine');
+  const { emptyPairBaseline, localHasNoFiles, priorListingEmpty, canonicalPath } = require('../../../built/daemon/sync-engine');
   const dir = tmp();
   const local = path.join(dir, 'local'); const wd = path.join(dir, 'wd');
   fs.mkdirSync(local); fs.mkdirSync(wd);
@@ -151,7 +151,7 @@ test('emptyPairBaseline: true only for an empty prior listing AND a local side h
   fs.writeFileSync(path.join(wd, `${key}.path2.lst`), '# bisync listing v1\n');
   assert.strictEqual(priorListingEmpty(wd, local), true);
   assert.strictEqual(emptyPairBaseline({ local, remote, workdir: wd }), true);
-  const { needsZeroLossBaseline } = require('../../../src/daemon/sync-engine');
+  const { needsZeroLossBaseline } = require('../../../built/daemon/sync-engine');
   assert.strictEqual(needsZeroLossBaseline({ local, remote, workdir: wd }), false, 'no local files: the plain resync suffices');
   fs.writeFileSync(path.join(local, 'first.txt'), 'the first file after an empty baseline');
   assert.strictEqual(needsZeroLossBaseline({ local, remote, workdir: wd }), true, 'local files + an empty prior listing: the zero-loss path');
@@ -166,7 +166,7 @@ test('runBisync: an empty pair re-baselines on its own (--resync), and the outco
   const local = path.join(dir, 'local'); const wd = path.join(dir, 'wd');
   fs.mkdirSync(local); fs.mkdirSync(wd);
   await runBisync({ runner: fakeRunner({ code: 0 }), db, vault: 'v1', local, remote: 'vault:p', workdir: wd, config: '/c', resync: true, now: () => 1 });
-  const { canonicalPath } = require('../../../src/daemon/sync-engine');
+  const { canonicalPath } = require('../../../built/daemon/sync-engine');
   fs.writeFileSync(path.join(wd, `${canonicalPath(local)}..vault_p.path1.lst`), '# bisync listing v1\n'); // the pair key of remote 'vault:p'
   const rec = {};
   const r = await runBisync({ runner: fakeRunner({ code: 0 }, rec), db, vault: 'v1', local, remote: 'vault:p', workdir: wd, config: '/c', now: () => 2 });
@@ -183,14 +183,14 @@ test('runBisync: an empty pair re-baselines on its own (--resync), and the outco
 
 // --- carrying the prior listings over a folder move --------------------------------------------------
 test('canonicalPath matches rclone\'s listing key: whitespace, separators, colon, ? and * become _, ends trimmed', () => {
-  const { canonicalPath } = require('../../../src/daemon/sync-engine');
+  const { canonicalPath } = require('../../../built/daemon/sync-engine');
   assert.strictEqual(canonicalPath('C:/Users/me/Photos-2026 (new)'), 'C__Users_me_Photos-2026_(new)');
   assert.strictEqual(canonicalPath('C:\\Users\\me\\My Photos\\'), 'C__Users_me_My_Photos');
   assert.strictEqual(canonicalPath('/home/u/what?*'), 'home_u_what__');
 });
 
 test('carryListings re-keys every listing file of the old pair to the new one, never overwrites, and is idempotent', () => {
-  const { carryListings } = require('../../../src/daemon/sync-engine');
+  const { carryListings } = require('../../../built/daemon/sync-engine');
   const wd = tmp();
   const from = 'C:\\Users\\me\\Photos'; const to = 'C:\\Users\\me\\Pictures\\Photos 2026';
   fs.writeFileSync(path.join(wd, 'C__Users_me_Photos..vault_V.path1.lst'), '1');
@@ -214,7 +214,7 @@ test('carryListings re-keys every listing file of the old pair to the new one, n
 });
 
 test('the CONNECTION is bounded so a door that will not talk fails fast rather than hanging the run', () => {
-  const { buildBisyncArgs, CONNECT_BOUND_ARGS } = require('../../../src/daemon/sync-engine');
+  const { buildBisyncArgs, CONNECT_BOUND_ARGS } = require('../../../built/daemon/sync-engine');
   assert.deepStrictEqual(CONNECT_BOUND_ARGS, ['--contimeout', '20s', '--timeout', '90s', '--low-level-retries', '3']);
   const args = buildBisyncArgs({ local: '/l', remote: 'vault:V', workdir: '/w' });
   for (const flag of ['--contimeout', '--timeout', '--low-level-retries']) assert.ok(args.includes(flag), `bisync carries ${flag}`);

@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DaemonManager } = require('../../../src/main/ipc/daemon-manager');
+const { DaemonManager } = require('../../../built/main/ipc/daemon-manager');
 
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'sync-helper-drift-check.json');
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-drift-'));
