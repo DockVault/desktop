@@ -8,7 +8,7 @@
  * archive — never from a file next to the binary, so nothing beside the helper can vouch for it. The
  * running app hands that hash to the helper runner, which re-checks the binary before every launch.
  *
- * A development checkout uses the same manifest with the binary that scripts/fetch-rclone.js placed
+ * A development checkout uses the same manifest with the binary that scripts/fetch-rclone.mts placed
  * under build/rclone/<target>/, and may point DOCKVAULT_RCLONE (+ _VERSION, _SHA256) at another
  * binary. A packaged app ignores those variables and never looks anywhere else: there is no PATH
  * lookup and no fallback.

@@ -2,13 +2,13 @@
 /*
  * Functional check (run under Electron, not part of `npm test`): the BUNDLED sync helper reaches full readiness
  * through the REAL forked daemon, resolved exactly the way the app resolves it (rclone-bundle.js reading the
- * committed manifest, the binary scripts/fetch-rclone.js placed under build/rclone/<target>/). Proves:
+ * committed manifest, the binary scripts/fetch-rclone.mts placed under build/rclone/<target>/). Proves:
  *   A) the resolved config carries the manifest's version + hash and points into build/rclone/<target>/;
  *   B) the daemon's health reply is ok with the pinned version — checksum AND version confirmed on the real binary;
  *   C) the same binary with one byte appended is refused with the typed sub 'checksum-mismatch' — the pin holds.
  * Scratch-only user data (a fresh mkdtemp under the OS temp dir) — never the real userData; the binary is copied to
  * scratch for C so the fetched one is never altered; no network. Writes .local/bundled-helper-check.json and
- * prints one PASS/FAIL line. Exit 0 = PASS. Run `node scripts/fetch-rclone.js` first.
+ * prints one PASS/FAIL line. Exit 0 = PASS. Run `node scripts/fetch-rclone.mts` first.
  *
  *   node_modules/electron/dist/electron.exe test/bundled-helper-check.js
  */

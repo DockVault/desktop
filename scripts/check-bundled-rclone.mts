@@ -5,21 +5,20 @@
  * sync helper in it, which the app could only report as a damaged installation.
  */
 
-import { Arch } from "electron-builder";
-import { loadManifest, installedBinaryOk } from "./fetch-rclone";
-import { ElectronPlatformContext } from "./types";
+import { Arch, type AfterPackContext } from "electron-builder";
+import { loadManifest, installedBinaryOk } from "./fetch-rclone.mts";
 
-async function checkBundledRclone(context: ElectronPlatformContext) {
+// electron-builder passes beforePack and afterPack the same context, and exports only the latter's type.
+export default async function checkBundledRclone(
+  context: Pick<AfterPackContext, "electronPlatformName" | "arch">,
+) {
   const target = `${context.electronPlatformName}-${Arch[context.arch]}`;
   const manifest = loadManifest();
   if (!manifest.targets[target])
     throw new Error(`no rclone is pinned for ${target} in build/rclone.json`);
   if (!installedBinaryOk(target, manifest)) {
     throw new Error(
-      `the bundled rclone for ${target} is missing or does not match build/rclone.json; run: node scripts/fetch-rclone.js ${target}`,
+      `the bundled rclone for ${target} is missing or does not match build/rclone.json; run: node scripts/fetch-rclone.mts ${target}`,
     );
   }
 }
-
-module.exports = checkBundledRclone;
-module.exports.default = checkBundledRclone;

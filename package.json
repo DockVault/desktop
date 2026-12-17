@@ -20,12 +20,12 @@
     "typecheck": "tsc --noEmit",
     "start": "electron .",
     "test": "node --test \"test/**/*.test.js\"",
-    "fetch-rclone": "node scripts/fetch-rclone.js",
+    "fetch-rclone": "node scripts/fetch-rclone.mts",
     "pack": "npm run fetch-rclone && electron-builder --dir",
     "dist": "npm run fetch-rclone && electron-builder",
-    "dist:win": "node scripts/fetch-rclone.js win32-x64 && electron-builder --win --x64 --publish never",
-    "dist:mac": "node scripts/fetch-rclone.js darwin-arm64 darwin-x64 && electron-builder --mac --arm64 --x64 --publish never",
-    "dist:linux": "node scripts/fetch-rclone.js linux-x64 && electron-builder --linux --x64 --publish never"
+    "dist:win": "node scripts/fetch-rclone.mts win32-x64 && electron-builder --win --x64 --publish never",
+    "dist:mac": "node scripts/fetch-rclone.mts darwin-arm64 darwin-x64 && electron-builder --mac --arm64 --x64 --publish never",
+    "dist:linux": "node scripts/fetch-rclone.mts linux-x64 && electron-builder --linux --x64 --publish never"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

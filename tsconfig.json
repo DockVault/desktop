@@ -10,6 +10,8 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    // scripts/*.mts run directly under Node, which needs the real file extension in imports
+    "allowImportingTsExtensions": true,
 
     // Compatibility
     "esModuleInterop": true,

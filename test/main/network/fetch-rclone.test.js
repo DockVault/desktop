@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
-const fetcher = require('../../../scripts/fetch-rclone');
+const fetcher = require('../../../scripts/fetch-rclone.mts');
 
 // A tiny zip writer for fixtures: stored or deflated entries, laid out the way a release archive is.
 function makeZip(files) {
@@ -73,6 +73,11 @@ test('a manifest with a malformed hash or a wrong binary name is refused', () =>
   assert.throws(() => fetcher.loadManifest(write((m) => { m.targets['linux-x64'].binary = 'rclone.exe'; })), /binary name/);
   assert.throws(() => fetcher.loadManifest(write((m) => { m.baseUrl = 'http://downloads.rclone.org'; })), /https/);
   assert.throws(() => fetcher.loadManifest(write((m) => { m.targets['linux-x64'].archive = 'rclone-v9.9.9-linux-amd64.zip'; })), /version/);
+  // A missing or wrongly typed field gets the same named error, never a TypeError or a pass.
+  assert.throws(() => fetcher.loadManifest(write((m) => { m.version = [m.version]; })), /version must be x\.y\.z/);
+  assert.throws(() => fetcher.loadManifest(write((m) => { delete m.baseUrl; })), /baseUrl must be https/);
+  assert.throws(() => fetcher.loadManifest(write((m) => { m.targets = 5; })), /targets missing/);
+  assert.throws(() => fetcher.loadManifest(write((m) => { delete m.targets['linux-x64'].archive; })), /must be a zip of version/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

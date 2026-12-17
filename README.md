@@ -219,7 +219,7 @@ Nothing is compiled at build time: the state-database module ships as a prebuilt
 every target, and only the binary for the target platform is included. Two builds of the same commit
 have the same contents but not the same bytes (signatures and timestamps differ).
 
-The bundled sync helper is downloaded by `scripts/fetch-rclone.js` (the `dist` scripts run it) from
+The bundled sync helper is downloaded by `scripts/fetch-rclone.mts` (the `dist` scripts run it) from
 the official rclone release and checked, before anything is written, against the SHA-256 values
 pinned in `build/rclone.json`: one for the release archive, one for the binary inside it. The app
 re-checks that binary hash before every launch of the helper. Packaging refuses to run when the

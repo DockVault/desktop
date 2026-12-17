@@ -38,7 +38,7 @@ const PREBUILDS = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'wi
 const forPlatform = (...keep) => files.concat(PREBUILDS.filter((p) => !keep.includes(p)).map((p) => `!${SQLITE}/prebuilds/${p}.node`));
 
 // The sync helper (rclone) ships INSIDE the installer, next to the app archive as resources/rclone/:
-// the binary that scripts/fetch-rclone.js downloaded and verified for this exact target (on Windows
+// the binary that scripts/fetch-rclone.mts downloaded and verified for this exact target (on Windows
 // electron-builder signs executables copied into extra resources with the app's certificate; on
 // macOS the helper is listed under mac.binaries for the same reason). The
 // manifest with its pinned version and SHA-256 (build/rclone.json, in `files` above) travels inside
@@ -76,7 +76,7 @@ module.exports = {
   directories: { output: 'dist', buildResources: 'build' },
   files,
   extraMetadata: stamp(),
-  beforePack: 'scripts/check-bundled-rclone.js',
+  beforePack: 'scripts/check-bundled-rclone.mts',
 
   // The state database module ships as an N-API prebuilt for every target, so nothing is compiled
   // or rebuilt at package time (no node-gyp, no toolchain). Native code cannot be loaded from inside

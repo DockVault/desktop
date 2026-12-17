@@ -4,21 +4,6 @@
  */
 
 /**
- * Electron-builder build context.
- */
-export type ElectronPlatformContext = {
-  electronPlatformName: string;
-  arch: number;
-};
-
-/**
- * ZIP buffer for archive parsing.
- */
-export type ZipBuffer = Buffer & {
-  length: number;
-};
-
-/**
  * ZIP central directory entry.
  */
 export type ZipEntry = {
@@ -47,8 +32,3 @@ export type TargetInfo = {
   archiveSha256: string;
   binarySha256: string;
 };
-
-/**
- * CLI arguments for fetch-rclone.
- */
-export type Argv = string[];

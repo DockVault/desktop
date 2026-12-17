@@ -2,7 +2,7 @@
  * Generates the app icon (build/icon.png, 512x512) from the reused brand mark. Run under Electron so
  * nativeImage does the image work with no extra dependency:
  *
- *   node_modules/electron/dist/electron.exe scripts/make-icon.js
+ *   node_modules/electron/dist/electron.exe scripts/make-icon.mts
  *
  * Source is the square-ish mark (logo-small.png) from the pinned vault assets; it is cropped to a
  * centred square first so the icon is not distorted, then resized to 512x512 (electron-builder's
@@ -15,7 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 const SRC = resolve(
-  __dirname,
+  import.meta.dirname,
   "..",
   "vendor",
   "vault",
@@ -23,7 +23,7 @@ const SRC = resolve(
   "assets",
   "logo-small.png",
 );
-const OUT = resolve(__dirname, "..", "build", "icon.png");
+const OUT = resolve(import.meta.dirname, "..", "build", "icon.png");
 const SIZE = 512;
 
 app.disableHardwareAcceleration();
