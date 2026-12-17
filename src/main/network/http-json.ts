@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The main process's one JSON request helper, in the injected-fetch shape the sync modules expect:
  * `httpJson(url, init)` where `init` is a fetch-style options object ({ method, headers, body }), NOT
@@ -18,6 +16,57 @@
  * is the same, so the callers cannot tell the difference.
  */
 
+/** One response from the injected `net` module. */
+export interface NetResponse {
+  ok: boolean;
+  status: number;
+  url?: string;
+  headers?: { get(name: string): string | null };
+  body?: ReadableStream<Uint8Array> | null;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+/** The slice of Electron's `net` that httpJson uses. */
+export interface NetModule {
+  fetch(url: string, init: Record<string, unknown>): Promise<NetResponse>;
+  request(options: Record<string, unknown>): NetRequest;
+}
+
+export interface NetIncoming {
+  statusCode: number;
+  on(event: 'data', listener: (chunk: Uint8Array) => void): unknown;
+  on(event: 'end', listener: () => void): unknown;
+  on(event: 'error', listener: (e: Error) => void): unknown;
+}
+
+export interface NetRequest {
+  setHeader(name: string, value: string): void;
+  on(event: 'redirect', listener: (status: number, method: string, redirectUrl: string) => void): unknown;
+  on(event: 'response', listener: (res: NetIncoming) => void): unknown;
+  on(event: 'error', listener: (e: Error) => void): unknown;
+  on(event: 'abort' | 'close', listener: () => void): unknown;
+  abort(): void;
+  end(): void;
+}
+
+export interface HttpJsonInit {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  redirect?: string;
+}
+
+export interface HttpJsonResponse {
+  ok: boolean;
+  status: number;
+  url: string;
+  json(): Promise<unknown>;
+}
+
+export type HttpJson = (url: string, init?: HttpJsonInit) => Promise<HttpJsonResponse>;
+
+type Step = { redirectTo: string } | { status: number; text: string };
+
 const TIMEOUT_MS = 15000;
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -29,15 +78,15 @@ const MAX_BYTES = 5 * 1024 * 1024;
 // request WAS sent and only the answer was lost.
 const TIMED_OUT = 'ETIMEDOUT';
 const TOO_LARGE = 'ERESPONSE_TOO_LARGE';
-const coded = (message, code) => Object.assign(new Error(message), { code });
+const coded = (message: string, code: string): Error =>  Object.assign(new Error(message), { code });
 
 /**
  * @param {{ fetch: (url: string, init: object) => Promise<Response> }} net  Electron's net (or any fetch holder)
  * @returns {(url: string, init?: { method?: string, headers?: object, body?: string|Buffer }) => Promise<{ ok: boolean, status: number, json: () => Promise<any> }>}
  */
-function createHttpJson(net, { timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES } = {}) {
+function createHttpJson(net: NetModule, { timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES }: { timeoutMs?: number; maxBytes?: number } = {}): HttpJson {
   if (!net || typeof net.fetch !== 'function') throw new TypeError('httpJson needs a network module with fetch');
-  return async function httpJson(url, init = {}) {
+  return async function httpJson(url: string, init: HttpJsonInit = {}): Promise<HttpJsonResponse> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(coded('request timed out', TIMED_OUT)), timeoutMs);
     if (timer.unref) timer.unref();
@@ -45,7 +94,7 @@ function createHttpJson(net, { timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES } = 
       // Copy the caller's headers so their object is never mutated, and drop any Content-Length: the
       // network layer sets the length itself for a known body, and a caller-supplied one is a restricted
       // header that makes the whole request fail.
-      const headers = {};
+      const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(init.headers || {})) if (k.toLowerCase() !== 'content-length') headers[k] = v;
       const hasBody = init.body != null;
       // Redirects are refused by default: following one would carry the session token (or a
@@ -70,7 +119,7 @@ function createHttpJson(net, { timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES } = 
       });
       // Read as a stream and stop the moment the cap is passed, so a hostile server cannot make the
       // helper buffer an arbitrary body before refusing it.
-      const chunks = [];
+      const chunks: Buffer[] = [];
       let total = 0;
       if (res.body && typeof res.body.getReader === 'function') {
         const reader = res.body.getReader();
@@ -103,13 +152,13 @@ function createHttpJson(net, { timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES } = 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_HOPS = 5;
 
-async function followByHand(net, startUrl, headers, controller, maxBytes) {
+async function followByHand(net: NetModule, startUrl: string, headers: Record<string, string>, controller: AbortController, maxBytes: number): Promise<HttpJsonResponse> {
   let current = startUrl;
   for (let hop = 0; ; hop++) {
     const step = typeof net.request === 'function'
       ? await requestOnce(net, current, headers, controller, maxBytes)
       : await fetchOnce(net, current, headers, controller, maxBytes);
-    if (step.redirectTo) {
+    if ('redirectTo' in step) {
       if (hop >= MAX_HOPS) throw new Error('too many redirects');
       current = new URL(step.redirectTo, current).href;
       continue;
@@ -119,7 +168,7 @@ async function followByHand(net, startUrl, headers, controller, maxBytes) {
   }
 }
 
-async function fetchOnce(net, url, headers, controller, maxBytes) {
+async function fetchOnce(net: NetModule, url: string, headers: Record<string, string>, controller: AbortController, maxBytes: number): Promise<Step> {
   const res = await net.fetch(url, { method: 'GET', headers, signal: controller.signal, credentials: 'omit', cache: 'no-store', redirect: 'manual' });
   const location = res.headers && typeof res.headers.get === 'function' ? res.headers.get('location') : null;
   if (REDIRECT_STATUSES.has(res.status) && location) {
@@ -131,19 +180,19 @@ async function fetchOnce(net, url, headers, controller, maxBytes) {
   return { status: res.status, text: buf.toString('utf8') };
 }
 
-function requestOnce(net, url, headers, controller, maxBytes) {
-  return new Promise((resolve, reject) => {
+function requestOnce(net: NetModule, url: string, headers: Record<string, string>, controller: AbortController, maxBytes: number): Promise<Step> {
+  return new Promise<Step>((resolve, reject) => {
     let settled = false;
-    const done = (fn) => { if (!settled) { settled = true; fn(); } };
-    let redirectTo = null;
-    let req;
+    const done = (fn: () => void): void => { if (!settled) { settled = true; fn(); } };
+    let redirectTo: string | null = null;
+    let req: NetRequest;
     try { req = net.request({ url, method: 'GET', redirect: 'manual', credentials: 'omit', useSessionCookies: false }); }
     catch (e) { return reject(e); }
     for (const [k, v] of Object.entries(headers)) { try { req.setHeader(k, String(v)); } catch { /* a header the layer refuses is dropped */ } }
     // Not calling followRedirect() makes the network layer cancel the request; the target is kept.
     req.on('redirect', (_status, _method, redirectUrl) => { redirectTo = redirectUrl; });
     req.on('response', (res) => {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       let total = 0;
       res.on('data', (c) => {
         total += c.length;
@@ -155,7 +204,7 @@ function requestOnce(net, url, headers, controller, maxBytes) {
     });
     // A cancelled redirect surfaces as an error/abort/close after the 'redirect' event; anything else on
     // those events is only a failure when no response is being read (a normal transaction closes too).
-    const settleCancelled = (e) => { if (redirectTo) done(() => resolve({ redirectTo })); else if (e) done(() => reject(e)); };
+    const settleCancelled = (e: Error | null): void => { const to = redirectTo; if (to) done(() => resolve({ redirectTo: to })); else if (e) done(() => reject(e)); };
     req.on('error', settleCancelled);
     req.on('abort', () => settleCancelled(redirectTo ? null : new Error('request aborted')));
     req.on('close', () => settleCancelled(null));
@@ -164,4 +213,4 @@ function requestOnce(net, url, headers, controller, maxBytes) {
   });
 }
 
-module.exports = { createHttpJson, TIMEOUT_MS, MAX_BYTES };
+export { createHttpJson, TIMEOUT_MS, MAX_BYTES };

@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The setup screen's main-process half, apart from the window it lives in: answer the screen's three
  * intents from the saved setting and the probes, and decide what may be written.
@@ -21,11 +19,34 @@
  * Everything with a side effect is injected, so the whole decision is testable without Electron.
  */
 
-const serverConfig = require('./server-config');
-const serverProbe = require('./server-probe');
-const { verifySetup, failedVerify } = require('../core/setup-verify');
-const { displaySftpEndpoint } = require('./sftp-endpoint');
-const { toDisplayAddress } = require('../core/host-name');
+import * as serverConfig from './server-config';
+import * as serverProbe from './server-probe';
+import { verifySetup, failedVerify } from '../core/setup-verify';
+import type { VerifyResult } from '../core/setup-verify';
+import { displaySftpEndpoint } from './sftp-endpoint';
+import { toDisplayAddress } from '../core/host-name';
+import type { ServerConfigState } from './server-config';
+
+type VerifyProbes = Parameters<typeof verifySetup>[1];
+
+/** What the set-up page sent: the two fields, and whether an unreadable setting may be replaced. */
+export interface SetupArgs {
+  input?: unknown;
+  sftp?: unknown;
+  replaceUnreadable?: unknown;
+}
+
+export interface ServerSetupOptions {
+  dir: string;
+  httpJson: VerifyProbes['httpJson'];
+  probeSftp?: VerifyProbes['probeSftp'] | undefined;
+  probeSyncCapability?: VerifyProbes['probeSyncCapability'] | undefined;
+  onSaved?: (result: object) => void;
+  schedule?: (fn: () => void, ms: number) => unknown;
+  mode?: () => string | null;
+  changeHost?: () => string | null;
+  changeSftp?: () => string | null;
+}
 
 const DEGRADED_HOLD_MS = 1500;
 
@@ -33,7 +54,7 @@ const DEGRADED_HOLD_MS = 1500;
 // preload, including the web interface the server supplies, and none of those may re-point the app.
 // Full-URL equality, not a prefix: the shell serves that exact path from its own files before the
 // proxy is consulted, so the server can never mint content at it.
-function isSetupPageUrl(url, appOrigin, pagePath) {
+function isSetupPageUrl(url: unknown, appOrigin: unknown, pagePath: unknown): boolean {
   if (typeof url !== 'string' || typeof appOrigin !== 'string' || typeof pagePath !== 'string') return false;
   return url === appOrigin + pagePath;
 }
@@ -43,7 +64,7 @@ function isSetupPageUrl(url, appOrigin, pagePath) {
 // setup page's URL. The shell serves that URL from its own files before the proxy is consulted, so
 // the server can never mint content there, and shell pages forbid framing; together the three legs
 // mean only the shell's own setup screen can ask for a server to be saved.
-function isTrustedSetupSender(event, { webContents, appOrigin, pagePath }) {
+function isTrustedSetupSender(event: { sender: { mainFrame: unknown }; senderFrame: { url: string } | null } | null | undefined, { webContents, appOrigin, pagePath }: { webContents: unknown; appOrigin: string; pagePath: string }): boolean {
   try {
     if (!event || !webContents || event.sender !== webContents) return false;
     if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) return false;
@@ -51,20 +72,20 @@ function isTrustedSetupSender(event, { webContents, appOrigin, pagePath }) {
   } catch { return false; }
 }
 
-function fieldsOf(args) {
+function fieldsOf(args: SetupArgs | null | undefined): { input: string; sftp: string } {
   return {
     input: args && typeof args.input === 'string' ? args.input : '',
     sftp: args && typeof args.sftp === 'string' ? args.sftp : '',
   };
 }
 
-function createServerSetup({ dir, httpJson, probeSftp, probeSyncCapability, onSaved = () => {}, schedule = setTimeout, mode = () => null, changeHost = () => null, changeSftp = () => null }) {
-  const probes = { httpJson };
+function createServerSetup({ dir, httpJson, probeSftp, probeSyncCapability, onSaved = () => {}, schedule = setTimeout, mode = () => null, changeHost = () => null, changeSftp = () => null }: ServerSetupOptions) {
+  const probes: VerifyProbes = { httpJson };
   if (probeSftp) probes.probeSftp = probeSftp;
   if (probeSyncCapability) probes.probeSyncCapability = probeSyncCapability;
 
   function state() {
-    let s;
+    let s: Pick<ServerConfigState, 'status' | 'origin' | 'sftp'>;
     try { s = serverConfig.readServerConfigState(dir); }
     catch { s = { status: 'unreadable', origin: null, sftp: null }; }
     const change = mode() === 'change';
@@ -77,16 +98,16 @@ function createServerSetup({ dir, httpJson, probeSftp, probeSyncCapability, onSa
   }
 
   // The verify with the landing origin split off: the screen never needs it, the write does.
-  async function runVerify(args) {
-    let v;
+  async function runVerify(args: SetupArgs | null | undefined) {
+    let v: VerifyResult;
     try { v = await verifySetup(fieldsOf(args), probes); } catch { v = failedVerify(); }
     const { origin, ...forScreen } = v;
     return { origin, verify: forScreen };
   }
 
-  async function check(args) { return (await runVerify(args)).verify; }
+  async function check(args: SetupArgs | null | undefined) { return (await runVerify(args)).verify; }
 
-  async function connect(args) {
+  async function connect(args: SetupArgs | null | undefined) {
     const replaceUnreadable = !!(args && args.replaceUnreadable === true);
     const checked = await runVerify(args);
     const verify = checked.verify;
@@ -113,4 +134,4 @@ function createServerSetup({ dir, httpJson, probeSftp, probeSyncCapability, onSa
   return { state, check, connect };
 }
 
-module.exports = { createServerSetup, isSetupPageUrl, isTrustedSetupSender, DEGRADED_HOLD_MS };
+export { createServerSetup, isSetupPageUrl, isTrustedSetupSender, DEGRADED_HOLD_MS };

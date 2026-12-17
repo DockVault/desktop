@@ -22,13 +22,12 @@
  * "check your connection".
  */
 
-import serverProbe from '../network/server-probe';
+import * as serverProbe from '../network/server-probe';
+import type { HttpJson } from '../network/http-json';
 import { parseSftpEndpoint } from '../network/sftp-endpoint';
 import { probeSyncCapability as defaultSyncProbe } from '../sync/sync-capability';
 import { probeSftp as defaultSftpProbe } from '../network/sftp-probe';
 import { toDisplayHost, addressWithAscii } from './host-name';
-
-type HttpJson = NonNullable<Parameters<typeof serverProbe.probeServer>[1]>['httpJson'];
 
 /** What the server probe found, as far as this file reads it. */
 export interface ApiProbe {
@@ -114,7 +113,7 @@ async function verifySetup(
   const sftpText = fields && typeof fields.sftp === 'string' ? fields.sftp : '';
 
   const parsed = parseSftpEndpoint(sftpText);
-  const endpoint = parsed.kind === 'ok' ? { host: parsed.host as string, port: parsed.port as number } : null;
+  const endpoint = parsed.kind === 'ok' ? { host: parsed.host, port: parsed.port } : null;
 
   // Both legs at once: they are independent doors, and a person waiting on a slow one should see the
   // other's answer as soon as it is in.

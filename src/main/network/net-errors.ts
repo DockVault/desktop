@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Tell a genuine transport/HTTP failure (worth retrying) apart from a CODE error in our own path — a bug
  * such as a bad call or a type error — which must NOT be retried forever. A transport failure carries an
@@ -34,13 +32,21 @@ const NET_ERR_MESSAGE = /\bnet::ERR_[A-Z0-9_]+/;
 // the message (directly or on a wrapped cause); or a recognizable network code (directly or on a cause).
 // Everything else — no status, no net:: token, and a code not in the set (a Node programming error's ERR_*
 // shape included, e.g. ERR_INVALID_ARG_TYPE) — is treated by the callers as a non-retryable internal error.
-function isTransportError(e) {
+interface ErrorLike {
+  status?: unknown;
+  message?: unknown;
+  code?: unknown;
+  cause?: { message?: unknown; code?: unknown } | null;
+}
+
+function isTransportError(err: unknown): boolean {
+  const e = err as ErrorLike | null | undefined;
   if (!e) return false;
   if (typeof e.status === 'number') return true;
   if (typeof e.message === 'string' && NET_ERR_MESSAGE.test(e.message)) return true;
   if (e.cause && typeof e.cause.message === 'string' && NET_ERR_MESSAGE.test(e.cause.message)) return true;
-  if (e.code && KNOWN_NETWORK_CODES.has(e.code)) return true;
-  if (e.cause && e.cause.code && KNOWN_NETWORK_CODES.has(e.cause.code)) return true;
+  if (e.code && KNOWN_NETWORK_CODES.has(e.code as string)) return true;
+  if (e.cause && e.cause.code && KNOWN_NETWORK_CODES.has(e.cause.code as string)) return true;
   return false;
 }
 
@@ -49,10 +55,11 @@ function isTransportError(e) {
 // net::ERR_ name a Chromium transport puts in its message. Anything else is null. This is a SHAPE match (any
 // [A-Z][A-Z0-9_]+ code passes), so it is ONLY for naming a known-transport failure — never for CLASSIFYING one
 // (use isTransportError for that; a programming error's ERR_* code passes this shape but is not transport).
-function transportCode(e) {
+function transportCode(err: unknown): string | null {
+  const e = err as ErrorLike | null | undefined;
   if (e && typeof e.code === 'string' && /^[A-Z][A-Z0-9_]{1,31}$/.test(e.code)) return e.code;
   const m = e && typeof e.message === 'string' ? /\bnet::(ERR_[A-Z0-9_]{1,40})\b/.exec(e.message) : null;
-  return m ? m[1].slice(0, 32) : null;
+  return m && m[1] ? m[1].slice(0, 32) : null;
 }
 
-module.exports = { isTransportError, transportCode, KNOWN_NETWORK_CODES };
+export { isTransportError, transportCode, KNOWN_NETWORK_CODES };

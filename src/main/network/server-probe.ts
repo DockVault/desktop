@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Verifies a server address before it is saved: normalise what the person typed, ask the server's
  * unauthenticated health route, and answer with ONE typed outcome the setup screen renders. Pure:
@@ -43,8 +41,31 @@
  * an address bar converts it); the readable form is made for the screen only, in setup-verify.js.
  */
 
-const { normalizeServer } = require('./server-config');
-const { KNOWN_NETWORK_CODES } = require('./net-errors');
+import { normalizeServer } from './server-config';
+import { KNOWN_NETWORK_CODES } from './net-errors';
+import type { HttpJson } from './http-json';
+
+/** The normalised result of reading what a person typed as a server. */
+export type NormalizedInput =
+  | { kind: 'empty' | 'malformed' | 'http-refused' }
+  | { kind: 'ok'; origin: string; host: string; isLoopback: boolean; schemeTyped: boolean };
+
+/** What probing a server found. */
+export interface ProbeOutcome {
+  kind: string;
+  origin?: string;
+  host?: string;
+  from?: string;
+  loopback?: boolean;
+  plainHttpAddress?: string;
+  plainHttp?: boolean;
+}
+
+interface ProbeTarget {
+  origin: string;
+  host: string;
+  isLoopback?: boolean;
+}
 
 // The certificate-trust failures Node reports for a server this computer does not trust.
 const TLS_CODES = new Set([
@@ -55,7 +76,7 @@ const TLS_CODES = new Set([
 
 const HEALTH_STATUSES = new Set(['healthy', 'degraded']);
 
-function hostOf(origin) {
+function hostOf(origin: string): string {
   try { return new URL(origin).host; } catch { return origin; }
 }
 
@@ -63,16 +84,16 @@ function hostOf(origin) {
 // URL keeps its port and loses its path. Returns { kind: 'ok', origin, host, isLoopback, schemeTyped } or a
 // typed refusal. `schemeTyped` records whether the person chose the scheme: only when they did not may an
 // address on this computer fall back to plain http.
-function normalizeInput(input) {
+function normalizeInput(input: unknown): NormalizedInput {
   const typed = String(input == null ? '' : input).trim();
   if (!typed) return { kind: 'empty' };
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed);
   const candidate = hasScheme ? typed : `https://${typed}`;
-  let normalized;
+  let normalized: ReturnType<typeof normalizeServer>;
   try { normalized = normalizeServer(candidate); } catch (e) {
     // Only the "remote server over plain http" refusal is the person's fixable mistake; an unknown
     // scheme or an unparsable value is simply not an address.
-    return { kind: /remote server must use https/.test(String(e && e.message)) ? 'http-refused' : 'malformed' };
+    return { kind: /remote server must use https/.test(String((e as { message?: unknown } | null | undefined)?.message)) ? 'http-refused' : 'malformed' };
   }
   return { kind: 'ok', origin: normalized.origin, host: hostOf(normalized.origin), isLoopback: normalized.isLoopback, schemeTyped: hasScheme };
 }
@@ -81,7 +102,7 @@ function normalizeInput(input) {
 // server that answered without TLS is the one asked again, not whatever listens on port 80. Built only for
 // a loopback origin — and normalizeServer refuses plain http anywhere else, so nothing built here can
 // reach off this computer.
-function plainHttpOrigin(httpsOrigin) {
+function plainHttpOrigin(httpsOrigin: string): string | null {
   try {
     const u = new URL(httpsOrigin);
     if (u.protocol !== 'https:') return null;
@@ -94,13 +115,21 @@ function plainHttpOrigin(httpsOrigin) {
 // over plain http with its port written out, so the suggestion names the server that answered — typed
 // "localhost" suggests "http://localhost:443", never "http://localhost", which is port 80. Only ever built for
 // a loopback origin, through the same check as the retry.
-function plainHttpAddress(httpsOrigin) {
+function plainHttpAddress(httpsOrigin: string): string | null {
   if (!plainHttpOrigin(httpsOrigin)) return null;
   const u = new URL(httpsOrigin);
   return `http://${u.hostname}:${u.port || '443'}`;
 }
 
-function errorCode(e) {
+interface ErrorLike {
+  code?: unknown;
+  message?: unknown;
+  name?: unknown;
+  cause?: { code?: unknown; message?: unknown } | null;
+}
+
+function errorCode(err: unknown): string | null {
+  const e = err as ErrorLike | null | undefined;
   if (!e) return null;
   if (typeof e.code === 'string') return e.code;
   if (e.cause && typeof e.cause.code === 'string') return e.cause.code;
@@ -131,7 +160,8 @@ const CHROMIUM_UNREACHABLE = /ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED|ERR_C
 // certificate failure is checked first, as a Node code or a Chromium ERR_CERT_* name, and wins over
 // everything else: an answer with a certificate problem is never read as one without TLS (which, for a
 // server on this computer, is followed by a retry over plain http).
-function failureKind(e) {
+function failureKind(err: unknown): string {
+  const e = err as ErrorLike | null | undefined;
   const code = errorCode(e);
   if (code && TLS_CODES.has(code)) return 'tls-untrusted';
   const text = String((e && e.message) || '') + ' ' + String((e && e.cause && e.cause.message) || '');
@@ -157,7 +187,7 @@ function failureKind(e) {
  * @param {{ httpJson: (url: string, init?: object) => Promise<{ ok: boolean, status: number, json: () => Promise<any> }> }} deps
  * @returns {Promise<{ kind: string, origin?: string, host?: string, from?: string, loopback?: boolean, plainHttp?: boolean, plainHttpAddress?: string }>}
  */
-async function probeServer(input, { httpJson }) {
+async function probeServer(input: unknown, { httpJson }: { httpJson: HttpJson }): Promise<ProbeOutcome | { kind: 'empty' | 'malformed' | 'http-refused' }> {
   const n = normalizeInput(input);
   if (n.kind !== 'ok') return n;
   const first = await probeOrigin(n, { httpJson });
@@ -170,7 +200,7 @@ async function probeServer(input, { httpJson }) {
   // scheme, is never retried.
   const loopback = n.isLoopback === true;
   const address = loopback ? plainHttpAddress(n.origin) : null;
-  const outcome = address ? { ...first, loopback, plainHttpAddress: address } : { ...first, loopback };
+  const outcome: ProbeOutcome = address ? { ...first, loopback, plainHttpAddress: address } : { ...first, loopback };
   const plain = loopback && !n.schemeTyped ? plainHttpOrigin(n.origin) : null;
   if (!plain) return outcome;
   const second = await probeOrigin({ origin: plain, host: hostOf(plain), isLoopback: true }, { httpJson });
@@ -181,15 +211,15 @@ async function probeServer(input, { httpJson }) {
   if (second.host !== n.host && second.origin !== plain) second.from = n.host;
   // The person did not choose plain http; the screen says it was used. A local http server that sends the
   // check on to https lands there, and nothing is said about plain http.
-  if (/^http:/i.test(second.origin)) second.plainHttp = true;
+  if (/^http:/i.test(second.origin ?? '')) second.plainHttp = true;
   return second;
 }
 
 // One health check against one normalised origin: `n` carries the origin, its host, and whether the address
 // is on this computer (which decides whether a landing on plain http is accepted).
-async function probeOrigin(n, { httpJson }) {
+async function probeOrigin(n: ProbeTarget, { httpJson }: { httpJson: HttpJson }): Promise<ProbeOutcome> {
   let { origin, host } = n;
-  let res;
+  let res: Awaited<ReturnType<HttpJson>>;
   try {
     // The health check carries no credential, so it may follow a redirect (a front that sends /health
     // elsewhere, a host that redirects to its canonical name); the FINAL origin is what gets saved, so
@@ -199,10 +229,10 @@ async function probeOrigin(n, { httpJson }) {
     return { kind: failureKind(e), origin, host };
   }
   if (res && typeof res.url === 'string' && res.url) {
-    let landed;
+    let landed: ReturnType<typeof normalizeServer>;
     try { landed = normalizeServer(new URL(res.url).origin); } catch (e) {
       // A redirect onto plain http (off loopback) is refused like a typed http address would be.
-      return { kind: /remote server must use https/.test(String(e && e.message)) ? 'http-refused' : 'malformed', origin, host };
+      return { kind: /remote server must use https/.test(String((e as { message?: unknown } | null | undefined)?.message)) ? 'http-refused' : 'malformed', origin, host };
     }
     // A remote https address that sends the check to a loopback http origin is refused: the loopback
     // allowance exists for a local server the person typed, not for a landing a remote server chose.
@@ -211,13 +241,13 @@ async function probeOrigin(n, { httpJson }) {
     host = hostOf(origin);
   }
   if (!res || res.ok !== true) return { kind: 'not-dockvault', origin, host };
-  let body;
-  try { body = await res.json(); } catch { return { kind: 'not-dockvault', origin, host }; }
-  if (!body || typeof body !== 'object' || !HEALTH_STATUSES.has(body.status)) return { kind: 'not-dockvault', origin, host };
-  const outcome = { kind: body.status === 'degraded' ? 'degraded' : 'ok', origin, host };
+  let body: { status?: unknown } | null;
+  try { body = (await res.json()) as typeof body; } catch { return { kind: 'not-dockvault', origin, host }; }
+  if (!body || typeof body !== 'object' || !HEALTH_STATUSES.has(body.status as string)) return { kind: 'not-dockvault', origin, host };
+  const outcome: ProbeOutcome = { kind: body.status === 'degraded' ? 'degraded' : 'ok', origin, host };
   // When a redirect changed the host, say where the person was sent: the change must be unmissable.
   if (host !== n.host) outcome.from = n.host;
   return outcome;
 }
 
-module.exports = { normalizeInput, probeServer, failureKind, plainHttpOrigin, plainHttpAddress, TLS_CODES, NO_TLS_CODES, hostOf };
+export { normalizeInput, probeServer, failureKind, plainHttpOrigin, plainHttpAddress, TLS_CODES, NO_TLS_CODES, hostOf };
