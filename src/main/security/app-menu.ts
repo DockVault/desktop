@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * THE APPLICATION MENU FOR A TRAY APP.
  *
@@ -27,17 +25,30 @@
  * an Electron instance. The caller turns it into a real menu and supplies the actions.
  */
 
-/**
- * @param {object} o
- * @param {boolean} o.isPackaged       a shipped build; false in a development run
- * @param {string}  o.platform         process.platform
- * @param {object}  o.actions          { status, computers, troubleshoot, about, quit } — each a function
- * @param {string}  [o.appName]        for the macOS application menu's own label
- * @returns {Array<object>} an Electron menu template
- */
-function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'DockVault' }) {
+import type { MenuItemConstructorOptions } from 'electron';
+
+/** What the menu's items do when chosen. A missing action is a click that does nothing. */
+export interface MenuActions {
+  status?: () => void;
+  computers?: () => void;
+  troubleshoot?: () => void;
+  about?: () => void;
+  quit?: () => void;
+}
+
+export interface MenuOptions {
+  /** A shipped build; false in a development run. */
+  isPackaged: boolean;
+  /** process.platform */
+  platform: string;
+  actions?: MenuActions;
+  /** For the macOS application menu's own label. */
+  appName?: string;
+}
+
+function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'DockVault' }: MenuOptions): MenuItemConstructorOptions[] {
   const mac = platform === 'darwin';
-  const item = (label, fn, extra = {}) => ({ label, click: typeof fn === 'function' ? fn : () => {}, ...extra });
+  const item = (label: string, fn: (() => void) | undefined, extra: MenuItemConstructorOptions = {}): MenuItemConstructorOptions => ({ label, click: typeof fn === 'function' ? fn : () => {}, ...extra });
 
   // The things this app can actually do, in the order someone would look for them. These are the same
   // affordances the tray offers: one place to change them, and no menu entry that leads somewhere the tray
@@ -48,7 +59,7 @@ function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'Dock
     item('Troubleshoot…', actions.troubleshoot),
   ];
 
-  const template = [];
+  const template: MenuItemConstructorOptions[] = [];
 
   if (mac) {
     // macOS puts the app's own menu first, and expects About and Quit to live in it. `quit` is a role there
@@ -89,7 +100,7 @@ function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'Dock
       { role: 'undo' }, { role: 'redo' },
       { type: 'separator' },
       { role: 'cut' }, { role: 'copy' }, { role: 'paste' },
-      ...(mac ? [{ role: 'pasteAndMatchStyle' }] : []),
+      ...(mac ? [{ role: 'pasteAndMatchStyle' } as const] : []),
       { role: 'delete' },
       { type: 'separator' },
       { role: 'selectAll' },
@@ -114,9 +125,9 @@ function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'Dock
 
 // Every label this menu can put on screen, flattened — so a test can assert what a person is offered
 // without reaching into nested submenus, and so nothing can be added without being visible to that test.
-function labelsOf(template) {
-  const out = [];
-  const walk = (items) => {
+function labelsOf(template: MenuItemConstructorOptions[]): string[] {
+  const out: string[] = [];
+  const walk = (items: MenuItemConstructorOptions[]): void => {
     for (const it of items || []) {
       if (!it || it.type === 'separator') continue;
       if (it.label) out.push(it.label);
@@ -129,9 +140,9 @@ function labelsOf(template) {
 }
 
 // The roles present anywhere in the template, which is what actually decides whether an accelerator works.
-function rolesOf(template) {
-  const out = [];
-  const walk = (items) => {
+function rolesOf(template: MenuItemConstructorOptions[]): string[] {
+  const out: string[] = [];
+  const walk = (items: MenuItemConstructorOptions[]): void => {
     for (const it of items || []) {
       if (!it) continue;
       if (it.role) out.push(it.role);
@@ -142,4 +153,4 @@ function rolesOf(template) {
   return out;
 }
 
-module.exports = { buildMenuTemplate, labelsOf, rolesOf };
+export { buildMenuTemplate, labelsOf, rolesOf };

@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Boot crypto self-test: a known-answer test that gates the UI, run before any vault content is
  * shown.
@@ -14,6 +12,15 @@
  * shown; either failing is fail-closed. The vector is public, deterministic test material.
  */
 
+import { webcrypto } from 'node:crypto';
+
+/** Whether the known-answer test passed, and the code to show when it did not. */
+export interface SelfTestResult {
+  ok: boolean;
+  code: string;
+  detail: string;
+}
+
 const KAT = Object.freeze({
   keyHex: '0b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4',
   ivHex: '03101d2a3744515e6b788592',
@@ -21,18 +28,18 @@ const KAT = Object.freeze({
   cipherHex: '0dc394df8b4e1cb8a375247c7f1a87a67a71da13fdebfbadd42addb6f04c19559852dbe19ad33482ebcdb6b896404b',
 });
 
-function hexToBytes(hex) {
+function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
   return out;
 }
-function bytesToHex(buf) {
+function bytesToHex(buf: ArrayBuffer): string {
   const b = new Uint8Array(buf);
   let s = '';
-  for (let i = 0; i < b.length; i++) s += b[i].toString(16).padStart(2, '0');
+  for (let i = 0; i < b.length; i++) s += (b[i] as number).toString(16).padStart(2, '0');
   return s;
 }
-function constantTimeHexEqual(a, b) {
+function constantTimeHexEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let d = 0;
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -43,7 +50,7 @@ function constantTimeHexEqual(a, b) {
  * Run the known-answer test against a given SubtleCrypto, so identical logic runs under Node and
  * Chromium. Returns { ok, code, detail }. Never throws.
  */
-async function runKatWith(subtle) {
+async function runKatWith(subtle: webcrypto.SubtleCrypto | null | undefined): Promise<SelfTestResult> {
   try {
     if (!subtle || typeof subtle.decrypt !== 'function' || typeof subtle.encrypt !== 'function') {
       return { ok: false, code: 'SUBTLE_MISSING', detail: 'crypto.subtle unavailable' };
@@ -64,13 +71,12 @@ async function runKatWith(subtle) {
 
     return { ok: true, code: 'OK', detail: 'AES-GCM KAT + P-384 ECDH pass' };
   } catch (e) {
-    return { ok: false, code: 'SELFTEST_THREW', detail: String((e && e.message) || e) };
+    return { ok: false, code: 'SELFTEST_THREW', detail: String((e && (e as Error).message) || e) };
   }
 }
 
 /** Main-process (Node WebCrypto) boot gate. */
-async function runInMain() {
-  const { webcrypto } = require('node:crypto');
+async function runInMain(): Promise<SelfTestResult> {
   return runKatWith(webcrypto && webcrypto.subtle);
 }
 
@@ -79,7 +85,7 @@ async function runInMain() {
  * webContents.executeJavaScript. It also reports isSecureContext, so a non-secure origin fails
  * closed here rather than surfacing later as a mysterious crypto error.
  */
-function rendererProbeExpression() {
+function rendererProbeExpression(): string {
   return `(async () => {
     const KAT = ${JSON.stringify(KAT)};
     const hexToBytes = (h) => { const o = new Uint8Array(h.length/2); for (let i=0;i<o.length;i++) o[i]=parseInt(h.substr(i*2,2),16); return o; };
@@ -100,4 +106,4 @@ function rendererProbeExpression() {
   })()`;
 }
 
-module.exports = { KAT, runKatWith, runInMain, rendererProbeExpression };
+export { KAT, runKatWith, runInMain, rendererProbeExpression };

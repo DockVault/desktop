@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The Content-Security-Policy the shell emits for the web-UI document.
  *
@@ -16,7 +14,7 @@
  *     once a server is configured, its exact https and wss origins are appended — nothing wider.
  */
 
-function buildCsp(opts) {
+function buildCsp(opts?: { serverHttpsOrigin?: string | null | undefined; serverWssOrigin?: string | null | undefined } | null): string {
   const o = opts || {};
   const connect = ["'self'"];
   if (o.serverHttpsOrigin) connect.push(o.serverHttpsOrigin);   // e.g. https://vault.example.com
@@ -37,4 +35,4 @@ function buildCsp(opts) {
   ].join('; ');
 }
 
-module.exports = { buildCsp };
+export { buildCsp };

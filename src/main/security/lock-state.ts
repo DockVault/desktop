@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * The single source of truth for lock state, owned by the main process.
  *
@@ -44,18 +42,42 @@ const RENDERER_PURGE_JS =
   'try{if(typeof state!=="undefined"){state.vaultPassword=null;state.vaultPasswordTimestamp=null;}}catch(e){}' +
   'true;';
 
+/** Every state an observer is told about. */
+export type LockEvent = 'unlocked' | 'account-active' | 'locking' | 'locked' | 'lock-error';
+
+/** The slice of the live UI window a lock purges or destroys. */
+export interface LockWindow {
+  isDestroyed(): boolean;
+  destroy(): void;
+  webContents: { executeJavaScript(code: string, userGesture?: boolean): Promise<unknown> };
+}
+
+export interface LockStateDeps {
+  /** The live UI window, or null. */
+  getWindow?: () => LockWindow | null;
+  /** The daemon manager, or null. */
+  getDaemon?: () => { zkLock(timeoutMs: number): Promise<boolean> } | null;
+  /** Indicator/observer hook: the ONLY place a user-facing "state" is reported. */
+  onChange?: (state: LockEvent, reason?: string | null) => void;
+  /** Override the bounded purge timeouts (tests). */
+  timeouts?: { rendererTimeoutMs?: number; daemonTimeoutMs?: number; daemonAttempts?: number };
+}
+
 const DEFAULTS = { rendererTimeoutMs: 2000, daemonTimeoutMs: 2000, daemonAttempts: 3 };
 
 class LockState {
-  /**
-   * @param {object} deps
-   * @param {() => (Electron.BrowserWindow|null)} deps.getWindow   the live UI window, or null
-   * @param {() => (object|null)} deps.getDaemon                   the daemon manager (with zkLock()), or null
-   * @param {(state: 'unlocked'|'locking'|'locked'|'lock-error', reason?: string) => void} [deps.onChange]
-   *        indicator/observer hook — the ONLY place a user-facing "state" is reported
-   * @param {object} [deps.timeouts]  override the bounded purge timeouts (tests)
-   */
-  constructor(deps) {
+  private readonly getWindow: LockStateDeps['getWindow'];
+  private readonly getDaemon: LockStateDeps['getDaemon'];
+  private readonly onChange: NonNullable<LockStateDeps['onChange']>;
+  private readonly rendererTimeoutMs: number;
+  private readonly daemonTimeoutMs: number;
+  private readonly daemonAttempts: number;
+  private unlocked: boolean;
+  private appLocked: boolean;
+  private lastReason: string | null;
+  private locking: boolean;
+
+  constructor(deps: LockStateDeps) {
     this.getWindow = deps.getWindow;
     this.getDaemon = deps.getDaemon;
     this.onChange = deps.onChange || (() => {});
@@ -75,10 +97,10 @@ class LockState {
     this.locking = false;       // a lock() transaction is in flight
   }
 
-  isUnlocked() { return this.unlocked; }
+  isUnlocked(): boolean { return this.unlocked; }
 
   /** Called by the unlock flow (a later phase) once a ZK key is present. */
-  markUnlocked() { this.unlocked = true; this.lastReason = null; this.onChange('unlocked'); }
+  markUnlocked(): void { this.unlocked = true; this.lastReason = null; this.onChange('unlocked'); }
 
   /**
    * The ACCOUNT-TIER gate Standard-vault sync dispatch + the credProvider read: true when the app is active for
@@ -86,7 +108,7 @@ class LockState {
    * (the ZK key), because Standard sync authenticates with the account session + the daemon-held DB key and never the
    * ZK key — so gating it on the ZK unlock would keep it dead for an account/Standard user forever.
    */
-  isAccountUsable() { return !this.appLocked; }
+  isAccountUsable(): boolean { return !this.appLocked; }
 
   /**
    * The reverse edge for the account tier: re-enable account-tier sync after a lock (an OS resume/unlock-screen, or a
@@ -95,17 +117,17 @@ class LockState {
    * DISTINCT 'account-active' event (NEVER the ZK 'unlocked') so the status glance clears "locked" and a sync is
    * kicked — otherwise a silent flip would leave the tray reading "locked" until the next routine tick.
    */
-  resumeAccount() { this.appLocked = false; this.onChange('account-active', this.lastReason); }
+  resumeAccount(): void { this.appLocked = false; this.onChange('account-active', this.lastReason); }
 
   /**
    * Atomic dual-key purge. Async: closes the unlocked gate immediately, then confirms the renderer
    * purge (P1, escalating to P2/destroy if it cannot be confirmed) AND the daemon ack before reporting
    * "locked". The account session and the database key are untouched. Idempotent; safe to call with no
    * live window and no daemon.
-   * @param {string} reason  e.g. 'idle' | 'sleep' | 'os-lock' | 'manual' | 'sign-out'
-   * @returns {Promise<boolean>} true once both purges are confirmed; false if it fell to fail-closed
+   * @param reason  e.g. 'idle' | 'sleep' | 'os-lock' | 'manual' | 'sign-out'
+   * @returns true once both purges are confirmed; false if it fell to fail-closed
    */
-  async lock(reason) {
+  async lock(reason?: string): Promise<boolean> {
     this.lastReason = reason || 'manual';
     this.unlocked = false;          // gate closes now: no crypto op may use the ZK key once lock begins
     this.appLocked = true;          // account-tier: pause Standard-vault sync (dispatch refuses; the cred is dropped
@@ -130,7 +152,7 @@ class LockState {
   // destroying the renderer so the key dies with the process. Returns true when the renderer side is
   // confirmed clean (P1 ran, or P2 destroyed, or no window), false only if it could neither confirm
   // P1 nor destroy the window.
-  async _purgeRenderer() {
+  private async _purgeRenderer(): Promise<boolean> {
     const win = this.getWindow && this.getWindow();
     if (!win || win.isDestroyed()) return true;   // tray case: already destroyed = hard-purged (P2)
     try {
@@ -149,11 +171,11 @@ class LockState {
 
   // Daemon sync key. Await the request->ack (a no-op that acks immediately until the sync engine gives
   // the daemon a key). Bounded retries; returns false if no ack after the last attempt (fail-closed).
-  async _purgeDaemon() {
+  private async _purgeDaemon(): Promise<boolean> {
     const daemon = this.getDaemon && this.getDaemon();
     if (!daemon || typeof daemon.zkLock !== 'function') return true; // no daemon wired -> nothing to purge
     for (let attempt = 0; attempt < this.daemonAttempts; attempt += 1) {
-      let ok = false;
+      let ok: boolean;
       try { ok = await daemon.zkLock(this.daemonTimeoutMs); } catch { ok = false; }
       if (ok) return true;
     }
@@ -162,8 +184,8 @@ class LockState {
 
   // Bounded wait on a foreground purge. The timer stays ref'd for its short window (we are actively
   // waiting on a security operation) and is cleared the moment the wrapped purge settles.
-  _withTimeout(promise, ms) {
-    return new Promise((resolve, reject) => {
+  private _withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('purge-timeout')), ms);
       Promise.resolve(promise).then(
         (v) => { clearTimeout(timer); resolve(v); },
@@ -172,7 +194,7 @@ class LockState {
     });
   }
 
-  snapshot() { return { unlocked: this.unlocked, appLocked: this.appLocked, reason: this.lastReason }; }
+  snapshot(): { unlocked: boolean; appLocked: boolean; reason: string | null } { return { unlocked: this.unlocked, appLocked: this.appLocked, reason: this.lastReason }; }
 }
 
-module.exports = { LockState, RENDERER_PURGE_JS };
+export { LockState, RENDERER_PURGE_JS };

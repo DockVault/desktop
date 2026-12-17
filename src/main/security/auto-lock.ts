@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Automatic lock triggers (main process). The lock STATE and the atomic key purge live in
  * lock-state.js; this module decides only WHEN to lock and drives the unattended-window escalation.
@@ -22,25 +20,60 @@
  * and exercised but drop nothing yet; the unlock flow makes them live without any change here.
  */
 
+import type { PowerMonitor } from 'electron';
+import type { LockState } from './lock-state';
+
+type Interval = ReturnType<typeof setInterval>;
+type Timeout = ReturnType<typeof setTimeout>;
+
+/** The slice of Electron's `powerMonitor` the triggers use. */
+export type PowerMonitorLike = Pick<PowerMonitor, 'getSystemIdleTime' | 'on'>;
+
+export interface AutoLockDeps {
+  powerMonitor: PowerMonitorLike;
+  /** The LockState source of truth. */
+  lockState: Pick<LockState, 'lock' | 'isUnlocked' | 'isAccountUsable' | 'resumeAccount' | 'snapshot'>;
+  /** The live UI window, or null. */
+  getWindow?: () => { isDestroyed(): boolean; destroy(): void } | null;
+  /** Told once if the OS idle clock is unavailable. */
+  onDegraded?: (code: string) => void;
+  onResume?: () => void;
+  /** Idle-lock policy in ms (deployment override; default 15 min). */
+  idleThresholdMs?: number | null | undefined;
+  timers?: { idlePollMs?: number; escalateAfterMs?: number };
+  setIntervalFn?: (fn: () => void, ms: number) => Interval;
+  clearIntervalFn?: (timer: Interval) => void;
+  setTimeoutFn?: (fn: () => void, ms: number) => Timeout;
+  clearTimeoutFn?: (timer: Timeout) => void;
+}
+
 const DEFAULTS = {
   idlePollMs: 30000,            // how often the OS input-idle time is sampled
   idleThresholdMs: 15 * 60000,  // idle-lock policy (minutes) used when the deployment sets none
   escalateAfterMs: 2 * 60000,   // an unattended, still-locked live window is destroyed after this
 };
-const UNATTENDED = new Set(['idle', 'sleep', 'os-lock']);
+const UNATTENDED = new Set<string | null>(['idle', 'sleep', 'os-lock']);
 
 class AutoLock {
-  /**
-   * @param {object} deps
-   * @param {object} deps.powerMonitor   Electron powerMonitor (getSystemIdleTime + on)
-   * @param {object} deps.lockState      the LockState source of truth (lock(), isUnlocked())
-   * @param {() => (Electron.BrowserWindow|null)} [deps.getWindow]  the live UI window, or null
-   * @param {number} [deps.idleThresholdMs]  idle-lock policy in ms (deployment override; default 15 min)
-   * @param {object} [deps.timers]  { idlePollMs, escalateAfterMs } overrides (tests)
-   * @param {Function} [deps.setIntervalFn] [deps.clearIntervalFn] [deps.setTimeoutFn] [deps.clearTimeoutFn]
-   *        injectable timers (tests)
-   */
-  constructor(deps) {
+  private readonly power: PowerMonitorLike;
+  private readonly lockState: AutoLockDeps['lockState'];
+  private readonly getWindow: NonNullable<AutoLockDeps['getWindow']>;
+  private readonly onDegraded: (code: string) => void;
+  private readonly _onResume: () => void;
+  private readonly _degraded: Set<string>;
+  readonly idlePollMs: number;
+  readonly idleThresholdMs: number;
+  readonly escalateAfterMs: number;
+  private readonly _setInterval: NonNullable<AutoLockDeps['setIntervalFn']>;
+  private readonly _clearInterval: NonNullable<AutoLockDeps['clearIntervalFn']>;
+  private readonly _setTimeout: NonNullable<AutoLockDeps['setTimeoutFn']>;
+  private readonly _clearTimeout: NonNullable<AutoLockDeps['clearTimeoutFn']>;
+  private _pollTimer: Interval | null;
+  private _escalateTimer: Timeout | null;
+  private _started: boolean;
+  private _idleLatched: boolean;
+
+  constructor(deps: AutoLockDeps) {
     this.power = deps.powerMonitor;
     this.lockState = deps.lockState;
     this.getWindow = deps.getWindow || (() => null);
@@ -64,7 +97,7 @@ class AutoLock {
     this._idleLatched = false; // set once idle fires; cleared when OS input resumes (no re-fire spam)
   }
 
-  start() {
+  start(): this {
     if (this._started) return this;
     this._started = true;
     if (this.power && typeof this.power.on === 'function') {
@@ -93,18 +126,18 @@ class AutoLock {
     return this;
   }
 
-  _idleClockUsable() {
+  private _idleClockUsable(): boolean {
     try { return typeof this.power.getSystemIdleTime() === 'number'; } catch { return false; }
   }
 
-  _reportDegraded(code) {
+  private _reportDegraded(code: string): void {
     if (this._degraded.has(code)) return;
     this._degraded.add(code);
     try { this.onDegraded(code); } catch { /* reporter must never break the trigger */ }
   }
 
-  _pollIdle() {
-    let idleSec = 0;
+  private _pollIdle(): void {
+    let idleSec: number;
     try { idleSec = this.power.getSystemIdleTime(); } catch { this._reportDegraded('idle-clock-unavailable'); return; }
     const idleMs = idleSec * 1000;
     // The poll is the finest this can be seen at: a threshold below one interval would fire on a reading
@@ -134,11 +167,11 @@ class AutoLock {
   /**
    * Reverse edge for the account tier: re-enable Standard-vault sync once the person is back. Never reverses a manual
    * "Lock now" (a deliberate pause, waiting for the explicit Resume item). Idempotent: acts only while sync is paused.
-   * @param {'idle'} [only]  when given, reverse ONLY a lock with that reason. The idle poll passes it, because
+   * @param only  when given, reverse ONLY a lock with that reason. The idle poll passes it, because
    *   returning input proves presence for an idle lock but says nothing about a locked screen or a sleeping machine;
    *   the OS unlock calls this with no filter, being authoritative for every unattended lock.
    */
-  _maybeAutoResume(only) {
+  private _maybeAutoResume(only?: 'idle'): void {
     try {
       if (this.lockState.isAccountUsable()) return;                  // already active — nothing to resume
       const reason = this.lockState.snapshot().reason;
@@ -148,13 +181,13 @@ class AutoLock {
     } catch { /* the SoT surfaces its own errors; never break the poll */ }
   }
 
-  _trigger(reason) {
+  private _trigger(reason: string): void {
     // Fire the atomic purge; the SoT owns confirmation and fail-closed. Escalate only when unattended.
     void Promise.resolve(this.lockState.lock(reason)).catch(() => { /* SoT surfaces lock-error */ });
     if (UNATTENDED.has(reason)) this._armEscalation();
   }
 
-  _armEscalation() {
+  private _armEscalation(): void {
     if (this._escalateTimer) return; // one pending escalation is enough
     this._escalateTimer = this._setTimeout(() => {
       this._escalateTimer = null;
@@ -168,11 +201,11 @@ class AutoLock {
   }
 
   /** Cancel a pending unattended escalation — called by the unlock flow (a later phase) on unlock. */
-  cancelEscalation() {
+  cancelEscalation(): void {
     if (this._escalateTimer) { this._clearTimeout(this._escalateTimer); this._escalateTimer = null; }
   }
 
-  stop() {
+  stop(): void {
     if (this._pollTimer) this._clearInterval(this._pollTimer);
     if (this._escalateTimer) this._clearTimeout(this._escalateTimer);
     this._pollTimer = null;
@@ -181,4 +214,7 @@ class AutoLock {
   }
 }
 
-module.exports = { AutoLock, DEFAULTS: { ...DEFAULTS }, UNATTENDED };
+// A copy, so nothing outside can change the values the class reads.
+const PUBLISHED_DEFAULTS = { ...DEFAULTS };
+
+export { AutoLock, PUBLISHED_DEFAULTS as DEFAULTS, UNATTENDED };
