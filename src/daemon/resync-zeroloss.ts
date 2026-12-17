@@ -1,11 +1,12 @@
 /*
  * The zero-loss resync: a USER-INITIATED "repair" that re-establishes a clean bidirectional baseline
- * WITHOUT the data loss a bare `bisync --resync` would cause. A bare resync makes the server match local,
- * overwriting a differing server file and deleting a server-only one; here every version the resync would
- * destroy is first copied DOWN to local (so the resync propagates it back up and both survive).
+ * WITHOUT the data loss a bare `bisync --resync` would cause. A bare resync lets the local version win wherever
+ * rclone pairs a local file with a server file, overwriting the server's; here every version it would destroy is
+ * first copied DOWN to local (so the resync propagates it back up and both survive).
  *
- * Flow: enumerate both sides -> diff (server-only + content-differing) -> preserve each losing version on
- * LOCAL under a keep-both/original name -> `bisync --resync`.
+ * Flow: enumerate both sides -> diff (content-differing + names rclone could pair wrongly) -> preserve each losing
+ * version on LOCAL under a keep-both/original name -> `bisync --resync`, which also brings down every file that is
+ * only on the server.
  *
  * Safety properties this module enforces:
  *  - FAIL-CLOSED enumeration (a resync is exempt from the --max-delete guard, so the pre-scan is the ONLY
@@ -110,6 +111,21 @@ function reserveLocalPath(localRoot: string, action: { from: string; to: string;
   }
 }
 
+// The server-only files that could be taken for another file: this disk already holds something under the name, or
+// the name matches another one once letter case and accent encoding are ignored, which is how rclone pairs names.
+// The resync would let the local file overwrite the server's, so these are copied down one by one first. Every other
+// server-only file is left to the resync: a copy of its own costs a process and a login, and the server limits logins.
+function clashingNames(localRoot: string, serverOnly: string[], localList: string[]) {
+  const fold = (rel: string) => rel.normalize('NFC').toLowerCase();
+  const uses = new Map<string, number>();
+  for (const rel of [...localList, ...serverOnly]) uses.set(fold(rel), (uses.get(fold(rel)) ?? 0) + 1);
+  const onDisk = (rel: string) => {
+    try { fs.lstatSync(path.join(localRoot, rel)); return true; }
+    catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT'; } // cannot tell: treat the name as taken
+  };
+  return serverOnly.filter((rel) => (uses.get(fold(rel)) ?? 0) > 1 || onDisk(rel));
+}
+
 /**
  * @param {object} o
  * @param {object} o.runner   ready RcloneRunner
@@ -178,7 +194,7 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
   }
 
   // 3. Plan + 4. preserve each losing version on LOCAL, exclusive-create, before the resync.
-  const plan = planPreservation({ serverOnly, differing, localFiles: localList }, { source, at });
+  const plan = planPreservation({ serverOnly: clashingNames(o.local, serverOnly, localList), differing, localFiles: localList }, { source, at });
   let preserved = 0;
   for (const action of plan) {
     { const p = await prepare(); if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved }; }
@@ -208,4 +224,4 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
   return { ran: r.ran, code: r.code, result: r.result, preserved, resyncRequired: r.resyncRequired, needsAttention: r.needsAttention, detail: r.detail || null };
 }
 
-export { zeroLossResync, parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath };
+export { zeroLossResync, parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath, clashingNames };

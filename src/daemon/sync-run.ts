@@ -2,12 +2,11 @@
  * The single dispatch point for one vault run. It exists to make ONE safety rule a property of the code
  * rather than of caller discipline: a resync NEVER runs as a bare, destructive `bisync --resync`.
  *
- * A bare resync makes the server match local — it overwrites a differing server file and deletes a
- * server-only one. So a resync (the deliberate repair, and the initial baseline for a vault that has
- * never completed a run) is routed ONLY through the zero-loss resync, which first preserves every version
- * the resync would destroy (keep-both, on local) and only then establishes the baseline. A normal run is
- * a plain bidirectional bisync. Because every run is dispatched here, nothing else can reach a resync by
- * another route.
+ * A bare resync lets the local side win — it overwrites a differing server file. So a resync (the
+ * deliberate repair, and the initial baseline for a vault that has never completed a run) is routed ONLY
+ * through the zero-loss resync, which first preserves every version the resync would destroy (keep-both, on
+ * local) and only then establishes the baseline. A normal run is a plain bidirectional bisync. Because every
+ * run is dispatched here, nothing else can reach a resync by another route.
  *
  * The engines are injectable purely so the routing is unit-testable without a real rclone; the defaults
  * are the real ones.

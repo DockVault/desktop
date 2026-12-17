@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const nodeCrypto = require('node:crypto');
-const { parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath, zeroLossResync } = require('../../../built/daemon/resync-zeroloss');
+const { parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath, clashingNames, zeroLossResync } = require('../../../built/daemon/resync-zeroloss');
 
 const AT = new Date(2026, 8, 1, 14, 14);
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dv-rzl-')); }
@@ -71,7 +71,7 @@ function fakeRunner(responses, rec) {
   };
 }
 
-test('zeroLossResync happy path: both loss modes preserved on LOCAL before the resync', async () => {
+test('zeroLossResync happy path: a differing file is preserved on LOCAL before the resync, which brings down the rest', async () => {
   const dir = tmp();
   const { openStateDb } = require('../../../built/main/utils/state-db');
   const local = path.join(dir, 'data'); fs.mkdirSync(local, { recursive: true });
@@ -84,33 +84,59 @@ test('zeroLossResync happy path: both loss modes preserved on LOCAL before the r
     check: { code: 1, stdout: '* a.txt\n- localonly.txt\n' },     // a.txt differs; check errors on server-only (ignored)
   }, rec);
   const r = await zeroLossResync({ runner, db, vault: 'v', local, remote: 'vault:V', workdir: path.join(dir, 'wd'), config: '/c', now: () => AT.getTime(), timeoutMs: 5000 });
-  assert.strictEqual(r.preserved, 2, 'server-only + differing both preserved');
+  assert.strictEqual(r.preserved, 1, 'the differing file is preserved');
   // a kept-both conflict must NOT read as clean, even though the resync succeeded (anti-lie)
   assert.strictEqual(r.result, 'conflict-keep-both');
   assert.strictEqual(r.needsAttention, true);
-  // the preserve copies were written to LOCAL before the resync: srvonly under its name, a.txt under a keep-both name
+  // the server's a.txt was written to LOCAL under a keep-both name, before the resync; srvonly got no copy of its own
   const dests = rec.map((c) => c.to);
-  assert.ok(dests.some((d) => d.endsWith(`${path.sep}srvonly.txt`)), 'server-only kept under its original name');
-  assert.ok(dests.some((d) => /a \(conflicting copy from the vault, .*\)\.txt$/.test(d)), 'differing -> keep-both name');
-  // and they physically exist locally, alongside the untouched original
+  assert.strictEqual(dests.length, 1, 'one copy: the server-only file is left to the resync');
+  assert.match(dests[0], /a \(conflicting copy from the vault, .*\)\.txt$/, 'differing -> keep-both name');
+  assert.ok(fs.existsSync(dests[0]));
+  assert.deepStrictEqual(rec.args.map((a) => a[0]), ['lsf', 'check', 'copyto', 'bisync']);
   assert.strictEqual(fs.readFileSync(path.join(local, 'a.txt'), 'utf8'), 'LOCAL version', 'canonical local file untouched');
-  assert.ok(fs.existsSync(path.join(local, 'srvonly.txt')));
   db.close(); fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('preserving ONLY a server-only file (no conflict) stays green — a clean recovery, nothing to reconcile', async () => {
+test('server-only files cost no process or login of their own, however many there are, and the result stays green', async () => {
   const dir = tmp();
   const { openStateDb } = require('../../../built/main/utils/state-db');
   const local = path.join(dir, 'data'); fs.mkdirSync(local, { recursive: true });
   fs.writeFileSync(path.join(local, 'localonly.txt'), 'x'); // no file shared with the server -> no conflict
   const db = openStateDb(path.join(dir, 'db'), nodeCrypto.randomBytes(32));
   const rec = [];
-  const runner = fakeRunner({ lsf: { code: 0, stdout: 'srvonly.txt\n' }, check: { code: 0, stdout: '' } }, rec);
-  const r = await zeroLossResync({ runner, db, vault: 'v', local, remote: 'vault:V', workdir: path.join(dir, 'wd'), config: '/c', now: () => AT.getTime(), timeoutMs: 5000 });
-  assert.strictEqual(r.preserved, 1, 'the server-only file is preserved');
+  const serverFiles = Array.from({ length: 500 }, (_, i) => `d/srv${i}.txt`).join('\n');
+  const runner = fakeRunner({ lsf: { code: 0, stdout: serverFiles } }, rec);
+  let logins = 0;
+  const r = await zeroLossResync({ runner, db, vault: 'v', local, remote: 'vault:V', workdir: path.join(dir, 'wd'), config: '/c', now: () => AT.getTime(), timeoutMs: 5000, prepareCred: async () => { logins += 1; return { ok: true }; } });
+  assert.deepStrictEqual(rec.args.map((a) => a[0]), ['lsf', 'bisync']);
+  assert.strictEqual(logins, 2, 'the server allows 30 logins in five minutes');
+  assert.strictEqual(r.preserved, 0);
   assert.strictEqual(r.result, 'resync-ok', 'no conflict -> clean recovery stays green');
   assert.strictEqual(r.needsAttention, false);
   db.close(); fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('clashingNames: names the disk or rclone would take for another file are picked out; the rest are left to the resync', () => {
+  const root = tmp();
+  fs.mkdirSync(path.join(root, 'folder.txt')); // something other than a listed file already sits under this name
+  const local = ['Readme.txt', 'caf\u00e9.txt'];
+  const server = ['README.txt', 'cafe\u0301.txt', 'folder.txt', 'twin.txt', 'TWIN.txt', 'plain.txt', 'sub/plain.txt'];
+  assert.deepStrictEqual(clashingNames(root, server, local), ['README.txt', 'cafe\u0301.txt', 'folder.txt', 'twin.txt', 'TWIN.txt']);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('a server file whose name differs only in accent encoding is copied down before the resync, under its own name', async () => {
+  const local = tmp();
+  fs.writeFileSync(path.join(local, 'caf\u00e9.txt'), 'mine');
+  const rec = [];
+  const runner = fakeRunner({ lsf: { code: 0, stdout: 'cafe\u0301.txt\nother.txt\n' } }, rec);
+  const r = await zeroLossResync({ runner, db: null, vault: 'v', local, remote: 'vault:V', workdir: path.join(local, '..', path.basename(local) + '-wd'), config: '/c', now: () => AT.getTime() });
+  assert.deepStrictEqual(rec.map((c) => c.from), ['vault:V/cafe\u0301.txt']);
+  assert.deepStrictEqual(rec.args.map((a) => a[0]), ['lsf', 'copyto', 'bisync']);
+  assert.strictEqual(r.preserved, 1);
+  fs.rmSync(local, { recursive: true, force: true });
+  fs.rmSync(local + '-wd', { recursive: true, force: true });
 });
 
 test('zeroLossResync FAILS CLOSED when the server cannot be enumerated (no resync)', async () => {

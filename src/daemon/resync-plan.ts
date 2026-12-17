@@ -3,15 +3,15 @@
  * local folder (Path1) and the server (Path2), it produces the copies that must be made ON THE LOCAL
  * SIDE, BEFORE the resync, so nothing the resync would overwrite or delete is lost.
  *
- * Why local, and why before: a `bisync --resync` makes Path2 (server) match Path1 (local) — it overwrites
- * a server file that differs, and DELETES a server-only file. So every version the resync would destroy is
+ * Why local, and why before: a `bisync --resync` lets Path1 (local) win over Path2 (server) — it overwrites
+ * a server file that differs from the local file it is paired with. So every version the resync would destroy is
  * copied DOWN to local first; the resync then propagates those copies back up, and both versions end up on
  * both sides. A preservation copy placed only on the server would be destroyed by the very resync it is
  * meant to survive (this is the load-bearing subtlety).
  *
  * Two loss modes, two preservations:
- *  - a file only on the SERVER  -> copied down under its ORIGINAL name (nothing local to conflict with),
- *    so the resync keeps it instead of deleting it;
+ *  - a file only on the SERVER whose name rclone could pair with another file -> copied down under its ORIGINAL
+ *    name, so the resync keeps it (the resync itself brings down every other server-only file);
  *  - a file on BOTH sides whose content DIFFERS -> the SERVER's version is copied down under a KEEP-BOTH
  *    name (the local original is left in place), so the resync keeps both.
  *
@@ -26,7 +26,7 @@ function baseOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? re
 
 /**
  * @param {object} diff
- * @param {string[]} diff.serverOnly   rel paths present on the server but not locally (resync would delete)
+ * @param {string[]} diff.serverOnly   rel paths only on the server that the resync could overwrite (clashingNames)
  * @param {string[]} diff.differing    rel paths present on both sides whose content differs (server loses)
  * @param {string[]} [diff.localFiles] rel paths that already exist locally (to avoid name collisions)
  * @param {object} o

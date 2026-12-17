@@ -69,17 +69,19 @@ test('runBisync with NO provider runs exactly as before (normal path unchanged)'
 
 test('zeroLossResync prepares a fresh cred before EVERY rclone process', async () => {
   const dir = tmp();
-  const local = path.join(dir, 'local'); fs.mkdirSync(local, { recursive: true }); // empty local
+  const local = path.join(dir, 'local'); fs.mkdirSync(local, { recursive: true });
+  fs.writeFileSync(path.join(local, 'a.txt'), 'mine');
   const steps = [];
   const runner = { run: async (args) => {
     steps.push(args[0]);
-    if (args[0] === 'lsf') return { code: 0, stdout: 'srvonly.txt\n' }; // one server-only -> one copyto, no check
+    if (args[0] === 'lsf') return { code: 0, stdout: 'a.txt\n' };
+    if (args[0] === 'check') return { code: 1, stdout: '* a.txt\n' }; // the one shared file differs -> one copyto
     return { code: 0, stdout: '', stderr: '' };
   } };
   let prepared = 0;
   const r = await zeroLossResync({ runner, db: null, vault: 'v', local, remote: 'vault:V', workdir: path.join(dir, 'wd'), config: '/c', now: () => AT, prepareCred: async () => { prepared += 1; return { ok: true }; } });
-  assert.deepStrictEqual(steps, ['lsf', 'copyto', 'bisync'], 'three rclone processes: enumerate, preserve, baseline');
-  assert.strictEqual(prepared, 3, 'a fresh single-use cred was prepared before each of the three processes');
+  assert.deepStrictEqual(steps, ['lsf', 'check', 'copyto', 'bisync'], 'four rclone processes: enumerate, compare, preserve, baseline');
+  assert.strictEqual(prepared, 4, 'a fresh single-use cred was prepared before each of the four processes');
   assert.strictEqual(r.preserved, 1);
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -93,7 +95,7 @@ test('zeroLossResync: a mid-resync cred failure surfaces the typed reason and st
   const r = await zeroLossResync({ runner, db: null, vault: 'v', local, remote: 'vault:V', workdir: path.join(dir, 'wd'), config: '/c', now: () => AT, prepareCred: async () => { n += 1; return n >= 2 ? { ok: false, reason: 'host-key-mismatch' } : { ok: true }; } });
   assert.strictEqual(r.result, 'host-key-mismatch', 'a rotation caught mid-resync is the loud mismatch, not a generic error');
   assert.strictEqual(r.ran, false);
-  assert.deepStrictEqual(steps, ['lsf'], 'only the first process ran; the copyto and the baseline never did');
+  assert.deepStrictEqual(steps, ['lsf'], 'only the first process ran; the baseline never did');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
