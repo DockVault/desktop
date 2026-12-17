@@ -66,6 +66,7 @@ The main entry point that wires together all modules. Key sections:
 | `build-stamp.ts` | Build version/hash |
 | `about.ts` | Running build's stamp and the About box |
 | `shell-state.ts` | Saved window bounds and one-time offer flags |
+| `app-state.ts` | State the main-process modules share: windows, services and flags |
 
 ### 2. Security & Keys
 

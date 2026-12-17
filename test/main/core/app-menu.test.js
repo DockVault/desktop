@@ -165,7 +165,7 @@ test('every door the menu opens is a real function in the app', () => {
   }
   assert.match(main, /const \{ appStamp, showAbout \} = require\('\.\/core\/about'\);/, 'and the menu gets the real one');
   // Quit goes through the app's own shutdown flag, not a bare app.quit(), so a run in flight is not cut off.
-  assert.match(call, /quit: \(\) => \{ isQuitting = true; app\.quit\(\); \}/);
+  assert.match(call, /quit: \(\) => \{ appState\.isQuitting = true; app\.quit\(\); \}/);
 });
 
 test('a menu that cannot be built does not stop the app starting', () => {

@@ -53,6 +53,7 @@ const portable = require('./core/portable');
 const buildStamp = require('./core/build-stamp');
 const { appStamp, showAbout } = require('./core/about');
 const { readState, writeState } = require('./core/shell-state');
+const { appState } = require('./core/app-state');
 const loginItemMod = require('./utils/login-item');
 const serverProbe = require('./network/server-probe');
 const serverSetupMod = require('./network/server-setup');
@@ -129,52 +130,32 @@ const TRAY_SELFTEST = process.env.DOCKVAULT_TRAY_SELFTEST === '1';
 // rest on disk), yet it survives window destroy -> recreate on close-to-tray, resetting only on a
 // full quit/relaunch. Durable session persistence is handled separately by the encrypted store.
 const UI_PARTITION = 'dockvault-ui';
-let uiSession = null;
-// The account session bundle the shell restores on a fresh launch (loaded from the encrypted store).
-// These are the keys the reused UI keeps in localStorage; only the bearer is secret, the rest is
-// session metadata. The bundle is re-validated against the server by the UI's own boot check.
+// The keys the reused UI keeps its account session under in localStorage; only the bearer is secret, the
+// rest is session metadata. The bundle they make up is appState.sessionBundle.
 const SESSION_KEYS = ['authToken', 'currentUser', 'userPermissions', 'isScopedTemp'];
-let sessionBundle = null;
 // Whether the UI carried an account session at the LAST successful capture, so a sign-in can be told apart from
 // the steady state of being signed in. null until the first successful read; a read that throws leaves it alone.
 let hadAccountSession = null;
 let captureTimer = null;
 let restored = false; // the session is seeded once per run (on the first window); tray reopens keep it
-let daemon = null;    // the supervised background sync daemon (a forked utility child)
-let rcloneCfg = null; // the pinned rclone config { bin, version, sha256 }; `version` is the pin shown for a helper version-mismatch
-let lockState = null; // the single source of truth for lock state (main-owned)
-let autoLock = null;  // the automatic lock triggers (idle timer + OS suspend/screen-lock)
-let syncHub = null;   // the main-owned computed sync status (feeds the tray, notifications, channel)
 let manageReasonIo = null; // the Computers view's io, kept for composing the live card sentence (built lazily)
-let syncScheduler = null;
-let folderWatch = null; // near-live sync: a watcher per synced folder, feeding routine requests to the scheduler
 let mintPath = null;      // per-run credential-path choice (device identity vs account session), see mint-path.js
 // The scheduled rotation of this computer's sync identity (device-refresh.js): an hourly check that rotates once
 // the stored identity is old enough. Single-flight, online-only, never per mint.
 const DEVICE_REFRESH_TICK_MS = 60 * 60 * 1000;
 let deviceRefreshTimer = null;
-let deviceRefreshBusy = false;
-// Set when a rotation's answer was lost (the refresh refused the held secret as retired, or the server rotated
-// but the new secret could not be kept here): the identity is STALE — presenting it past the server's grace
-// would suspend this computer, so the mint path refuses with the server's own literal until the computer is set
-// up again. The durable record is the store's stale MARKER (markDeviceSecretStale), read back with the identity
-// after a restart; this flag is the in-process fallback for a marker that could not be written.
-let deviceIdentityStale = false;   // the background scheduler (decides when/whether each vault syncs)
 let runStateSnapshot = null; // main-side cache of per-vault run-state, refreshed from the daemon
-let credCache = null;        // per-vault SFTP credential cache (mint via the account session, send to the daemon)
 let syncTickTimer = null;    // the routine sync cadence timer
 const SYNC_TICK_MS = 5 * 60 * 1000; // a locked/offline/no-session/uncertain/no-config tick is a cheap gated skip
 const BOOT_SYNC_KICK_MS = 2000; // a first gated pass shortly after boot when already unlocked (no lock->unlock transition fires)
-let lockPhase = null; // the lock machine's last phase; only the transients colour the glance (see effectiveLockPhase)
 // The lock phase the tray glance may use. Only the in-flight transients (locking / lock-error) colour the
 // glance; every settled phase is carried by the honest sync model instead. Returning null for a settled
 // phase means main never asserts a literal "unlocked" before the first lock event — which on a fresh boot
 // would glance unlocked while the account gate is still resolving. Derived, never a stale literal.
 function effectiveLockPhase() {
-  return (lockPhase === 'locking' || lockPhase === 'lock-error') ? lockPhase : null;
+  return (appState.lockPhase === 'locking' || appState.lockPhase === 'lock-error') ? appState.lockPhase : null;
 }
 let lastSomeExcluded = false; // whether the last vault listing had non-eligible vaults (a bare flag for the picker note)
-let syncFlowBusy = false;     // single-flight guard: one enable/stop-sync flow at a time (no dialog races)
 // vaultId -> whether the server marks it password-protected, learned from the server-authoritative vault
 // listing on every fetch. The mint path consults it to refuse minting a protected vault with no held
 // password; an id never seen (or absent from a listing) is treated as protected (fail-safe true).
@@ -187,12 +168,6 @@ function vaultRequiresPassword(vaultId) {
   return standardVaultHasPassword.get(vaultId) !== false;
 }
 
-let mainWindow = null;
-let tray = null;
-let trayAvailable = false;
-let bootSelfTest = null; // cached for the process lifetime; not re-run per window
-let keyMode = null;      // the OS key-protection posture: 'A' software / 'B' hardware / 'C' none (refuse)
-let isQuitting = false;
 const status = { mainSelfTest: null, rendererProbe: null, shown: false, failCode: null, keyMode: null };
 
 // A GUI crypto client needs no GPU rasterization; disabling it drops the GPU process.
@@ -275,7 +250,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => { void showOrCreateWindow(); });
   app.on('activate', () => { void showOrCreateWindow(); });       // macOS dock reopen
   app.on('window-all-closed', () => { /* tray-resident: never auto-quit here */ });
-  app.on('before-quit', () => { isQuitting = true; if (autoLock) autoLock.stop(); if (daemon) daemon.stop(); });
+  app.on('before-quit', () => { appState.isQuitting = true; if (appState.autoLock) appState.autoLock.stop(); if (appState.daemon) appState.daemon.stop(); });
   // Deep links are DEFAULT-DENY in this version: the app is not registered as the OS handler for the
   // scheme, and if a dockvault:// URL is delivered anyway it is consumed here and NO action is taken
   // on it (no navigation, no intent). A future version that supports deep links will enumerate the
@@ -303,8 +278,8 @@ async function boot() {
   // content is touched. The self-test is meant to run before any vault content, and running it first
   // also keeps its async WebCrypto known-answer test on a pristine crypto error state (an earlier
   // safeStorage / OSCrypt initialisation can otherwise leave the shared error queue dirty for it).
-  bootSelfTest = await selftest.runInMain();
-  status.mainSelfTest = bootSelfTest;
+  appState.bootSelfTest = await selftest.runInMain();
+  status.mainSelfTest = appState.bootSelfTest;
 
   // The application menubar, installed before any window exists so no window is ever shown with Electron's
   // default one. That default is built for a document editor and, on a shipped build, offered Reload and
@@ -322,11 +297,11 @@ async function boot() {
       }
     } catch { /* a notification that cannot be shown must not stop the app starting */ }
   }
-  uiSession = session.fromPartition(UI_PARTITION); // in-memory; created once, reused by every window
-  hardenSession(uiSession);
+  appState.uiSession = session.fromPartition(UI_PARTITION); // in-memory; created once, reused by every window
+  hardenSession(appState.uiSession);
   // Restore the account session from the encrypted store (null on a non-secure keychain or none):
   // the preload seeds it into the UI's storage at document-start on a fresh launch.
-  sessionBundle = tokenStore.loadSession(safeStorage, app.getPath('userData'));
+  appState.sessionBundle = tokenStore.loadSession(safeStorage, app.getPath('userData'));
   // Keep the encrypted store current while a window is open, so a full quit does not lose the
   // session (the in-memory partition already survives close-to-tray within a run).
   captureTimer = setInterval(() => { void captureSession(); }, 30000);
@@ -335,14 +310,14 @@ async function boot() {
   // the app still runs in a memory-only degraded mode — only at-rest persistence and the background
   // daemon are withheld (the session store and DB key already fail closed there). Hardware backing
   // (Mode B) is not asserted without a verified probe (a later phase), so a capable platform reads Mode A.
-  keyMode = keyProtect.detectMode(safeStorage, process.platform);
+  appState.keyMode = keyProtect.detectMode(safeStorage, process.platform);
   // Test hook: force the no-secure-store posture so the memory-only degraded path can be exercised. It
   // only ever makes the posture MORE restrictive (Mode C) — it can never grant a capability — so it is
   // safe to leave in place; there is no override that weakens protection.
-  if (process.env.DOCKVAULT_FORCE_MODE_C === '1') keyMode = keyProtect.MODE.NONE;
-  status.keyMode = keyMode;
+  if (process.env.DOCKVAULT_FORCE_MODE_C === '1') appState.keyMode = keyProtect.MODE.NONE;
+  status.keyMode = appState.keyMode;
   schemeMod.installHandler(STATIC_ROOT, buildCsp(),
-    () => serverConfig.readServerOrigin(app.getPath('userData')), uiSession);
+    () => serverConfig.readServerOrigin(app.getPath('userData')), appState.uiSession);
   registerIpc();
   setupTray();
   // An installed app's first launch registers itself to start at login and says so; see login-item.js
@@ -353,38 +328,38 @@ async function boot() {
   // window). It forks a utility child, is handed the DB key once, and auto-restarts on an unexpected exit.
   // The background daemon owns the encrypted state store, so it starts only with a real secret store;
   // under a memory-only posture there is nothing durable for it and background sync is withheld.
-  const secureStore = keyProtect.hasSecureStore(keyMode);
-  if (!SMOKE && secureStore) { rcloneCfg = resolveRcloneConfig(); daemon = new DaemonManager(app.getPath('userData'), rcloneCfg); daemon.start(); }
+  const secureStore = keyProtect.hasSecureStore(appState.keyMode);
+  if (!SMOKE && secureStore) { appState.rcloneCfg = resolveRcloneConfig(); appState.daemon = new DaemonManager(app.getPath('userData'), appState.rcloneCfg); appState.daemon.start(); }
   // The main-owned computed sync status: the single source of truth the tray glance, the must-act
   // notifications, and the read-only status channel all render. It observes the supervised helper's
   // lifecycle and is fed lock/posture here; with no OS secret store it honestly reports sync as
   // unavailable rather than pretending to run.
   if (!SMOKE) {
-    syncHub = new SyncStatusHub({
-      daemon,
+    appState.syncHub = new SyncStatusHub({
+      daemon: appState.daemon,
       hasSecureStore: secureStore,
       onStatus: (m) => { pushSyncStatus(m); refreshTray(); },
       onNotify: (item) => notifyMustAct(item),
       onToast: (item) => notifyFirstSuccess(item),
     });
     // Seed the status with the vaults already configured for sync, so a returning user sees them.
-    try { syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* no config yet */ }
+    try { appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* no config yet */ }
     refreshTray(); // reflect the initial computed status now the hub exists (it does not emit on construction)
     resolveUserSid(); // resolve the account SID once (win32), so ACL checks can match the owner by SID
     startSyncScheduler(); // wire the background scheduler to the hub + daemon (dormant until a tick drives it)
   }
   // The lock-state single source of truth (main-owned): the window and daemon observe it, and it
   // drives the atomic key purge on a lock. Indicators reflect it honestly (never "syncing" while locked).
-  lockState = new LockState({
-    getWindow: () => mainWindow,
-    getDaemon: () => daemon,
+  appState.lockState = new LockState({
+    getWindow: () => appState.mainWindow,
+    getDaemon: () => appState.daemon,
     onChange: (s, reason) => {
       // The renderer observes the authoritative state — it never holds a divergent unlocked state.
       // The payload carries no key material.
       pushLockState(s, reason);
       // Lock is an input to the computed sync status (a locked vault pauses, but an unresolved item
       // still outranks it). The in-flight transients (locking / lock-error) colour the glance directly.
-      lockPhase = s;
+      appState.lockPhase = s;
       // The hub's locked signal tracks the ACCOUNT-TIER pause, read from the lock-state source of truth (appLocked)
       // rather than the zero-knowledge 'locked'/'unlocked' event vocabulary — so a lock pauses the glance, an
       // account-tier resume clears it, and a (future) zero-knowledge unlock can never clear it while account-tier
@@ -392,11 +367,11 @@ async function boot() {
       // lock per vault by credential path (a device vault keeps syncing on its own identity and reads its real
       // state; an account vault reads paused-locked instead of a stale green; the glance leads with "Locked" and
       // appends the sync truth), so the raw appLocked is fed — the honesty is in the model, not a suppressed signal.
-      if (syncHub) { syncHub.setLocked(lockState.snapshot().appLocked); syncHub.setDeviceLive(deviceIdentityLive()); }
+      if (appState.syncHub) { appState.syncHub.setLocked(appState.lockState.snapshot().appLocked); appState.syncHub.setDeviceLive(deviceIdentityLive()); }
       // #5 clear-on-lock: a lock pauses sync dispatch, so drop the account-tier SFTP credential as hygiene
       // — the main-side cache AND the helper's prepared config — re-minted from the still-live session on
       // unlock/resume. (The account session itself persists across a lock; only the derived credential is dropped.)
-      if (s === 'locked') { if (credCache) credCache.clear(); if (daemon) void daemon.clearSftpCred(); }
+      if (s === 'locked') { if (appState.credCache) appState.credCache.clear(); if (appState.daemon) void appState.daemon.clearSftpCred(); }
       // An account-tier resume ('account-active') re-enables dispatch: nudge setup + kick a sync now the credential
       // can re-mint. Keyed on the account-tier signal, never the zero-knowledge 'unlocked' event, so the sync path
       // stays independent of the zero-knowledge key. 'account-active' asserts NO zero-knowledge key; the lock UI is
@@ -405,7 +380,7 @@ async function boot() {
       // per-vault refusal back-off standing. Returning to the computer says nothing about a server that is
       // actively turning this computer's credentials away, and clearing the window here re-minted against that
       // still-refusing door on every idle resume — the credential flood, re-opened by walking away for a while.
-      if (s === 'account-active') { deviceUnreadableStreak = 0; if (syncScheduler) syncScheduler.releaseHolds(); void maybeOfferSyncSetup(); void maybeOfferDeviceMigration(); void tickSync(); } // unlock resets the escape-hatch streak: a lock episode never counts toward the reset offer
+      if (s === 'account-active') { appState.deviceUnreadableStreak = 0; if (appState.syncScheduler) appState.syncScheduler.releaseHolds(); void maybeOfferSyncSetup(); void maybeOfferDeviceMigration(); void tickSync(); } // unlock resets the escape-hatch streak: a lock episode never counts toward the reset offer
       refreshTray();
     },
   });
@@ -413,15 +388,15 @@ async function boot() {
   // driving the same atomic purge. Skipped under the headless smoke. The idle policy is the default
   // until the deployment's value is available (a later phase); the triggers only fire once unlocked.
   if (!SMOKE) {
-    autoLock = new AutoLock({
-      powerMonitor, lockState, getWindow: () => mainWindow,
+    appState.autoLock = new AutoLock({
+      powerMonitor, lockState: appState.lockState, getWindow: () => appState.mainWindow,
       onDegraded: (code) => { console.warn('[dockvault] auto-lock posture degraded:', code); },
       // On OS wake, kick a sync so a device-path vault (which keeps syncing under the lock) catches up after the
       // freeze. It is gated like any tick — an account-path vault stays paused under the still-held lock, and the
       // ZK key is not re-derived — so it resumes sync only, never the account tier or the key.
       onResume: () => { void tickSync(); },
     });
-    autoLock.start();
+    appState.autoLock.start();
     // A first sync pass shortly after boot when the app starts active for account-tier sync: the resume hook
     // only kicks on a lock->resume TRANSITION, so a cold start (appLocked defaults false) would otherwise sit
     // until the routine interval. Deferred a moment so the window and account session settle; gated like any
@@ -429,7 +404,7 @@ async function boot() {
     // ...and the migration offer on the same cold-start branch: its probe otherwise fills the door only on a
     // lock->unlock transition, so a desktop that boots signed-in and unlocked (or with auto-lock off) would
     // show no door until it happened to lock and unlock once — the one launch where the offer matters most.
-    if (lockState.isAccountUsable()) { const t = setTimeout(() => { void tickSync(); void maybeOfferDeviceMigration(); }, BOOT_SYNC_KICK_MS); if (t.unref) t.unref(); }
+    if (appState.lockState.isAccountUsable()) { const t = setTimeout(() => { void tickSync(); void maybeOfferDeviceMigration(); }, BOOT_SYNC_KICK_MS); if (t.unref) t.unref(); }
   }
   await finishSmokeIfNeeded();
   // The tray self-test lands HERE — the END of boot — not beside setupTray(): syncHub is not assigned until
@@ -461,7 +436,7 @@ function registerIpc() {
   // Three checks, all required: the sender is the main window's page, the frame is that page's main
   // frame (not something framed inside it), and its URL is exactly the setup page.
   const fromSetupPage = (e) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (mainWindow && !mainWindow.isDestroyed()) ? mainWindow.webContents : null,
+    webContents: (appState.mainWindow && !appState.mainWindow.isDestroyed()) ? appState.mainWindow.webContents : null,
     appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + SETUP_PAGE,
   });
   ipcMain.handle('dockvault:server.state', (e) => (fromSetupPage(e) ? serverScreenState() : null));
@@ -471,7 +446,7 @@ function registerIpc() {
   // wizard page, in its own window, may ask — the same three-leg sender check, bound to that window. The page
   // never names a folder or a config: it answers questions main posed (sync-wizard.js).
   const fromWizardPage = (e) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (wizardWindow && !wizardWindow.isDestroyed()) ? wizardWindow.webContents : null,
+    webContents: (appState.wizardWindow && !appState.wizardWindow.isDestroyed()) ? appState.wizardWindow.webContents : null,
     appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + WIZARD_PAGE,
   });
   ipcMain.handle('dockvault:wizard.state', (e) => (fromWizardPage(e) ? wizardState() : null));
@@ -480,7 +455,7 @@ function registerIpc() {
   ipcMain.handle('dockvault:wizard.open-app', (e) => { if (fromWizardPage(e)) void showOrCreateWindow(); return null; });
   // The Computers view's intents, gated to its own window and page the same way.
   const fromManagePage = (e) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (manageWindow && !manageWindow.isDestroyed()) ? manageWindow.webContents : null,
+    webContents: (appState.manageWindow && !appState.manageWindow.isDestroyed()) ? appState.manageWindow.webContents : null,
     appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + MANAGE_PAGE,
   });
   ipcMain.handle('dockvault:manage.model', (e) => (fromManagePage(e) ? manageModel() : null));
@@ -490,7 +465,7 @@ function registerIpc() {
   // not travel on the general sync.status() channel — that one is reachable from the window hosting the
   // vault's own web interface, and it strips the outcome detail this sentence is built from.
   const fromStatusPage = (e) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (statusWindow && !statusWindow.isDestroyed()) ? statusWindow.webContents : null,
+    webContents: (appState.statusWindow && !appState.statusWindow.isDestroyed()) ? appState.statusWindow.webContents : null,
     appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + STATUS_PAGE,
   });
   ipcMain.handle('dockvault:status.model', (e) => (fromStatusPage(e) ? statusModel() : null));
@@ -501,7 +476,7 @@ function registerIpc() {
   // The Troubleshoot view's intents, gated to its own window and page. A probe reaches only the saved server
   // setting (main reads it; the page names a check, never an address), and nothing here writes.
   const fromTroubleshootPage = (e) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (troubleshootWindow && !troubleshootWindow.isDestroyed()) ? troubleshootWindow.webContents : null,
+    webContents: (appState.troubleshootWindow && !appState.troubleshootWindow.isDestroyed()) ? appState.troubleshootWindow.webContents : null,
     appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + TROUBLESHOOT_PAGE,
   });
   ipcMain.handle('dockvault:troubleshoot.checks', (e) => (fromTroubleshootPage(e) && troubleshootInstance ? troubleshootInstance.checks() : []));
@@ -539,11 +514,11 @@ function registerIpc() {
     // Non-secret posture facts so the interface can show honest, graceful copy — e.g. a memory-only
     // note when there is no secret store (nothing kept across launches; stay-unlocked unavailable),
     // never a fail-closed takeover. No key material is exposed.
-    keyProtection: keyMode,                              // 'A' | 'B' | 'C'
-    persistence: keyProtect.hasSecureStore(keyMode),     // false => memory-only, re-auth each launch
+    keyProtection: appState.keyMode,                              // 'A' | 'B' | 'C'
+    persistence: keyProtect.hasSecureStore(appState.keyMode),     // false => memory-only, re-auth each launch
   }));
-  ipcMain.handle('dockvault:sync.status', () => (syncHub
-    ? syncStatusModel.publicStatus(syncHub.current())
+  ipcMain.handle('dockvault:sync.status', () => (appState.syncHub
+    ? syncStatusModel.publicStatus(appState.syncHub.current())
     : { state: 'unavailable', label: 'Sync unavailable', reason: 'no-secure-store', vaults: [], condition: 'unavailable' }));
   // Enabling and stopping sync are driven entirely from the tray (and the notification click) in the
   // main process — there is deliberately NO renderer IPC to START, configure, or list sync. A
@@ -555,7 +530,7 @@ function registerIpc() {
 // full quit does not force a re-login. Persists only while a bearer is present; clears the store
 // when the UI has none (e.g. after sign-out). Never logs the token; best-effort.
 async function captureSession() {
-  const win = mainWindow;
+  const win = appState.mainWindow;
   if (!win || win.isDestroyed()) return;
   const dir = app.getPath('userData');
   try {
@@ -575,22 +550,22 @@ async function captureSession() {
     // acts: the steady state of being signed in changes nothing, so a poll every half minute cannot walk
     // credentials out through it. A read that failed leaves `hadAccountSession` untouched (the catch below), so
     // a window in which the page could not be asked never reads as a sign-out and then a sign-in.
-    if (signedIn && hadAccountSession === false && syncScheduler) syncScheduler.clearCredentialRefusals();
+    if (signedIn && hadAccountSession === false && appState.syncScheduler) appState.syncScheduler.clearCredentialRefusals();
     hadAccountSession = signedIn;
     if (signedIn) {
       // BOTH, and the pair is the point. The sign-OUT branch below drops the in-memory snapshot, so
       // the sign-IN branch has to set it, or the two edges are not symmetric and everything that
       // reads the snapshot first stays on whatever boot loaded until this has been to disk and back.
       tokenStore.persistSession(safeStorage, dir, bundle);
-      sessionBundle = bundle;
+      appState.sessionBundle = bundle;
     } else {
       // Sign-out: the account session ended, so the SFTP credential derived from it is now invalid — clear
       // the persisted session AND the sync credential (main cache + the helper's prepared config), and drop
       // the in-memory session snapshot so the scheduler reads "signed out" and never mints against a dead session.
       tokenStore.clearSession(dir);
-      sessionBundle = null;
-      if (credCache) credCache.clear();
-      if (daemon) void daemon.clearSftpCred();
+      appState.sessionBundle = null;
+      if (appState.credCache) appState.credCache.clear();
+      if (appState.daemon) void appState.daemon.clearSftpCred();
     }
   } catch { /* best effort; the token is never logged */ }
 }
@@ -600,9 +575,9 @@ async function captureSession() {
 // origin, so the storage carries over and the UI's boot picks it up + re-validates against the
 // server). Only on the first window of the run; tray reopens keep the in-memory partition's copy.
 async function seedRestoredSession(win) {
-  if (restored || !sessionBundle || !sessionBundle.authToken) return;
+  if (restored || !appState.sessionBundle || !appState.sessionBundle.authToken) return;
   const seed = {};
-  for (const k of SESSION_KEYS) if (typeof sessionBundle[k] === 'string') seed[k] = sessionBundle[k];
+  for (const k of SESSION_KEYS) if (typeof appState.sessionBundle[k] === 'string') seed[k] = appState.sessionBundle[k];
   try {
     await win.loadURL(`${APP_ORIGIN}${schemeMod.SEED_PATH}`);
     await win.webContents.executeJavaScript(
@@ -632,7 +607,7 @@ const VAULT_PW_WINDOW_MS = 15 * 60 * 1000;  // main-enforced freshness, matching
 // keeps a secret out of a question that is only about a clock.
 const UNLOCK_STAMP_TIMEOUT_MS = 1500; // how long the page gets to answer "when was this unlocked"
 async function pullVaultUnlockStamp(vaultId) {
-  const win = mainWindow;
+  const win = appState.mainWindow;
   if (!win || win.isDestroyed() || typeof vaultId !== 'string' || !vaultId) return 0;
   try {
     // Bounded, because this now runs AHEAD of the sync pass: a page that is busy or wedged must not be able
@@ -656,19 +631,19 @@ async function pullVaultUnlockStamp(vaultId) {
 // as many words, and until this there was no path from doing it to the wait ending: a person did exactly what
 // the status asked and watched nothing happen for up to an hour.
 async function clearWaitsAnsweredByAnUnlock() {
-  if (!syncScheduler || typeof syncScheduler.vaultsAwaitingPassword !== 'function') return;
+  if (!appState.syncScheduler || typeof appState.syncScheduler.vaultsAwaitingPassword !== 'function') return;
   let waiting = [];
-  try { waiting = syncScheduler.vaultsAwaitingPassword(); } catch { return; }
+  try { waiting = appState.syncScheduler.vaultsAwaitingPassword(); } catch { return; }
   for (const { vaultId, since } of waiting) {
     const stamp = await pullVaultUnlockStamp(vaultId);
     // Strictly newer than the refusal: the unlock that was already in hand when the door refused is the one
     // that was refused, and re-offering it would just spend another credential on the same answer.
-    if (stamp > since) syncScheduler.clearVaultPasswordRefusals([vaultId]);
+    if (stamp > since) appState.syncScheduler.clearVaultPasswordRefusals([vaultId]);
   }
 }
 
 async function pullVaultUnlock(vaultId) {
-  const win = mainWindow;
+  const win = appState.mainWindow;
   if (!win || win.isDestroyed() || typeof vaultId !== 'string' || !vaultId) return null;
   let pulled = null;
   try {
@@ -714,14 +689,14 @@ function trayImage() {
 
 function setupTray() {
   try {
-    tray = new Tray(trayImage());
+    appState.tray = new Tray(trayImage());
     refreshTray(); // sets the initial tooltip + menu from the current status (neutral until the hub is up)
-    tray.on('click', () => { void showOrCreateWindow(); });
-    trayAvailable = true;
+    appState.tray.on('click', () => { void showOrCreateWindow(); });
+    appState.trayAvailable = true;
   } catch {
     // Some desktop environments expose no usable tray. Fall back to windowed mode so the app is
     // never a dead-end: closing the window minimizes it instead of destroying it into nothing.
-    trayAvailable = false;
+    appState.trayAvailable = false;
   }
 }
 
@@ -739,11 +714,6 @@ function deviceGrantHistory(dir, id) {
   try { return deviceGrantStore.getGrantMeta(safeStorage, dir, id) ? 'granted' : 'first-setup'; }
   catch { return 'unreadable'; } // locked keychain / torn blob — never conflate with "never granted"
 }
-
-// The last device-sync support answer for the CURRENT server, cached from the migration probe so the tray door
-// can be derived on every refresh without a network call. Keyed by origin so a server switch never reads a stale
-// 'ok'/'too-old'; null until the first probe (the door simply waits, like an unprobed server).
-let deviceMigrateSupport = null; // { origin, reason } | null
 
 // A short-lived cache of the computed migration view. refreshTray runs on every hub status change — several
 // times a second during a sync — while the door's inputs (support, identity, records, config) change only at a
@@ -779,7 +749,7 @@ function computeMigration(dir) {
   const origin = serverConfig.readServerOrigin(dir);
   const now = Date.now();
   if (_migrationView && _migrationViewOrigin === origin && (now - _migrationViewAt) < MIGRATION_VIEW_TTL_MS) return _migrationView;
-  const support = (deviceMigrateSupport && deviceMigrateSupport.origin === origin) ? deviceMigrateSupport.reason : null;
+  const support = (appState.deviceMigrateSupport && appState.deviceMigrateSupport.origin === origin) ? appState.deviceMigrateSupport.reason : null;
   const deviceStatus = migrationDeviceStatus(dir, origin);
   // One grant-record read for the whole compute: an unreadable store makes every vault 'unreadable' (excluded
   // from the offer), an own-key is 'granted' (already migrated), anything else 'first-setup' (still to move) —
@@ -818,15 +788,15 @@ function scheduleWaitRefresh(model) {
 }
 
 function refreshTray() {
-  if (!tray) return;
+  if (!appState.tray) return;
   try {
     const server = serverConfigState();
-    if (!syncHub) { tray.setToolTip(server.origin ? 'DockVault' : 'DockVault — Not connected'); tray.setContextMenu(buildTrayMenu([], null)); return; }
-    const model = syncHub.current();
+    if (!appState.syncHub) { appState.tray.setToolTip(server.origin ? 'DockVault' : 'DockVault — Not connected'); appState.tray.setContextMenu(buildTrayMenu([], null)); return; }
+    const model = appState.syncHub.current();
     // The lock REASON (only while the account tier is actually paused) so the glance can tell a sleep-woken
     // desktop — unlocked but paused until Resume — from a plain screen lock, instead of a bare "Locked".
-    const lockReason = (() => { try { const s = lockState && lockState.snapshot(); return s && s.appLocked ? s.reason : null; } catch { return null; } })();
-    tray.setToolTip(trayPresentation.tooltip(model, effectiveLockPhase(), rcloneCfg && rcloneCfg.version, { lockReason, server, now: Date.now() }));
+    const lockReason = (() => { try { const s = appState.lockState && appState.lockState.snapshot(); return s && s.appLocked ? s.reason : null; } catch { return null; } })();
+    appState.tray.setToolTip(trayPresentation.tooltip(model, effectiveLockPhase(), appState.rcloneCfg && appState.rcloneCfg.version, { lockReason, server, now: Date.now() }));
     // A wait that is being counted down has to be RE-rendered, or it is not a countdown: the tooltip and the
     // menu labels are strings fixed at build time, and the hub only emits when the picture changes — so a
     // "retrying in about 40 minutes" written once would still say forty minutes thirty-nine minutes later.
@@ -862,10 +832,10 @@ function refreshTray() {
     } catch { /* the reminder is best-effort; the resume still completes a deferred setup on open */ }
     // Escape hatch: once the identity has been unreadable long enough (the streak crossed the threshold), add
     // the one-time reset offer beneath everything else — the calm paused glance has already had its chances.
-    if (deviceUnreadableStreak >= DEVICE_UNREADABLE_RESET_THRESHOLD) items = [...items, trayPresentation.deviceResetItem()];
+    if (appState.deviceUnreadableStreak >= DEVICE_UNREADABLE_RESET_THRESHOLD) items = [...items, trayPresentation.deviceResetItem()];
     let migration = null;
     try { migration = computeMigration(app.getPath('userData')); } catch { migration = null; } // best-effort; the door is never load-bearing
-    tray.setContextMenu(buildTrayMenu(items, model, migration));
+    appState.tray.setContextMenu(buildTrayMenu(items, model, migration));
   } catch { /* tray gone */ }
 }
 
@@ -878,7 +848,7 @@ function buildTrayMenu(items, model, migration = null) {
   // The one door to setting up sync: it opens the in-app wizard, which handles this computer's identity, the
   // vault and the folder itself. Sync is offered, never imposed: browsing a vault never requires setting this up.
   // A server known not to support syncing from a computer gets no door at all (the fact was stated at setup).
-  if (syncHub) {
+  if (appState.syncHub) {
     if (migration && migration.tooOldNote) template.push({ label: "This server doesn't support syncing folders from this computer", enabled: false });
     else template.push({ label: 'Set up sync…', click: () => { void openSyncWizard(); } });
     // Everything that is set up — this computer's synced folders, the other computers, and the actions that
@@ -903,10 +873,10 @@ function buildTrayMenu(items, model, migration = null) {
   // prompt stays paused on an unlocked desktop until this Resume item (or a real unlock-screen). So this
   // affordance keeps a lock from being a one-way door until relaunch. resumeAccount() re-enables ONLY the
   // account tier; it never asserts the ZK key.
-  const accountPaused = (() => { try { const s = lockState && lockState.snapshot(); return !!(s && s.appLocked); } catch { return false; } })();
+  const accountPaused = (() => { try { const s = appState.lockState && appState.lockState.snapshot(); return !!(s && s.appLocked); } catch { return false; } })();
   template.push(accountPaused
-    ? { label: 'Resume sync', click: () => { if (lockState) lockState.resumeAccount(); } }
-    : { label: 'Lock now', click: () => { if (lockState) void lockState.lock('manual').catch(() => { /* state machine surfaces lock-error */ }); } });
+    ? { label: 'Resume sync', click: () => { if (appState.lockState) appState.lockState.resumeAccount(); } }
+    : { label: 'Lock now', click: () => { if (appState.lockState) void appState.lockState.lock('manual').catch(() => { /* state machine surfaces lock-error */ }); } });
   // Start-at-login as the machine sees it right now (login-item.js reads the real registration on every
   // build of this menu), so the box can never disagree with what will actually happen at login.
   // A portable run gets this disabled rather than drawn-and-inert: the write guard already refuses to touch
@@ -918,7 +888,7 @@ function buildTrayMenu(items, model, migration = null) {
     // Which build this is. In the tray rather than only in a window, because the question is asked
     // when something is wrong — which is exactly when a person may have no window open to ask it in.
     { label: 'About DockVault', click: () => { void showAbout(); } },
-    { label: 'Quit DockVault', click: () => { isQuitting = true; app.quit(); } },
+    { label: 'Quit DockVault', click: () => { appState.isQuitting = true; app.quit(); } },
   );
   return Menu.buildFromTemplate(template);
 }
@@ -936,7 +906,7 @@ function installApplicationMenu() {
         computers: () => { void openManageView(); },
         troubleshoot: () => { void openTroubleshoot(); },
         about: () => { void showAbout(); },
-        quit: () => { isQuitting = true; app.quit(); },
+        quit: () => { appState.isQuitting = true; app.quit(); },
       },
     })));
   } catch { /* a menu that cannot be built must not stop the app starting */ }
@@ -946,7 +916,7 @@ function installApplicationMenu() {
 // other must-act (review a conflict, sign in, repair) opens the app to where the person completes it;
 // the specific in-app flows arrive with the components that own them.
 function handleMustAct(item) {
-  if (item && item.kind === 'restart') { if (daemon) daemon.restart(); refreshTray(); return; }
+  if (item && item.kind === 'restart') { if (appState.daemon) appState.daemon.restart(); refreshTray(); return; }
   if (item && item.kind === 'recover-folder' && item.vault) { void recoverSharedFolder(item.vault); return; }
   // The folder is known by its marker and cannot be found (or is not the one at its path): the relocate-or-stop offer.
   if (item && item.kind === 'relocate-folder' && item.vault) { void relocateFolder(item.vault); return; }
@@ -958,7 +928,7 @@ function handleMustAct(item) {
   // (confirmFirstUpload kind 'repair') before doing a zero-loss resync — nothing is auto-resynced.
   // A Repair turned away by the scheduler (the door is refusing and this window's attempt is spent) still earns
   // its one honest answer — the wait — rather than a press that does nothing.
-  if (item && item.kind === 'repair' && item.vault) { if (syncScheduler) notifyTurnedAway(item.vault, syncScheduler.requestRepair(item.vault)); return; }
+  if (item && item.kind === 'repair' && item.vault) { if (appState.syncScheduler) notifyTurnedAway(item.vault, appState.syncScheduler.requestRepair(item.vault)); return; }
   // The sync helper (rclone) isn't ready — there is NO in-app install flow (the helper ships with the installer,
   // hash-pinned), so this action shows a real how-to dialog rather than a door to nowhere.
   if (item && item.kind === 'setup-helper') { showHelperFixDialog(item); return; }
@@ -988,10 +958,10 @@ function handleMustAct(item) {
 // sidecar id hint plus the local clear, never a re-register on top of the unreadable blob (the clear leaves an
 // ABSENT slot, so the set-up-again that follows registers cleanly). Never touches vault data.
 async function resetDeviceIdentity() {
-  if (syncFlowBusy) return; // don't race a setup/stop flow
-  syncFlowBusy = true;
+  if (appState.syncFlowBusy) return; // don't race a setup/stop flow
+  appState.syncFlowBusy = true;
   try {
-    const confirmed = await dialog.showMessageBox(mainWindow, {
+    const confirmed = await dialog.showMessageBox(appState.mainWindow, {
       type: 'warning', title: 'Reset sync on this computer', noLink: true,
       message: 'Reset sync on this computer?',
       detail: "DockVault can't read this computer's sync identity, and it hasn't cleared on its own. Resetting removes the identity from this computer so you can set it up again. Your vault files are untouched, and your vaults keep syncing through your sign-in meanwhile. If this computer still appears in your account afterwards, remove it there.",
@@ -1006,15 +976,15 @@ async function resetDeviceIdentity() {
     // A reset re-offers migration: the offer flag is keyed by origin and a reset does not change the origin, so
     // clear it (and the cached support) here, else the one-time nudge would never fire again for this server.
     try { writeState({ deviceMigrationOfferOrigin: null }); } catch { /* best-effort; the standing door still stands */ }
-    deviceMigrateSupport = null;
+    appState.deviceMigrateSupport = null;
     invalidateMigrationView();
-    deviceUnreadableStreak = 0;    // the identity is gone; the streak starts fresh if a new one later turns unreadable
-    deviceIdentityStale = false;   // nothing to present any more
+    appState.deviceUnreadableStreak = 0;    // the identity is gone; the streak starts fresh if a new one later turns unreadable
+    appState.deviceIdentityStale = false;   // nothing to present any more
     syncIdentityChanged();         // the refusals on record were about the identity just removed
-    try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
+    try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
     refreshTray();
     void tickSync();
-  } finally { syncFlowBusy = false; }
+  } finally { appState.syncFlowBusy = false; }
 }
 
 // The set-up-again DOOR: re-register this computer on a FRESH identity and re-establish its recorded vaults —
@@ -1026,13 +996,13 @@ async function resetDeviceIdentity() {
 // re-granted — no-password vaults now, password vaults via a pending marker the resume finishes on next open.
 // Fail-soft: any incomplete step leaves the vaults syncing on the account session. Never touches vault data.
 async function runDeviceSetupAgain() {
-  if (syncFlowBusy) return;
-  syncFlowBusy = true;
+  if (appState.syncFlowBusy) return;
+  appState.syncFlowBusy = true;
   try {
     const dir = app.getPath('userData');
     const origin = serverConfig.readServerOrigin(dir);
     const accountToken = await resolveAccountToken();
-    const info = (detail) => { try { return dialog.showMessageBox(mainWindow, { type: 'info', title: 'Set up this computer', noLink: true, message: 'Set up this computer', detail, buttons: ['OK'] }); } catch { return Promise.resolve(); } };
+    const info = (detail) => { try { return dialog.showMessageBox(appState.mainWindow, { type: 'info', title: 'Set up this computer', noLink: true, message: 'Set up this computer', detail, buttons: ['OK'] }); } catch { return Promise.resolve(); } };
     if (!origin || !accountToken) { await info('Open the DockVault window from the tray and sign in to your account, then set this computer up again from the tray.'); return; }
     // The vaults recorded under the OLD identity — the set to re-establish. The record carries no identity, so
     // it survives the forget; read it up front so a set-up-again always knows which vaults to bring back.
@@ -1053,7 +1023,7 @@ async function runDeviceSetupAgain() {
     // permanent name, the can't-rename truth, the under-lock disclosure. A decline costs nothing, leaving any
     // still-present (not-recognised) identity exactly as it was rather than forgetting it for no reason.
     const label = deviceRegister.suggestDeviceLabel(Array.isArray(probe.devices) ? probe.devices.map((d) => d && d.label).filter((l) => typeof l === 'string') : []);
-    const consent = await dialog.showMessageBox(mainWindow, {
+    const consent = await dialog.showMessageBox(appState.mainWindow, {
       type: 'question', title: 'Set up this computer for sync?', noLink: true,
       message: 'Set this computer up to sync again?',
       detail: `It will appear in your account as "${label}". You can't rename it later without setting this computer up again. This computer keeps syncing on its own — even while DockVault or the screen is locked.`,
@@ -1077,16 +1047,16 @@ async function runDeviceSetupAgain() {
         return (r && r.ok) ? { ok: true } : { ok: false, reason: (r && r.reason) || 'grant-failed' };
       },
     }, recorded);
-    deviceUnreadableStreak = 0;
-    deviceIdentityStale = false;
+    appState.deviceUnreadableStreak = 0;
+    appState.deviceIdentityStale = false;
     // A brand-new identity with brand-new grants. Without this the tick below is silently swallowed by the OLD
     // identity's refusal window — for up to an hour — while the dialog underneath says it is syncing now.
     syncIdentityChanged();
-    try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
+    try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
     refreshTray();
     void tickSync();
     await info('This computer is set up to sync again. Your vaults sync on it now; a password-protected vault finishes the moment you next open it.');
-  } finally { syncFlowBusy = false; }
+  } finally { appState.syncFlowBusy = false; }
 }
 
 // A native how-to dialog for an unready sync helper: the specific reason, then the remedy that fits it. Leak-safe —
@@ -1095,12 +1065,12 @@ async function runDeviceSetupAgain() {
 // a development checkout is told which settings drive the helper and how to place the bundled one.
 function showHelperFixDialog(item) {
   const sub = item && item.sub;
-  const detail = trayPresentation.helperDetail(sub, item && item.installed, rcloneCfg && rcloneCfg.version, app.isPackaged);
+  const detail = trayPresentation.helperDetail(sub, item && item.installed, appState.rcloneCfg && appState.rcloneCfg.version, app.isPackaged);
   const remedy = app.isPackaged
     ? trayPresentation.helperRemedy(sub, process.platform)
     : 'The sync helper (rclone) comes from these settings: DOCKVAULT_RCLONE (the binary), DOCKVAULT_RCLONE_VERSION, and DOCKVAULT_RCLONE_SHA256 — or run `npm run fetch-rclone` to place the bundled helper. Correct whichever is wrong or missing, then restart DockVault.';
   try {
-    dialog.showMessageBox(mainWindow, {
+    dialog.showMessageBox(appState.mainWindow, {
       type: 'warning', noLink: true, buttons: ['OK'], defaultId: 0,
       message: "The sync helper isn't ready",
       detail: `${detail}\n\n${remedy}`,
@@ -1112,7 +1082,7 @@ function showHelperFixDialog(item) {
 // (both the default and the cancel button are "Choose a different folder") means Enter or dismissing the
 // dialog declines — only an explicit "Make it private" click strips access. Wording is provisional.
 async function confirmMakePrivateDialog(folder) {
-  const res = await dialog.showMessageBox(mainWindow, {
+  const res = await dialog.showMessageBox(appState.mainWindow, {
     type: 'warning', title: 'This folder is shared', noLink: true,
     message: 'Other accounts can currently open this folder',
     detail: `To sync it privately, ${folder} needs to be made accessible only to you. Other accounts on this PC will lose access to it. You can make it private, or choose a different folder instead.`,
@@ -1135,10 +1105,10 @@ async function recoverSharedFolder(vaultId) {
   // declines this needs is to point the vault at a different folder, and that is on its card.
   if (decision !== 'make-private') { void openManageView(); return; }
   const made = await recoverOwnerOnly(entry.localFolder, folderSecureIo());
-  if (made && made.ok) { if (syncScheduler) notifyTurnedAway(vaultId, syncScheduler.requestSync(vaultId, { manual: true })); } // secured — retry this vault (a retry the scheduler turns away says why)
+  if (made && made.ok) { if (appState.syncScheduler) notifyTurnedAway(vaultId, appState.syncScheduler.requestSync(vaultId, { manual: true })); } // secured — retry this vault (a retry the scheduler turns away says why)
   else {
     try {
-      await dialog.showMessageBox(mainWindow, {
+      await dialog.showMessageBox(appState.mainWindow, {
         type: 'warning', title: "That folder can't be made private", noLink: true,
         message: "That folder can't be made private right now",
         detail: 'You can try again, or open Computers & synced folders in the DockVault tray menu to choose a different folder for this vault.',
@@ -1154,26 +1124,22 @@ async function recoverSharedFolder(vaultId) {
 // it is waiting for a definite answer ("is it safe to close the lid?"). Cleared when that run's terminal
 // event fires (or when the press joins an in-flight run, which then carries the confirmation on completion).
 const pendingManualSync = new Set();
-// The vaultId whose manual-completion toast is guaranteed to fire in the CURRENT onEvent callback — set for
-// exactly that synchronous window so notifyMustAct can drop the redundant hub toast for the same event
-// without ever silencing a must-act raised outside a press's terminal event.
-let manualHookPending = null;
 
 // A per-vault "Sync now" from the tray: only ENQUEUE a manual run. The scheduler coalesces (a run already
 // in flight for this vault is not doubled) and serialises across vaults (another vault mid-run queues this
 // one), and every dispatch gate stays fail-closed. So this asks for a run and lets the honest status
 // surface show waiting/syncing in turn — it never asserts that a sync "started".
 function syncVaultNow(vaultId) {
-  if (!syncScheduler) return { accepted: false, reason: 'refused' };
+  if (!appState.syncScheduler) return { accepted: false, reason: 'refused' };
   // Flip the glance to the current online state at the moment of the press, so a "Sync now" while offline
   // reads "waiting to reconnect" INSTANTLY rather than green-until-the-next-tick; the dispatch still gates
   // offline (no real run), and the completion answer says "can't reach the server".
-  if (syncHub) syncHub.setOnline(isOnlineNow());
+  if (appState.syncHub) appState.syncHub.setOnline(isOnlineNow());
   // The scheduler answers the REQUEST at once: a press inside the "Sync now" cooldown, or one against a door
   // that is refusing and has had this window's attempt, is turned away without a run (nothing minted) — the
   // caller shows that answer where the person pressed. Only an accepted press earns the completion toast;
   // a turned-away press owes no second answer.
-  const verdict = syncScheduler.requestSync(vaultId, { manual: true });
+  const verdict = appState.syncScheduler.requestSync(vaultId, { manual: true });
   if (verdict && verdict.accepted) pendingManualSync.add(vaultId);
   return verdict;
 }
@@ -1220,19 +1186,19 @@ function pushSyncStatus(model) {
   // Through the renderer boundary: the same model with the outcome detail (the only field that can carry a
   // file's name) removed. One function, used by both renderer paths — see sync-status-model.publicStatus.
   const safe = syncStatusModel.publicStatus(model);
-  if (mainWindow && !mainWindow.isDestroyed()) {
+  if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
     // The main window renders the interface the SERVER supplies, on the server's own origin. It gets states,
     // labels and numbers and nothing else — never a sentence naming a file.
-    try { mainWindow.webContents.send('dockvault:evt:syncstatus', safe); }
+    try { appState.mainWindow.webContents.send('dockvault:evt:syncstatus', safe); }
     catch { /* window gone mid-send */ }
   }
-  if (manageWindow && !manageWindow.isDestroyed()) {
+  if (appState.manageWindow && !appState.manageWindow.isDestroyed()) {
     // The Computers window is the app's OWN page (sender-gated to it), and it is where the honest sentence
     // belongs — it is already handed this computer's local folder for these vaults. Without the sentence on
     // the live push it could only patch the state chip, leaving the explanation beside it either blank or,
     // worse, the previous failure's: a card reading "Needs your decision" with a sentence about a file that is
     // no longer the problem. So the sentence is composed HERE, in main, and pushed with the state it explains.
-    try { manageWindow.webContents.send('dockvault:evt:syncstatus', withReasonText(safe, model)); }
+    try { appState.manageWindow.webContents.send('dockvault:evt:syncstatus', withReasonText(safe, model)); }
     catch { /* window gone mid-send */ }
   }
 }
@@ -1268,7 +1234,7 @@ function notifyMustAct(item) {
     // state still updates from the status emit). Suppress ONLY when the manual toast is guaranteed to fire
     // this callback (manualHookPending is set just for that window), so a must-act raised outside a press's
     // terminal event is never dropped — never zero.
-    if (item && item.scope === 'vault' && item.vault === manualHookPending) return;
+    if (item && item.scope === 'vault' && item.vault === appState.manualHookPending) return;
     const n = new Notification({ title: 'DockVault', body: mustActBody(item) });
     n.on('click', () => { void showOrCreateWindow(); });
     n.show();
@@ -1297,7 +1263,7 @@ function mustActBody(item) {
   if (item && item.kind === 'reopen') return (item && item.label) || 'DockVault could not read its saved sync state. Your files are safe.';
   // The sync helper isn't ready: the notification body is the per-sub detail (with the app's pinned version for
   // a version-mismatch). The menu label carries the "Set up the sync helper" fix; the body says what's wrong.
-  if (item && item.kind === 'setup-helper') return trayPresentation.helperDetail(item.sub, item.installed, rcloneCfg && rcloneCfg.version);
+  if (item && item.kind === 'setup-helper') return trayPresentation.helperDetail(item.sub, item.installed, appState.rcloneCfg && appState.rcloneCfg.version);
   const base = (item && item.label) || 'A sync item needs your attention';
   // A lost folder: the files may be wherever the folder went, so the one honest promise is what was NOT done.
   if (item && item.kind === 'relocate-folder') return `${base}. Nothing was changed; your vault on the server is untouched.`;
@@ -1353,7 +1319,7 @@ const mainHttpJson = require('./network/http-json').createHttpJson(net);
 // restart). Prefer the LIVE token from the open window's storage, then the persisted session, then the
 // boot bundle.
 async function resolveAccountToken() {
-  const win = mainWindow;
+  const win = appState.mainWindow;
   if (win && !win.isDestroyed()) {
     try {
       const t = await win.webContents.executeJavaScript("localStorage.getItem('authToken')", true);
@@ -1361,7 +1327,7 @@ async function resolveAccountToken() {
     } catch { /* fall through to the persisted copy */ }
   }
   try { const s = tokenStore.loadSession(safeStorage, app.getPath('userData')); if (s && s.authToken) return s.authToken; } catch { /* fall through */ }
-  return (sessionBundle && sessionBundle.authToken) || null;
+  return (appState.sessionBundle && appState.sessionBundle.authToken) || null;
 }
 
 // The input/output surface the enable flow drives — every step that touches the OS lives here.
@@ -1387,7 +1353,7 @@ function deviceIdentityLive() {
     // 'ok' (a live, origin-matched identity — stale-marked or not) or 'rechecking' (a surviving rotation marker)
     // is exactly the old readDeviceSecret status ok||stale; 'absent' / 'absent-for-this-server' are not.
     const s = migrationDeviceStatus(dir, origin);
-    return s === 'ok' || s === 'rechecking' || deviceIdentityStale;
+    return s === 'ok' || s === 'rechecking' || appState.deviceIdentityStale;
   } catch { return false; }
 }
 
@@ -1409,7 +1375,6 @@ function deviceIdentityStatus() {
 // escalates the calm paused glance to a one-time reset offer only after it fails to clear for a while; any
 // readable status resets the streak. Per-identity (global), in-memory — a restart re-counts from zero.
 const DEVICE_UNREADABLE_RESET_THRESHOLD = 3; // ~15 min at the 5-min tick, so a transient lock clears first
-let deviceUnreadableStreak = 0;
 
 // This computer's sync identity has CHANGED — it went stale, the server ended it, it was dropped here, or a
 // FRESH one was just registered in its place. Every answer the door gave about the old credential is spent
@@ -1421,9 +1386,9 @@ let deviceUnreadableStreak = 0;
 // identity path that quietly clears NEITHER, which is invisible in review because it looks like no code at all.
 // A mere presence resume is NOT this — it gets releaseHolds() alone (see sync-scheduler.js).
 function syncIdentityChanged() {
-  if (!syncScheduler) return;
-  syncScheduler.releaseHolds();
-  syncScheduler.clearRefusalBackoff();
+  if (!appState.syncScheduler) return;
+  appState.syncScheduler.releaseHolds();
+  appState.syncScheduler.clearRefusalBackoff();
 }
 
 // One sync pass: refresh the run-state view from the helper, drop any expired credentials (clearing the
@@ -1435,25 +1400,25 @@ function syncIdentityChanged() {
 // of state — and a no-config tick is simply a no-op.
 
 async function tickSync({ manual = false } = {}) {
-  if (!syncScheduler || !runStateSnapshot) return;
+  if (!appState.syncScheduler || !runStateSnapshot) return;
   // Feed the online signal to the STATUS hub, not only the scheduler's dispatch gate, from the one source —
   // so the tray glance and the run gate can never disagree. Without this the glance stays a false green
   // "Up to date" while the machine is offline and edits accrue; the model already renders offline as a calm
   // paused "waiting to reconnect".
-  if (syncHub) { syncHub.setOnline(isOnlineNow()); syncHub.setDeviceLive(deviceIdentityLive()); } // keep the lock glance's device-identity signal at most one tick behind the gate (same reader)
+  if (appState.syncHub) { appState.syncHub.setOnline(isOnlineNow()); appState.syncHub.setDeviceLive(deviceIdentityLive()); } // keep the lock glance's device-identity signal at most one tick behind the gate (same reader)
   // Escape hatch: advance the unreadable streak ONLY while unlocked — a keyring that locks with the screen
   // reads unreadable on every locked tick, and those lock-induced reads must not count toward the reset offer.
   // Any readable status, or a locked tick, resets it; the unlock transition also resets it.
-  const appLocked = !!(lockState && typeof lockState.snapshot === 'function' && lockState.snapshot().appLocked);
-  deviceUnreadableStreak = deviceRegister.nextUnreadableStreak(deviceUnreadableStreak, { status: deviceIdentityStatus(), appLocked });
+  const appLocked = !!(appState.lockState && typeof appState.lockState.snapshot === 'function' && appState.lockState.snapshot().appLocked);
+  appState.deviceUnreadableStreak = deviceRegister.nextUnreadableStreak(appState.deviceUnreadableStreak, { status: deviceIdentityStatus(), appLocked });
   // A surviving rotation marker only resolves on a device-refresh pass; kick one here (when none is in flight)
   // so a sign-in — which fires this tick — reconciles the calm "being re-checked" wait within one pass rather
   // than up to an hour later on the routine device-refresh tick.
-  try { if (deviceSecretStore.hasRotatingMarker(app.getPath('userData')) && !deviceRefreshBusy) void tickDeviceRefresh(); } catch { /* best-effort */ }
+  try { if (deviceSecretStore.hasRotatingMarker(app.getPath('userData')) && !appState.deviceRefreshBusy) void tickDeviceRefresh(); } catch { /* best-effort */ }
   // Retry the migration offer's support probe when it is not yet known for the current server (a boot probe that
   // failed offline, or a freshly-switched server): fill the door within one routine tick rather than only on a
   // lock->unlock cycle. Fail-quiet + idempotent; the one-time notification stays governed by the origin flag.
-  try { const o = serverConfig.readServerOrigin(app.getPath('userData')); if (o && (!deviceMigrateSupport || deviceMigrateSupport.origin !== o)) void maybeOfferDeviceMigration(); } catch { /* best-effort */ }
+  try { const o = serverConfig.readServerOrigin(app.getPath('userData')); if (o && (!appState.deviceMigrateSupport || appState.deviceMigrateSupport.origin !== o)) void maybeOfferDeviceMigration(); } catch { /* best-effort */ }
   await clearWaitsAnsweredByAnUnlock(); // before dispatch, so a vault whose password has been given goes this pass
   await runStateSnapshot.refresh(syncConfiguredIds()); // a failed refresh keeps it not-fresh → the scheduler skips
   // A deliberate pass (a folder just found again) also looks afresh for a moved folder. It is deliberate but it is
@@ -1461,8 +1426,8 @@ async function tickSync({ manual = false } = {}) {
   // "Sync now" cooldown (which belongs to the button), while the refusal back-off still bounds it like anything
   // else. A vault it cannot run right now is simply picked up by the next routine tick — the folder is already
   // saved — so these verdicts need no surface of their own.
-  if (manual) { forgetFolderSearches(); for (const e of syncConfigList()) if (e && e.enabled) syncScheduler.requestSync(e.vaultId, { manual: true, press: false }); }
-  else syncScheduler.tickAll();
+  if (manual) { forgetFolderSearches(); for (const e of syncConfigList()) if (e && e.enabled) appState.syncScheduler.requestSync(e.vaultId, { manual: true, press: false }); }
+  else appState.syncScheduler.tickAll();
   // Complete any device grant that deferred at setup, now that this pass may find the vault open (the pass is
   // more frequent than the password-freshness window, so an open vault is never missed). Fire-and-forget and
   // single-flighted, so it never blocks or stacks on the tick.
@@ -1474,7 +1439,7 @@ async function tickSync({ manual = false } = {}) {
 // written before the two-way consent was recorded re-asks it now, never assuming it. Copy is provisional.
 async function confirmFirstUpload({ vaultId, kind }, entry) {
   if (kind === 'repair') {
-    const res = await dialog.showMessageBox(mainWindow, {
+    const res = await dialog.showMessageBox(appState.mainWindow, {
       type: 'question', title: 'Repair sync', noLink: true,
       message: 'Repair sync for this vault?',
       detail: 'Nothing is deleted. Where the same file differs in both places, both copies are kept.',
@@ -1489,7 +1454,7 @@ async function confirmFirstUpload({ vaultId, kind }, entry) {
   // the setup flow gives: if the folder already holds files, say they will be uploaded, before the first byte.
   let nonEmpty = false;
   try { nonEmpty = !!folder && fs.readdirSync(folder).length > 0; } catch { nonEmpty = false; }
-  const res = await dialog.showMessageBox(mainWindow, {
+  const res = await dialog.showMessageBox(appState.mainWindow, {
     type: 'question', title: 'Start syncing', noLink: true,
     message: `Start syncing ${name}?`,
     detail: enableCopy.consentMessage(name, folder, { nonEmpty }),
@@ -1503,7 +1468,7 @@ async function confirmFirstUpload({ vaultId, kind }, entry) {
 // REAL Electron signals — lock state, the account session, OS connectivity — and folds each run event
 // into the honest status hub. Dormant until a tick drives it (the cadence lands with the tray wiring).
 function startSyncScheduler() {
-  if (SMOKE || !syncHub || !daemon) return;
+  if (SMOKE || !appState.syncHub || !appState.daemon) return;
   const dir = app.getPath('userData');
   const home = app.getPath('home');
   const caseInsensitive = process.platform === 'win32' || process.platform === 'darwin';
@@ -1512,7 +1477,7 @@ function startSyncScheduler() {
   const entryFor = (vaultId) => { try { return storedConfig().find((e) => e.vaultId === vaultId) || null; } catch { return null; } };
   const entryByFolder = (folder) => { try { return storedConfig().find((e) => e.localFolder === folder) || null; } catch { return null; } };
 
-  runStateSnapshot = new RunStateSnapshot({ fetch: (ids) => daemon.runStates(ids) });
+  runStateSnapshot = new RunStateSnapshot({ fetch: (ids) => appState.daemon.runStates(ids) });
 
   // Which credential path a run takes — this computer's registered identity (the device path) or the account
   // session (the account path, kept for set-ups not yet moved over) — decided ONCE per run from the device
@@ -1520,7 +1485,7 @@ function startSyncScheduler() {
   // credential minted during it (the dispatch mint and each per-step mint) takes the same path. The device
   // secret is read from the OS store at the moment it is needed and never kept on any of these closures.
   const withDeviceSecret = async (fn) => {
-    if (deviceIdentityStale) { const e = new Error('device identity is stale'); e.reason = 'device-secret-stale'; throw e; } // never present a retired secret
+    if (appState.deviceIdentityStale) { const e = new Error('device identity is stale'); e.reason = 'device-secret-stale'; throw e; } // never present a retired secret
     const origin = serverConfig.readServerOrigin(dir);
     const id = deviceSecretStore.readDeviceSecret(safeStorage, dir, origin);
     if (id.status === 'stale') { const e = new Error('device identity is stale'); e.reason = 'device-secret-stale'; throw e; } // the durable mark, after a restart
@@ -1532,11 +1497,11 @@ function startSyncScheduler() {
   mintPath = new MintPathSelector({
     readSecret: () => {
       const r = deviceSecretStore.readDeviceSecret(safeStorage, dir, serverConfig.readServerOrigin(dir)); r.secret = null;
-      if (r.status === 'absent') deviceIdentityStale = false; // the identity is gone (forgotten; a new one may register) — a merely unreadable one keeps the flag
-      if (deviceIdentityStale && r.status === 'ok') return { status: 'stale' }; // an in-memory retired mark over a live blob
+      if (r.status === 'absent') appState.deviceIdentityStale = false; // the identity is gone (forgotten; a new one may register) — a merely unreadable one keeps the flag
+      if (appState.deviceIdentityStale && r.status === 'ok') return { status: 'stale' }; // an in-memory retired mark over a live blob
       // A raw 'stale' from a surviving ROTATING marker (not the durable retired flag) is being re-checked, not
       // terminal: report it distinctly so the selector shows the calm wait rather than a set-up-again.
-      if (r.status === 'stale' && !deviceIdentityStale && deviceSecretStore.hasRotatingMarker(dir)) return { status: 'rechecking' };
+      if (r.status === 'stale' && !appState.deviceIdentityStale && deviceSecretStore.hasRotatingMarker(dir)) return { status: 'rechecking' };
       return { status: r.status };
     },
     listGrants: () => withDeviceSecret((origin, secret) => deviceGrant.listMyGrants({ serverOrigin: origin, deviceSecret: secret, dir, safeStorage }, { fetchFn: mainHttpJson })),
@@ -1574,12 +1539,12 @@ function startSyncScheduler() {
     }
     return r.bundle;
   };
-  credCache = new CredCache({
+  appState.credCache = new CredCache({
     mint: async (vaultId) => atVerifiedEndpoint(await mintAtAdvertisedEndpoint(vaultId)),
     // Bind the send to the child epoch sampled at mint time: a restart mid-mint refuses delivery to the
     // replacement child (a credential minted for a child that is gone is never handed to its successor).
-    send: (bundle, epoch) => daemon.sendSftpCred(bundle, 12000, epoch),
-    epoch: () => daemon.currentEpoch(),
+    send: (bundle, epoch) => appState.daemon.sendSftpCred(bundle, 12000, epoch),
+    epoch: () => appState.daemon.currentEpoch(),
   });
   async function mintAtAdvertisedEndpoint(vaultId) {
     const via = mintPath.current(vaultId);
@@ -1609,7 +1574,7 @@ function startSyncScheduler() {
       vaultPassword = ''; // single-use: drop the plaintext the moment the mint request has been issued
     }
   }
-  const sink = new schedulerIo.StatusSink(syncHub);
+  const sink = new schedulerIo.StatusSink(appState.syncHub);
   const io = schedulerIo.makeSchedulerIo({
     listConfigured: () => { try { return storedConfig().filter((e) => e.enabled !== false); } catch { return []; } },
     snapshot: runStateSnapshot,
@@ -1644,12 +1609,12 @@ function startSyncScheduler() {
     // The folder by its identity, before every run (folder-identity.js): a moved or renamed folder is followed
     // (and the config re-pointed), a folder that cannot be found pauses the vault with the relocate-or-stop offer.
     resolveFolder: (cfg) => resolveFolderFor(cfg),
-    credCache,
-    daemon,
+    credCache: appState.credCache,
+    daemon: appState.daemon,
     confirmFirstUpload: (o) => confirmFirstUpload(o, entryFor(o.vaultId)),
-    isAccountUsable: () => !!(lockState && lockState.isAccountUsable()),
+    isAccountUsable: () => !!(appState.lockState && appState.lockState.isAccountUsable()),
     vaultHasPassword: (vaultId) => vaultRequiresPassword(vaultId), // route a persistent auth-failed here to needs-unlock
-    hasAccount: () => { try { return !!(serverConfig.readServerOrigin(dir) && ((sessionBundle && sessionBundle.authToken) || (tokenStore.loadSession(safeStorage, dir) || {}).authToken)); } catch { return false; } },
+    hasAccount: () => { try { return !!(serverConfig.readServerOrigin(dir) && ((appState.sessionBundle && appState.sessionBundle.authToken) || (tokenStore.loadSession(safeStorage, dir) || {}).authToken)); } catch { return false; } },
     // This computer's own sync identity for the configured server: 'ok' dispatches on the device path; 'stale' counts
     // too, so a run reaches the eligibility step and is refused there with the honest device reason rather than a
     // misleading "sign in". Anything else is no identity (absent, another server's, unreadable, no secure store).
@@ -1658,7 +1623,7 @@ function startSyncScheduler() {
     onEvent: (vaultId, ev) => {
       // Tell the watcher when a run is in flight, so a sync's own writes are not read as a person's change.
       // Without this the first successful sync starts a loop that never ends.
-      try { if (folderWatch && ev && ev.phase) folderWatch.noteEvent(vaultId, ev.phase); } catch { /* never break a run */ }
+      try { if (appState.folderWatch && ev && ev.phase) appState.folderWatch.noteEvent(vaultId, ev.phase); } catch { /* never break a run */ }
       // Stamp the run with the credential path it took, so the glance can say which kind of sync ran; and
       // once the run has ended in any way, forget the run's latched path so the next run decides afresh.
       if (ev && ev.phase === 'running') ev = { ...ev, via: mintPath.current(vaultId) };
@@ -1686,8 +1651,8 @@ function startSyncScheduler() {
       // clears it, and that path does call it.
       if (ev && (ev.phase === 'refused' || ev.phase === 'paused' || ev.phase === 'skipped') && identityEndedBy(ev.reason)) {
         try { deviceSecretStore.clearDeviceSecret(dir); } catch { /* best effort; the next read re-decides */ }
-        deviceIdentityStale = false;
-        if (syncHub) syncHub.setDeviceLive(false); // the identity is gone -> the lock overlay must not keep a device vault's stale green
+        appState.deviceIdentityStale = false;
+        if (appState.syncHub) appState.syncHub.setDeviceLive(false); // the identity is gone -> the lock overlay must not keep a device vault's stale green
       }
       // The pending-grant marker follows the run's reason: a re-proof (the vault password changed) FEEDS it so
       // the resume finishes it on the next open; a revoked/withdrawn grant or an ended identity CLEARS it so the
@@ -1711,7 +1676,7 @@ function startSyncScheduler() {
       // waits for the real result instead of being answered by the transient.
       const manualTerminal = ev && pendingManualSync.has(vaultId) && ['done', 'error', 'blocked', 'paused', 'skipped', 'refused'].includes(ev.phase)
         && !(ev.phase === 'paused' && ev.reason === 'retrying');
-      if (manualTerminal) manualHookPending = vaultId;
+      if (manualTerminal) appState.manualHookPending = vaultId;
       try {
         sink.apply(vaultId, ev);
         // Keep the run-state snapshot in step with the daemon's store after every terminal event, so a
@@ -1719,7 +1684,7 @@ function startSyncScheduler() {
         if (ev && ['done', 'error', 'blocked', 'noop'].includes(ev.phase)) void runStateSnapshot.refresh(configuredIds());
         if (manualTerminal) { pendingManualSync.delete(vaultId); notifyManualComplete(vaultId, ev); }
       } finally {
-        manualHookPending = null; // the guarantee window is only this callback
+        appState.manualHookPending = null; // the guarantee window is only this callback
         if (terminal) mintPath.end(vaultId);
       }
     },
@@ -1737,13 +1702,13 @@ function startSyncScheduler() {
   // alone bounds the minting.
   io.probeEndpoint = async () => {
     const saved = serverConfig.readSftpEndpoint(dir);
-    const at = (saved && saved.host && Number.isInteger(saved.port)) ? { host: saved.host, port: saved.port } : (credCache ? credCache.lastEndpoint() : null);
+    const at = (saved && saved.host && Number.isInteger(saved.port)) ? { host: saved.host, port: saved.port } : (appState.credCache ? appState.credCache.lastEndpoint() : null);
     if (!at) return { ok: true };
     let r;
     try { r = await probeSftp(at); } catch { r = { kind: 'unreachable' }; }
     if (!r || r.kind === 'unreachable') return { ok: false, reason: 'sync-server-unreachable' };
     if (r.kind !== 'ok') return { ok: false, reason: 'sync-server-unverified' }; // not-ssh / ssh-unsupported
-    const pinned = credCache ? credCache.pinnedHostKeys(at.host) : null;
+    const pinned = appState.credCache ? appState.credCache.pinnedHostKeys(at.host) : null;
     if (pinned && typeof r.hostKey === 'string' && !pinAccepts(pinned, r.hostKey)) return { ok: false, reason: 'host-key-mismatch' };
     return { ok: true };
   };
@@ -1759,7 +1724,7 @@ function startSyncScheduler() {
     // computer syncs on its own device identity precisely so it needs no account session, and reaching for
     // one here would both fail and read the session out of a renderer the lock has paused. No answer is a
     // perfectly good answer — the outcome simply keeps its weaker, true name.
-    if (!(lockState && lockState.isAccountUsable())) return unknown;
+    if (!(appState.lockState && appState.lockState.isAccountUsable())) return unknown;
     const token = await resolveAccountToken();
     // Bounded, because this runs inside the dispatch's critical section: the queue is held while it waits, and
     // a server that is slow to answer must not make a vault read "syncing" for the length of an HTTP timeout.
@@ -1777,7 +1742,7 @@ function startSyncScheduler() {
     const acc = await accountEligible(vaultId);
     return (acc && acc.ok) ? { ...acc, via: 'account' } : acc;
   };
-  syncScheduler = new SyncScheduler(io);
+  appState.syncScheduler = new SyncScheduler(io);
 
   // NEAR-LIVE SYNC. A watcher per synced folder so an edit propagates in seconds rather than waiting out the
   // poll. The poll is untouched and remains the backstop: everything here is an accelerator, and every way it
@@ -1790,35 +1755,35 @@ function startSyncScheduler() {
   // watching unchanged.
   try {
     const gate = new WatchGate();
-    folderWatch = createFolderWatch({
+    appState.folderWatch = createFolderWatch({
       fs,
       gate,
-      onDue: (vaultId) => { if (syncScheduler) syncScheduler.requestSync(vaultId, { manual: false }); },
+      onDue: (vaultId) => { if (appState.syncScheduler) appState.syncScheduler.requestSync(vaultId, { manual: false }); },
       onLog: (line) => { try { console.warn(line); } catch { /* a log must never break a sync */ } },
       // Handed the configuration to re-read rather than hooked at each of the eight places it is written.
       // A hook is something a future edit forgets, and the symptom of forgetting is a folder that is
       // silently unwatched - which degrades to the poll, and so never announces itself as broken.
       readConfig: () => storedConfig(),
     });
-    folderWatch.reconcile(storedConfig());
-    folderWatch.start();
-  } catch { folderWatch = null; /* watching is optional; the poll is not */ }
+    appState.folderWatch.reconcile(storedConfig());
+    appState.folderWatch.start();
+  } catch { appState.folderWatch = null; /* watching is optional; the poll is not */ }
   // Authorise the helper's per-step credential requests (a resync mints one fresh single-use credential per
   // rclone process). Main holds the say: it mints ONLY for the vault whose run is in flight right now, and only
   // while the app is active for account-tier sync (not lock-paused) with a live account. The gate is the
   // account tier (isAccountUsable), NEVER the ZK unlocked state — Standard sync does not use the ZK key. The
   // helper's requested vaultId is CHECKED against the scheduler's in-flight vault, never trusted as an input;
   // the fresh credential is delivered on the existing sftp-cred path, and this returns only { ok, reason }.
-  if (daemon) daemon.setCredProvider(async (vault) => {
+  if (appState.daemon) appState.daemon.setCredProvider(async (vault) => {
     // The device path needs no account session; the account path does; a run that chose no path mints nothing.
     const refuse = schedulerIo.perStepGate({
-      inFlight: !!(syncScheduler && syncScheduler.current() === vault),
-      locked: !(lockState && lockState.isAccountUsable()),
+      inFlight: !!(appState.syncScheduler && appState.syncScheduler.current() === vault),
+      locked: !(appState.lockState && appState.lockState.isAccountUsable()),
       via: mintPath.current(vault),
       accountLive: io.hasAccount(),
     });
     if (refuse) return { ok: false, reason: refuse };
-    return credCache.ensureSent(vault);
+    return appState.credCache.ensureSent(vault);
   });
   // The routine cadence. Unref'd so it never keeps the process alive; each tick is a cheap gated skip when
   // there is nothing to do. A first pass is kicked shortly after boot (once the window/session settle).
@@ -1838,7 +1803,7 @@ function startSyncScheduler() {
 // a STALE refusal (the secret held here is already retired): that flips the identity to stale so no run presents
 // it again, and the next pass surfaces the honest state. Everything else simply tries again next hour.
 async function tickDeviceRefresh() {
-  if (SMOKE || deviceRefreshBusy || !isOnlineNow()) return;
+  if (SMOKE || appState.deviceRefreshBusy || !isOnlineNow()) return;
   const dir = app.getPath('userData');
   const origin = serverConfig.readServerOrigin(dir);
   if (!origin) return;
@@ -1846,27 +1811,27 @@ async function tickDeviceRefresh() {
   // not busy) is a crash-survivor or an ambiguous-failure keep — the held secret MAY be retired, so it is
   // never presented; reconcile it against the account's device list instead of rotating.
   if (deviceSecretStore.hasRotatingMarker(dir)) {
-    deviceRefreshBusy = true;
-    try { await reconcileSurvivedRotation(dir, origin); } finally { deviceRefreshBusy = false; }
+    appState.deviceRefreshBusy = true;
+    try { await reconcileSurvivedRotation(dir, origin); } finally { appState.deviceRefreshBusy = false; }
     return;
   }
   let read;
   try { read = deviceSecretStore.readDeviceSecret(safeStorage, dir, origin); } catch { return; }
   if (read) read.secret = null;
-  if (!read || read.status !== 'ok' || deviceIdentityStale || !isRotationDue(read, Date.now())) return;
-  deviceRefreshBusy = true;
+  if (!read || read.status !== 'ok' || appState.deviceIdentityStale || !isRotationDue(read, Date.now())) return;
+  appState.deviceRefreshBusy = true;
   try {
     const r = await refreshDeviceSecret({ serverOrigin: origin, dir, safeStorage }, { fetchFn: mainHttpJson });
     // Stale: the server refused the held secret as retired, OR it rotated and this side lost the answer (a store
     // that failed, an answer with no usable secret). Either way the secret held here is retired — stop presenting it.
     if (identityIsStaleAfter(r)) {
-      deviceIdentityStale = true;
+      appState.deviceIdentityStale = true;
       deviceSecretStore.markDeviceSecretStale(dir); // durable: survives a restart, so the boot kick never presents the retired secret
       syncIdentityChanged();
       void tickSync(); // let the next pass show the honest state rather than wait for the routine tick
     }
   } catch { /* a rotation never throws; belt-and-suspenders */ }
-  finally { deviceRefreshBusy = false; }
+  finally { appState.deviceRefreshBusy = false; }
 }
 
 // Reconcile a SURVIVING rotation marker (a crash between /device/refresh and the store, or an ambiguous
@@ -1894,21 +1859,21 @@ async function reconcileSurvivedRotation(dir, origin) {
   let changed = false;
   if (decision === 'clear') {
     deviceSecretStore.clearDeviceSecretRotating(dir);          // the held secret IS current → recover
-    deviceIdentityStale = false;
+    appState.deviceIdentityStale = false;
     changed = true;
   } else if (decision === 'stale') {
     deviceSecretStore.markDeviceSecretStale(dir);              // the server rotated and this side lost the answer → retired
     deviceSecretStore.clearDeviceSecretRotating(dir);          // drop the rotating mark so the state is unambiguously stale (no longer "being re-checked")
-    deviceIdentityStale = true;
+    appState.deviceIdentityStale = true;
     syncIdentityChanged();
     changed = true;
   } else if (decision === 'revoked') {
     deviceSecretStore.clearDeviceSecret(dir);                  // the device row is GONE → wipe the identity so it reads as REMOVED ("set it up again"), not merely "not recognised"
-    deviceIdentityStale = false;                               // nothing to present; the blob is gone
+    appState.deviceIdentityStale = false;                               // nothing to present; the blob is gone
     syncIdentityChanged();
     changed = true;
   } // 'keep' → leave the mark untouched; retry next pass (no state change → no tick, so the sign-in kick can't loop)
-  if (changed) { try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ } void tickSync(); }
+  if (changed) { try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ } void tickSync(); }
 }
 
 function buildEnableIo() {
@@ -1933,7 +1898,7 @@ function buildEnableIo() {
         ? '\n\nSome of your vaults are not shown here — only standard vaults can be synced to a folder.'
         : '';
       const buttons = [...vaults.map((v) => v.vaultName), 'Cancel'];
-      const res = await dialog.showMessageBox(mainWindow, {
+      const res = await dialog.showMessageBox(appState.mainWindow, {
         type: 'question', title: 'Set up sync', noLink: true,
         message: 'Which vault do you want to sync to this computer?',
         detail: 'Its files will be kept in a folder you choose.' + note,
@@ -1942,7 +1907,7 @@ function buildEnableIo() {
       return (res.response >= 0 && res.response < vaults.length) ? vaults[res.response] : null;
     },
     pickFolder: async () => {
-      const res = await dialog.showOpenDialog(mainWindow, {
+      const res = await dialog.showOpenDialog(appState.mainWindow, {
         title: 'Choose a folder to sync into',
         properties: ['openDirectory', 'createDirectory'],
       });
@@ -1963,7 +1928,7 @@ function buildEnableIo() {
     }),
     confirmCloud: async (folder) => {
       const service = enableCopy.cloudServiceName(folder);
-      const res = await dialog.showMessageBox(mainWindow, {
+      const res = await dialog.showMessageBox(appState.mainWindow, {
         type: 'warning', title: 'Cloud storage folder', noLink: true,
         message: `This folder is inside ${service}`,
         detail: enableCopy.cloudWarnMessage(service),
@@ -1999,7 +1964,7 @@ function buildEnableIo() {
       if (process.platform === 'win32' && !syncConfig.isWithin(folder, home, caseInsensitive)) {
         detail += ' On Windows, a folder outside your user profile can be read by other accounts on this PC — a folder inside your profile keeps these copies private.';
       }
-      const res = await dialog.showMessageBox(mainWindow, {
+      const res = await dialog.showMessageBox(appState.mainWindow, {
         type: 'question', title: 'Sync this vault?', noLink: true,
         message: `Sync ${vaultName} to this computer?`,
         detail,
@@ -2048,7 +2013,7 @@ function buildEnableIo() {
       const buttons = takeover
         ? ['Choose a different folder', 'Use this folder anyway']
         : ['Continue', 'Choose a different folder'];
-      const r = await dialog.showMessageBox(mainWindow, {
+      const r = await dialog.showMessageBox(appState.mainWindow, {
         type: takeover ? 'warning' : 'info',
         title, message: title, detail, buttons, noLink: true,
         defaultId: takeover ? 0 : 0,
@@ -2059,7 +2024,7 @@ function buildEnableIo() {
       return true;
     },
     onRefuse: async (reason) => {
-      await dialog.showMessageBox(mainWindow, {
+      await dialog.showMessageBox(appState.mainWindow, {
         type: 'warning', title: "That folder can't be used", noLink: true,
         message: "That folder can't be used for sync", detail: enableCopy.refuseMessage(reason),
         buttons: ['OK'],
@@ -2102,7 +2067,7 @@ function buildDeviceEnableIo(vault) {
     },
     confirmSwitchServer: async () => {
       const other = otherOrigin || 'another server';
-      const res = await dialog.showMessageBox(mainWindow, {
+      const res = await dialog.showMessageBox(appState.mainWindow, {
         type: 'warning', title: 'Switch this computer to this server?', noLink: true,
         message: 'This computer is already set up to sync with another server',
         // The truth of the absent-for-this-server forget: this session CANNOT revoke on the other server
@@ -2121,14 +2086,14 @@ function buildDeviceEnableIo(vault) {
       // the registration that usually follows goes on to succeed. A switch whose register then fails would
       // otherwise keep the old server's refusals holding vaults it can no longer say anything about.
       syncIdentityChanged();
-      try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* the identity is now absent → refresh the glance */ }
+      try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* the identity is now absent → refresh the glance */ }
     },
     promptLabel: async () => {
       // (a'): no main-process text input, so auto-assign a non-identifying label (never the hostname) and
       // SHOW the permanent name in the buttons-only consent, alongside the permanence and the lock
       // disclosure — one dialog that carries the register consent and both truths.
       const label = deviceRegister.suggestDeviceLabel(existingLabels);
-      const res = await dialog.showMessageBox(mainWindow, {
+      const res = await dialog.showMessageBox(appState.mainWindow, {
         type: 'question', title: 'Set up this computer for sync?', noLink: true,
         message: 'Set up this computer for sync?',
         detail: `It will appear in your account as "${label}". You can't rename it later without setting this computer up again. This computer keeps syncing on its own — even while DockVault or the screen is locked.`,
@@ -2143,7 +2108,7 @@ function buildDeviceEnableIo(vault) {
       // registerDevice runs the fail-safe order itself (pre-check store → POST → store → orphan-clean the
       // server row on ANY post-POST failure), so there is no second revoke path to add here.
       const r = await deviceRegister.registerDevice({ serverOrigin: origin, accountToken, label, dir, safeStorage }, { fetchFn: mainHttpJson });
-      if (r && r.ok) { deviceId = r.deviceId; syncIdentityChanged(); try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* now present → refresh */ } }
+      if (r && r.ok) { deviceId = r.deviceId; syncIdentityChanged(); try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* now present → refresh */ } }
       return r;
     },
     grantVault: async ({ vaultId, vaultName, hasPassword }) => {
@@ -2199,7 +2164,7 @@ async function runDeviceStepForVault(entry) {
   if (outcome && outcome.outcome === 'grant-deferred') {
     try { devicePending.addPending(safeStorage, dir, entry.vaultId); } catch { /* an unreadable pending store is non-fatal; the account path still syncs */ }
   }
-  try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* glance refresh is best-effort */ }
+  try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* glance refresh is best-effort */ }
   void tickSync(); // reflect the resulting path (device vs account) in the tray
   await showDeviceOutcome(outcome, vault);
 }
@@ -2217,7 +2182,7 @@ async function showDeviceOutcome(outcome, vault) {
   if (outcome.outcome === 'register-cancelled' || outcome.outcome === 'switch-declined') return;
   const { message } = enableCopy.deviceOutcomeCopy(outcome, { vaultName: vault.vaultName, hasPassword: !!vault.hasPassword });
   try {
-    await dialog.showMessageBox(mainWindow, {
+    await dialog.showMessageBox(appState.mainWindow, {
       type: 'info', title: 'Sync setup', noLink: true,
       message: 'Sync setup', detail: message, buttons: ['OK'],
     });
@@ -2240,7 +2205,7 @@ function ackDeviceSetupComplete(vaultName) {
 // reactivating a grant on doubt. GET /device/grants returns only active grants, so a clean list that omits
 // the vault is a definitive revoke.
 async function checkActiveDeviceGrant(vaultId) {
-  if (deviceIdentityStale) return 'inconclusive';                 // a retired secret must never be presented (a replay)
+  if (appState.deviceIdentityStale) return 'inconclusive';                 // a retired secret must never be presented (a replay)
   const dir = app.getPath('userData');
   const origin = serverConfig.readServerOrigin(dir);
   if (!origin) return 'inconclusive';
@@ -2316,8 +2281,8 @@ async function maybeResumeDeviceGrants() {
     if (out.granted.length) {
       // A re-proof that landed IS the answer these vaults were waiting on, so stop making them wait: the app
       // tells people that entering the vault password lets it try at once, and this is what makes that true.
-      if (syncScheduler) syncScheduler.clearVaultPasswordRefusals(out.granted);
-      invalidateMigrationView(); try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ } refreshTray(); } // a resumed grant wrote a record → the door drops that vault; reflect it, the next mint uses the device path
+      if (appState.syncScheduler) appState.syncScheduler.clearVaultPasswordRefusals(out.granted);
+      invalidateMigrationView(); try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ } refreshTray(); } // a resumed grant wrote a record → the door drops that vault; reflect it, the next mint uses the device path
   } finally { deviceGrantResumeBusy = false; }
 }
 
@@ -2326,7 +2291,6 @@ async function maybeResumeDeviceGrants() {
 // on the server), picking a vault, and choosing a folder — replacing the tray-driven dialogs. The flow itself is
 // sync-wizard.js (a conversation of typed questions and answers); this is the window, the wiring of every side
 // effect, and the single-flight guard shared with the other sync flows.
-let wizardWindow = null;
 let wizardInstance = null;
 
 function wizardState() { return wizardInstance ? wizardInstance.currentQuestion() : null; }
@@ -2336,7 +2300,7 @@ function wizardAnswer(args) {
 }
 function closeSyncWizard() {
   if (wizardInstance) wizardInstance.cancel();
-  const win = wizardWindow;
+  const win = appState.wizardWindow;
   if (win && !win.isDestroyed()) { try { win.close(); } catch { /* already gone */ } }
 }
 
@@ -2354,17 +2318,17 @@ async function refreshSessionBeforeOpening() {
 
 async function openSyncWizard() {
   await refreshSessionBeforeOpening();
-  const existing = wizardWindow;
+  const existing = appState.wizardWindow;
   if (existing && !existing.isDestroyed()) {
     // A wizard still asking: bring it forward. One that has finished (its last screen left open) is closed so
     // this click starts a fresh set-up rather than refocusing a stale statement.
     if (!(wizardInstance && wizardInstance.isFinished())) { try { existing.show(); existing.focus(); } catch { /* gone */ } return; }
     try { existing.close(); } catch { /* gone */ }
-    wizardWindow = null; wizardInstance = null;
+    appState.wizardWindow = null; wizardInstance = null;
   }
-  if (!syncHub) return;
-  if (syncFlowBusy) return; // single-flight with the other sync flows: never two set-ups at once
-  syncFlowBusy = true;
+  if (!appState.syncHub) return;
+  if (appState.syncFlowBusy) return; // single-flight with the other sync flows: never two set-ups at once
+  appState.syncFlowBusy = true;
   let win = null;
   try {
     // Deliberately NOT a child of the main window: closing the app window "to the tray" destroys the main window,
@@ -2377,7 +2341,7 @@ async function openSyncWizard() {
         nodeIntegrationInWorker: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false,
       },
     });
-    wizardWindow = win;
+    appState.wizardWindow = win;
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault()); // the wizard page never navigates anywhere
@@ -2387,7 +2351,7 @@ async function openSyncWizard() {
     wizardInstance = wizard;
     win.on('closed', () => {
       wizard.cancel(); // closing the window ends the flow wherever it stands; nothing is written after this
-      if (wizardWindow === win) wizardWindow = null;
+      if (appState.wizardWindow === win) appState.wizardWindow = null;
       if (wizardInstance === wizard) wizardInstance = null;
     });
     await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, WIZARD_PAGE));
@@ -2399,7 +2363,7 @@ async function openSyncWizard() {
   } catch {
     try { if (win && !win.isDestroyed()) win.close(); } catch { /* best-effort */ }
   } finally {
-    syncFlowBusy = false;
+    appState.syncFlowBusy = false;
   }
 }
 
@@ -2407,9 +2371,7 @@ async function openSyncWizard() {
 // The Computers view: an in-app window listing the account's registered computers and this computer's synced
 // vaults, with the actions that end a sync. The model and the action rules are manage-view.js; this is the
 // window, the io over the real stores and routes, and the refresh push.
-let manageWindow = null;
 let manageInstance = null;
-let statusWindow = null;
 
 /*
  * The dedicated sync-status window's model. Built from the SAME io the Computers view is built from — the
@@ -2430,13 +2392,13 @@ function statusModel() {
       lastSyncedLabel: (ts) => trayPresentation.lastSyncedLabel(ts),
       // Which folders are actually being watched. A watcher the operating system drops turns near-live sync
       // off for that folder and says so nowhere; this is the one surface where that becomes visible.
-      watchedLive: () => (folderWatch ? folderWatch.watching() : null),
+      watchedLive: () => (appState.folderWatch ? appState.folderWatch.watching() : null),
     }).model();
   } catch { return null; }
 }
 
 function closeManageView() {
-  const win = manageWindow;
+  const win = appState.manageWindow;
   if (win && !win.isDestroyed()) { try { win.close(); } catch { /* gone */ } }
 }
 function manageModel() { return manageInstance ? manageInstance.model() : null; }
@@ -2447,9 +2409,9 @@ async function manageAct(args) {
   if (!touchesIdentity) return manageInstance.act(args);
   // The same single-flight the wizard and the other sync flows share: a revoke never runs while a set-up is
   // between registering and recording, and vice versa.
-  if (syncFlowBusy) return { ok: false, reason: 'busy' };
-  syncFlowBusy = true;
-  try { return await manageInstance.act(args); } finally { syncFlowBusy = false; }
+  if (appState.syncFlowBusy) return { ok: false, reason: 'busy' };
+  appState.syncFlowBusy = true;
+  try { return await manageInstance.act(args); } finally { appState.syncFlowBusy = false; }
 }
 // Tell an open Computers window that what it shows may have changed (a sync ran, a set-up finished).
 function notifyManageChanged() {
@@ -2458,7 +2420,7 @@ function notifyManageChanged() {
   // its code claimed to be pushed to. A window that says it is live and is not is worse than one that says
   // it polls: the claim is what stops anyone looking.
   const at = Date.now();
-  for (const win of [manageWindow, statusWindow]) {
+  for (const win of [appState.manageWindow, appState.statusWindow]) {
     if (win && !win.isDestroyed()) { try { win.webContents.send('dockvault:evt:manage', { at }); } catch { /* gone */ } }
   }
 }
@@ -2475,7 +2437,7 @@ function notifyManageChanged() {
  * publishes.
  */
 async function openStatusView() {
-  const existing = statusWindow;
+  const existing = appState.statusWindow;
   if (existing && !existing.isDestroyed()) { try { existing.show(); existing.focus(); } catch { /* gone */ } return; }
   let win = null;
   try {
@@ -2487,11 +2449,11 @@ async function openStatusView() {
         nodeIntegrationInWorker: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false,
       },
     });
-    statusWindow = win;
+    appState.statusWindow = win;
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
-    win.on('closed', () => { if (statusWindow === win) statusWindow = null; });
+    win.on('closed', () => { if (appState.statusWindow === win) appState.statusWindow = null; });
     await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, STATUS_PAGE));
     win.show();
   } catch {
@@ -2501,7 +2463,7 @@ async function openStatusView() {
 
 async function openManageView() {
   await refreshSessionBeforeOpening();
-  const existing = manageWindow;
+  const existing = appState.manageWindow;
   if (existing && !existing.isDestroyed()) { try { existing.show(); existing.focus(); } catch { /* gone */ } return; }
   let win = null;
   try {
@@ -2513,12 +2475,12 @@ async function openManageView() {
         nodeIntegrationInWorker: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false,
       },
     });
-    manageWindow = win;
+    appState.manageWindow = win;
     manageInstance = createManageView(buildManageIo());
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
-    win.on('closed', () => { if (manageWindow === win) { manageWindow = null; manageInstance = null; } });
+    win.on('closed', () => { if (appState.manageWindow === win) { appState.manageWindow = null; manageInstance = null; } });
     await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, MANAGE_PAGE));
     win.show();
   } catch {
@@ -2603,8 +2565,8 @@ function realFolderPath(folder) {
 // with the reason and the offer stays), stops syncing it here (the local pointer is dropped; files are never
 // touched), or leaves it paused. Shares the single-flight with the other set-up flows.
 async function relocateFolder(vaultId) {
-  if (syncFlowBusy) return;
-  syncFlowBusy = true;
+  if (appState.syncFlowBusy) return;
+  appState.syncFlowBusy = true;
   try {
     const dir = app.getPath('userData');
     let entry = null;
@@ -2624,7 +2586,7 @@ async function relocateFolder(vaultId) {
     for (;;) {
       let res;
       try {
-        res = await dialog.showMessageBox(mainWindow, {
+        res = await dialog.showMessageBox(appState.mainWindow, {
           type: 'warning', title: `Where is ${name}'s folder?`, noLink: true,
           message: `The folder for ${name} can't be synced right now`, detail,
           buttons: ['Not now', 'Stop syncing here', findLabel], defaultId: 2, cancelId: 0,
@@ -2635,7 +2597,7 @@ async function relocateFolder(vaultId) {
         // Stop: confirmed like the card's own button, then the local pointer goes; the files stay wherever they are.
         let sure;
         try {
-          sure = await dialog.showMessageBox(mainWindow, {
+          sure = await dialog.showMessageBox(appState.mainWindow, {
             type: 'question', title: 'Stop syncing', noLink: true,
             message: `Stop syncing ${name} on this computer?`,
             detail: `The files stay where they are, and the vault on the server is untouched. To sync ${name} here again, run Set up sync… from the tray.`,
@@ -2650,8 +2612,8 @@ async function relocateFolder(vaultId) {
         forgetVaultHistory(vaultId);
         try { deviceGrantStore.removeGrantMeta(safeStorage, dir, vaultId); } catch { /* best-effort */ }
         try { devicePending.clearPending(safeStorage, dir, vaultId); } catch { /* best-effort */ }
-        try { if (credCache) credCache.clear(); } catch { /* best-effort */ }
-        try { if (syncHub) syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* best-effort */ }
+        try { if (appState.credCache) appState.credCache.clear(); } catch { /* best-effort */ }
+        try { if (appState.syncHub) appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* best-effort */ }
         refreshTray(); notifyManageChanged();
         return;
       }
@@ -2660,7 +2622,7 @@ async function relocateFolder(vaultId) {
       for (;;) {
         let picked = null;
         try {
-          const r = await dialog.showOpenDialog(mainWindow, { title: `Choose ${name}'s folder`, defaultPath: candidates[0] || undefined, properties: ['openDirectory'] });
+          const r = await dialog.showOpenDialog(appState.mainWindow, { title: `Choose ${name}'s folder`, defaultPath: candidates[0] || undefined, properties: ['openDirectory'] });
           picked = (r.canceled || !r.filePaths || !r.filePaths[0]) ? null : r.filePaths[0];
         } catch { picked = null; }
         if (!picked) break; // back to the offer
@@ -2670,7 +2632,7 @@ async function relocateFolder(vaultId) {
           const words = relocateRefusal(name, check.reason);
           let again;
           try {
-            again = await dialog.showMessageBox(mainWindow, { type: 'info', title: words.title, noLink: true, message: words.title, detail: words.detail, buttons: ['Not now', 'Try another folder'], defaultId: 1, cancelId: 0 });
+            again = await dialog.showMessageBox(appState.mainWindow, { type: 'info', title: words.title, noLink: true, message: words.title, detail: words.detail, buttons: ['Not now', 'Try another folder'], defaultId: 1, cancelId: 0 });
           } catch { return; }
           if (!again || again.response !== 1) return;
           continue;
@@ -2689,13 +2651,13 @@ async function relocateFolder(vaultId) {
         return;
       }
     }
-  } finally { syncFlowBusy = false; }
+  } finally { appState.syncFlowBusy = false; }
 }
 
 // A sync stopped here: the helper forgets the vault's run history and listings, so a later set-up starts with
 // a fresh baseline rather than a repair against state from a folder that is gone.
 function forgetVaultHistory(vaultId) {
-  try { if (daemon) daemon.forgetVault(vaultId); } catch { /* best-effort */ }
+  try { if (appState.daemon) appState.daemon.forgetVault(vaultId); } catch { /* best-effort */ }
 }
 
 // Whether a presented host key line ("<type> <base64>") is one of the pinned lines (comma-joined OpenSSH public
@@ -2707,22 +2669,21 @@ function pinAccepts(pinned, presented) {
 }
 
 function infoBox(title, detail) {
-  try { return dialog.showMessageBox(mainWindow, { type: 'info', title, noLink: true, message: title, detail, buttons: ['OK'] }).then(() => undefined).catch(() => undefined); } catch { return Promise.resolve(); }
+  try { return dialog.showMessageBox(appState.mainWindow, { type: 'info', title, noLink: true, message: title, detail, buttons: ['OK'] }).then(() => undefined).catch(() => undefined); } catch { return Promise.resolve(); }
 }
 
 // ---------------------------------------------------------------------------------------------
 // The Troubleshoot view: a window of checks a person runs from this computer (troubleshoot.js owns the checks
 // and their words); this is the window and the io over the saved server setting and the real network.
-let troubleshootWindow = null;
 let troubleshootInstance = null;
 
 function closeTroubleshoot() {
-  const win = troubleshootWindow;
+  const win = appState.troubleshootWindow;
   if (win && !win.isDestroyed()) { try { win.close(); } catch { /* gone */ } }
 }
 
 async function openTroubleshoot() {
-  const existing = troubleshootWindow;
+  const existing = appState.troubleshootWindow;
   if (existing && !existing.isDestroyed()) { try { existing.show(); existing.focus(); } catch { /* gone */ } return; }
   let win = null;
   try {
@@ -2734,7 +2695,7 @@ async function openTroubleshoot() {
         nodeIntegrationInWorker: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false,
       },
     });
-    troubleshootWindow = win;
+    appState.troubleshootWindow = win;
     troubleshootInstance = createTroubleshoot({
       serverState: () => serverConfigState(),
       // The same verify the setup screen runs, over main's request helper and the real SSH probe; it reads the
@@ -2762,7 +2723,7 @@ async function openTroubleshoot() {
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
-    win.on('closed', () => { if (troubleshootWindow === win) { troubleshootWindow = null; troubleshootInstance = null; } });
+    win.on('closed', () => { if (appState.troubleshootWindow === win) { appState.troubleshootWindow = null; troubleshootInstance = null; } });
     await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, TROUBLESHOOT_PAGE));
     win.show();
   } catch {
@@ -2812,17 +2773,17 @@ function buildManageIo() {
     forgetVaultHistory(vaultId);
     try { deviceGrantStore.removeGrantMeta(safeStorage, dir, vaultId); } catch { /* best-effort */ }
     try { devicePending.clearPending(safeStorage, dir, vaultId); } catch { /* best-effort */ }
-    try { if (credCache) credCache.clear(); } catch { /* best-effort */ }
+    try { if (appState.credCache) appState.credCache.clear(); } catch { /* best-effort */ }
   };
   return {
-    signedIn: () => { try { return !!(origin() && ((sessionBundle && sessionBundle.authToken) || (tokenStore.loadSession(safeStorage, dir) || {}).authToken)); } catch { return false; } },
+    signedIn: () => { try { return !!(origin() && ((appState.sessionBundle && appState.sessionBundle.authToken) || (tokenStore.loadSession(safeStorage, dir) || {}).authToken)); } catch { return false; } },
     listDevices: async () => {
       const o = origin();
       const token = await resolveAccountToken();
       if (!o || !token) return { ok: false, reason: 'auth' };
       const r = await deviceRegister.checkDeviceSyncSupported({ serverOrigin: o, accountToken: token }, mainHttpJson);
       if (!r.supported) return { ok: false, reason: r.reason };
-      deviceMigrateSupport = { origin: o, reason: 'ok' };
+      appState.deviceMigrateSupport = { origin: o, reason: 'ok' };
       return { ok: true, devices: r.devices };
     },
     // The identity's status and id from the NON-SECRET read (the meta decrypts nothing the menu path would not),
@@ -2832,7 +2793,7 @@ function buildManageIo() {
       if (!o) return { status: 'absent', deviceId: null };
       try {
         if (deviceSecretStore.hasRotatingMarker(dir)) return { status: 'rechecking', deviceId: metaDeviceId() };
-        if (deviceSecretStore.isMarkedStale(dir) || deviceIdentityStale) return { status: 'stale', deviceId: metaDeviceId() };
+        if (deviceSecretStore.isMarkedStale(dir) || appState.deviceIdentityStale) return { status: 'stale', deviceId: metaDeviceId() };
         const meta = deviceSecretStore.readIdentityMeta(safeStorage, dir);
         if (!meta) return { status: hasIdentityBlob() ? 'unreadable' : 'absent', deviceId: null };
         if (!deviceSecretStore.sameOrigin(meta.serverOrigin, o)) return { status: 'absent-for-this-server', deviceId: null };
@@ -2867,7 +2828,7 @@ function buildManageIo() {
       return null;
     },
     myGrants: async () => {
-      if (deviceIdentityStale) return { ok: false, reason: 'device-secret-stale' };
+      if (appState.deviceIdentityStale) return { ok: false, reason: 'device-secret-stale' };
       let id;
       try { id = deviceSecretStore.readDeviceSecret(safeStorage, dir, origin()); } catch { return { ok: false, reason: 'device-secret-unreadable' }; }
       if (!id || id.status !== 'ok') { if (id && id.secret) { try { deviceSecretStore.zeroizeSecret(id.secret); } catch { /* best-effort */ } id.secret = null; } return { ok: false, reason: 'device-identity-missing' }; }
@@ -2875,7 +2836,7 @@ function buildManageIo() {
       finally { try { deviceSecretStore.zeroizeSecret(id.secret); } catch { /* best-effort */ } id.secret = null; }
     },
     configured: () => storedConfig().map((e) => ({ vaultId: e.vaultId, vaultName: e.vaultName, localFolder: e.localFolder, enabled: e.enabled !== false })),
-    liveStatus: () => (syncHub ? syncHub.current() : { vaults: [] }),
+    liveStatus: () => (appState.syncHub ? appState.syncHub.current() : { vaults: [] }),
     // The ASCII forms, as saved: the Computers page shows each readable with its ASCII form beside it (manage-view.js).
     endpoint: () => ({
       serverHost: origin() ? serverProbe.hostOf(origin()) : '',
@@ -2893,15 +2854,15 @@ function buildManageIo() {
       // synced files are untouched.
       try { deviceSecretStore.clearDeviceSecret(dir); } catch { /* best-effort */ }
       try { devicePending.clearAllPending(safeStorage, dir); } catch { /* best-effort */ }
-      try { if (credCache) credCache.clear(); } catch { /* best-effort */ }
-      deviceIdentityStale = false;
-      deviceUnreadableStreak = 0;
+      try { if (appState.credCache) appState.credCache.clear(); } catch { /* best-effort */ }
+      appState.deviceIdentityStale = false;
+      appState.deviceUnreadableStreak = 0;
       syncIdentityChanged();
     },
     syncNow: (vaultId) => syncVaultNow(vaultId),
     afterChange: () => {
-      try { if (syncHub) syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* config unreadable */ }
-      try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
+      try { if (appState.syncHub) appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* config unreadable */ }
+      try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
       invalidateMigrationView();
       refreshTray();
       void tickSync();
@@ -2924,7 +2885,7 @@ function buildWizardIo(win) {
   // rate-limited server's wait at will, just by adding another folder — the flood, through a wider door.
   // The one place the wizard DOES create an identity is register(), which calls it there.
   const reflect = () => {
-    try { if (syncHub) syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
+    try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
     invalidateMigrationView();
     refreshTray();
     void tickSync();
@@ -2940,7 +2901,7 @@ function buildWizardIo(win) {
           const r = await deviceRegister.checkDeviceSyncSupported({ serverOrigin: origin, accountToken: token }, mainHttpJson);
           support = r.reason;
           if (Array.isArray(r.devices)) existingLabels = r.devices.map((d) => d && d.label).filter((l) => typeof l === 'string');
-          deviceMigrateSupport = { origin, reason: r.reason }; // the tray's door reads this too
+          appState.deviceMigrateSupport = { origin, reason: r.reason }; // the tray's door reads this too
           invalidateMigrationView();
         } catch { support = 'indeterminate'; }
       }
@@ -2953,7 +2914,7 @@ function buildWizardIo(win) {
         if (read && read.status === 'absent-for-this-server' && read.otherOrigin) otherServerHost = hostName.addressWithAscii(serverProbe.hostOf(read.otherOrigin));
         if (read && read.secret) { try { deviceSecretStore.zeroizeSecret(read.secret); } catch { /* best-effort */ } read.secret = null; }
       } catch { deviceStatus = 'unreadable'; }
-      if (deviceStatus === 'stale' && !deviceIdentityStale) { try { if (deviceSecretStore.hasRotatingMarker(dir)) deviceStatus = 'rechecking'; } catch { /* keep stale */ } }
+      if (deviceStatus === 'stale' && !appState.deviceIdentityStale) { try { if (deviceSecretStore.hasRotatingMarker(dir)) deviceStatus = 'rechecking'; } catch { /* keep stale */ } }
       let configUnreadable = false;
       try { configUnreadable = syncConfigStore.isUnreadable(syncConfigStore.readConfigState(safeStorage, dir).status); } catch { configUnreadable = true; }
       const sftp = origin ? serverConfig.readSftpEndpoint(dir) : null;
@@ -3022,7 +2983,7 @@ function buildWizardIo(win) {
       deviceOutcome: (r, ctx) => enableCopy.deviceOutcomeCopy(r, ctx).message,
     },
     afterSave: () => {
-      try { if (syncHub) syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* config unreadable */ }
+      try { if (appState.syncHub) appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* config unreadable */ }
       refreshTray();
       notifyManageChanged();
       // Kick the first sync right away instead of leaving the freshly-enabled vault at "set up - not running yet"
@@ -3039,7 +3000,7 @@ function buildWizardIo(win) {
 // determined (not signed in yet, or the list cannot be fetched) nothing is shown and nothing is
 // marked, so a later unlock can try again — the always-present tray entry covers discovery meanwhile.
 async function maybeOfferSyncSetup() {
-  if (!syncHub || SMOKE) return;
+  if (!appState.syncHub || SMOKE) return;
   if (readState().syncOfferShown) return;
   if (!Notification || !Notification.isSupported || !Notification.isSupported()) return;
   let eligible = 0;
@@ -3068,7 +3029,7 @@ async function maybeOfferSyncSetup() {
 // their server is old) because they were merely offline; the flag is keyed by origin, so a server switch (or a
 // hatch reset, which clears it) offers again, but a decline never re-nudges on the same server.
 async function maybeOfferDeviceMigration() {
-  if (!syncHub || SMOKE) return;
+  if (!appState.syncHub || SMOKE) return;
   const dir = app.getPath('userData');
   const origin = serverConfig.readServerOrigin(dir);
   const token = await resolveAccountToken(); // live token, not the boot snapshot
@@ -3076,7 +3037,7 @@ async function maybeOfferDeviceMigration() {
   let probe;
   try { probe = await deviceRegister.checkDeviceSyncSupported({ serverOrigin: origin, accountToken: token }, mainHttpJson); }
   catch { return; } // transport — cache nothing wrong, retry later
-  deviceMigrateSupport = { origin, reason: probe.reason }; // known now: the door derives from this
+  appState.deviceMigrateSupport = { origin, reason: probe.reason }; // known now: the door derives from this
   invalidateMigrationView(); // the support input just changed → recompute rather than serve the cached view
   refreshTray(); // reflect the door/switch/too-old line the fresh support enables
   const m = computeMigration(dir);
@@ -3092,11 +3053,11 @@ async function maybeOfferDeviceMigration() {
 
 // ---------------------------------------------------------------------------------------------
 async function showOrCreateWindow() {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-    return mainWindow;
+  if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
+    if (appState.mainWindow.isMinimized()) appState.mainWindow.restore();
+    appState.mainWindow.show();
+    appState.mainWindow.focus();
+    return appState.mainWindow;
   }
 
   const bounds = readState().bounds || {};
@@ -3119,7 +3080,7 @@ async function showOrCreateWindow() {
       spellcheck: false,
     },
   });
-  mainWindow = win;
+  appState.mainWindow = win;
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));            // no popups
   win.webContents.on('will-navigate', (e, url) => {
@@ -3133,8 +3094,8 @@ async function showOrCreateWindow() {
     if (url.startsWith(shell) || current.startsWith(shell)) e.preventDefault();
   });
 
-  if (!bootSelfTest || !bootSelfTest.ok) {
-    status.failCode = (bootSelfTest && bootSelfTest.code) || 'UNKNOWN';
+  if (!appState.bootSelfTest || !appState.bootSelfTest.ok) {
+    status.failCode = (appState.bootSelfTest && appState.bootSelfTest.code) || 'UNKNOWN';
     await loadFailInto(win, status.failCode);
     if (!SMOKE) win.show();
     return win;
@@ -3147,7 +3108,7 @@ async function showOrCreateWindow() {
   // switch: the setup screen is what opens, never a web UI with nowhere to send its calls. The smoke
   // check keeps the plain path so it asserts the UI load as before.
   const srv = serverConfigState();
-  if (!SMOKE && (setupMode === 'change' || !srv.origin)) {
+  if (!SMOKE && (appState.setupMode === 'change' || !srv.origin)) {
     await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, SETUP_PAGE));
     win.show();
     wireCloseToTray(win);
@@ -3177,7 +3138,7 @@ async function showOrCreateWindow() {
   // A freshly (re-)created window starts from the authoritative state. It carries no zero-knowledge key
   // (the renderer's key is memory-only and died with any prior window), so re-showing requires re-auth
   // until an unlock flow marks it unlocked; the renderer is told the current state so it never assumes.
-  if (lockState) pushLockState(lockState.isUnlocked() ? 'unlocked' : 'locked', null);
+  if (appState.lockState) pushLockState(appState.lockState.isUnlocked() ? 'unlocked' : 'locked', null);
   return win;
 }
 
@@ -3200,22 +3161,22 @@ function wireBoundsPersistence(win) {
 // Push the authoritative lock state to the live renderer (main -> renderer). The renderer only observes
 // this — it never sources its own unlocked state — and the payload carries no key material.
 function pushLockState(state, reason) {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    try { mainWindow.webContents.send('dockvault:evt:lockstate', { state, reason: reason || null }); }
+  if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
+    try { appState.mainWindow.webContents.send('dockvault:evt:lockstate', { state, reason: reason || null }); }
     catch { /* window gone mid-send */ }
   }
 }
 
 function wireCloseToTray(win) {
   win.on('close', (e) => {
-    if (isQuitting) return;
+    if (appState.isQuitting) return;
     e.preventDefault();
-    if (!trayAvailable) { win.minimize(); return; }  // no tray: keep the app reachable
+    if (!appState.trayAvailable) { win.minimize(); return; }  // no tray: keep the app reachable
     maybeExplainCloseToTray();
     // Mirror the session to the encrypted store before the renderer is reclaimed, then destroy.
     captureSession().finally(() => {
       if (!win.isDestroyed()) win.destroy(); // reclaim the renderer; the tray "Open" item recreates it
-      mainWindow = null;
+      appState.mainWindow = null;
     });
   });
 }
@@ -3256,7 +3217,7 @@ async function finishSmokeIfNeeded() {
     fs.writeFileSync(file, JSON.stringify(result, null, 2));
     written = true;
   } catch { /* best effort, unless the caller asked for the file: then an unwritten result is a failure */ }
-  isQuitting = true;
+  appState.isQuitting = true;
   if (resultFile) {
     app.exit(result.ok && written ? 0 : 1);
     return;
@@ -3306,7 +3267,7 @@ async function finishTraySelftestIfNeeded() {
   const record = (row, ok, note) => { rows.push(note === undefined ? { row, ok } : { row, ok, note }); };
   const dir = app.getPath('userData');
   try {
-    if (!tray) {
+    if (!appState.tray) {
       record('tray-available', false, 'no system tray in this environment — cannot self-test the tray');
     } else {
       const VAULT = { vaultId: 'selftest-vault', vaultName: 'Self-Test Vault' };
@@ -3319,17 +3280,17 @@ async function finishTraySelftestIfNeeded() {
       try { syncConfigStore.saveConfig(safeStorage, dir, [{ vaultId: VAULT.vaultId, vaultName: VAULT.vaultName, localFolder: path.join(dir, 'selftest-folder'), remotePath: 'selftest', enabled: true, consented: true }]); }
       catch (e) { record('seed-config', false, String((e && e.message) || e)); }
       try { devicePending.addPending(safeStorage, dir, VAULT.vaultId); } catch (e) { record('seed-pending', false, String((e && e.message) || e)); }
-      deviceMigrateSupport = { origin: ORIGIN, reason: 'ok' };    // device support 'ok' for THIS origin (matches computeMigration's readServerOrigin)
-      deviceIdentityStale = true;                                 // with an origin set, deviceIdentityLive() -> true on an ABSENT identity, so the pending reminder draws
-      deviceUnreadableStreak = DEVICE_UNREADABLE_RESET_THRESHOLD; // the escape-hatch reset offer crosses its threshold
+      appState.deviceMigrateSupport = { origin: ORIGIN, reason: 'ok' };    // device support 'ok' for THIS origin (matches computeMigration's readServerOrigin)
+      appState.deviceIdentityStale = true;                                 // with an origin set, deviceIdentityLive() -> true on an ABSENT identity, so the pending reminder draws
+      appState.deviceUnreadableStreak = DEVICE_UNREADABLE_RESET_THRESHOLD; // the escape-hatch reset offer crosses its threshold
       invalidateMigrationView();                                  // MUST: boot cached an empty pre-seed migration view (2s TTL) — drop it so the door recomputes
 
       // (a) RENDER — capture the menu refreshTray draws (and the tooltip it sets) WITHOUT changing either.
       let menu = null, tip = null;
-      const protoSetMenu = tray.setContextMenu, protoSetTip = tray.setToolTip;
-      tray.setContextMenu = function (m) { menu = m; return protoSetMenu.call(tray, m); };
-      tray.setToolTip = function (s) { tip = s; return protoSetTip.call(tray, s); };
-      try { refreshTray(); } finally { delete tray.setContextMenu; delete tray.setToolTip; }
+      const protoSetMenu = appState.tray.setContextMenu, protoSetTip = appState.tray.setToolTip;
+      appState.tray.setContextMenu = function (m) { menu = m; return protoSetMenu.call(appState.tray, m); };
+      appState.tray.setToolTip = function (s) { tip = s; return protoSetTip.call(appState.tray, s); };
+      try { refreshTray(); } finally { delete appState.tray.setContextMenu; delete appState.tray.setToolTip; }
       const items = (menu && Array.isArray(menu.items)) ? menu.items : [];
       const labels = items.map((it) => (it && typeof it.label === 'string') ? it.label : '');
       // The reset + pending EXPECTED strings come from their OWN presentation functions — immune to wording
@@ -3380,7 +3341,7 @@ async function finishTraySelftestIfNeeded() {
 
       // (b) CLICK — the door + reset (and set-up-again) handlers resolve without a dropped-function throw.
       try { dialog.showMessageBox = () => Promise.resolve({ response: 0 }); } catch { /* belt-and-suspenders; syncFlowBusy short-circuits before any dialog anyway */ }
-      syncFlowBusy = true; // the module's own single-flight guard: every device flow returns at its first line
+      appState.syncFlowBusy = true; // the module's own single-flight guard: every device flow returns at its first line
       const door = items.find((it) => it && it.label === DOOR_PHRASE);
       const reset = items.find((it) => it && it.label === RESET);
       await settlesNoThrow('click-sync-door', door && door.click, record);
@@ -3412,8 +3373,8 @@ async function finishTraySelftestIfNeeded() {
   // but app.quit() does NOT honour process.exitCode (it exits 0 regardless), which would make this check vacuously
   // green on failure. So stop the daemon and auto-lock here as before-quit would, then app.exit(ok ? 0 : 1) so the
   // exit code is the true pass/fail.
-  try { if (autoLock) autoLock.stop(); } catch { /* best-effort */ }
-  try { if (daemon) daemon.stop(); } catch { /* best-effort */ }
+  try { if (appState.autoLock) appState.autoLock.stop(); } catch { /* best-effort */ }
+  try { if (appState.daemon) appState.daemon.stop(); } catch { /* best-effort */ }
   app.exit(ok ? 0 : 1);
 }
 
@@ -3482,7 +3443,6 @@ function notifyInstalled(registered) {
 // ---------------------------------------------------------------------------------------------
 // The server setting: which server is in force, the setup screen, and switching servers. Main owns the
 // route, the normalisation, and the write; the screen only ever sees a kind and a host.
-let setupMode = null; // 'change' while the person is switching servers; null otherwise
 let changeHost = null; // the old server's host, kept in memory only to pre-fill the field during a switch
 let changeSftp = null; // likewise the old server's SFTP address ("host:port")
 
@@ -3497,10 +3457,10 @@ let serverSetupInstance = null;
 function serverSetup() {
   if (!serverSetupInstance) {
     serverSetupInstance = serverSetupMod.createServerSetup({
-      dir: app.getPath('userData'), httpJson: mainHttpJson, mode: () => setupMode, changeHost: () => changeHost, changeSftp: () => changeSftp,
+      dir: app.getPath('userData'), httpJson: mainHttpJson, mode: () => appState.setupMode, changeHost: () => changeHost, changeSftp: () => changeSftp,
       // Saving the server opens the sign-in page and nothing else: sync is set up separately, from its
       // own flow, and only when the person asks for it.
-      onSaved: () => { setupMode = null; changeHost = null; changeSftp = null; refreshTray(); void openSignInAfterSetup(); },
+      onSaved: () => { appState.setupMode = null; changeHost = null; changeSftp = null; refreshTray(); void openSignInAfterSetup(); },
     });
   }
   return serverSetupInstance;
@@ -3512,9 +3472,9 @@ function connectServer(args) { return serverSetup().connect(args); }
 // Swap the setup screen for the real UI through the one normal path (session seed, renderer probe, lock
 // state), so a first run and a later run look the same from here on.
 async function openSignInAfterSetup() {
-  const win = mainWindow;
+  const win = appState.mainWindow;
   if (win && !win.isDestroyed()) { try { win.destroy(); } catch { /* already gone */ } }
-  mainWindow = null;
+  appState.mainWindow = null;
   try { await showOrCreateWindow(); } catch { /* the tray still offers Open DockVault */ }
 }
 
@@ -3531,7 +3491,7 @@ async function changeServer({ onConsent = null } = {}) {
   const consent = trayPresentation.changeServerConsent(hostName.addressWithAscii(asciiHost));
   let res;
   try {
-    res = await dialog.showMessageBox(mainWindow, {
+    res = await dialog.showMessageBox(appState.mainWindow, {
       type: 'question', title: consent.title, noLink: true, message: consent.message,
       buttons: consent.buttons, defaultId: 0, cancelId: 0,
     });
@@ -3543,9 +3503,9 @@ async function changeServer({ onConsent = null } = {}) {
   changeHost = hostName.toDisplayAddress(asciiHost) || null;
   changeSftp = s.sftp ? sftpEndpoint.displaySftpEndpoint(s.sftp) : null;
   await forgetServerRelationship(s.origin);
-  setupMode = 'change';
+  appState.setupMode = 'change';
   refreshTray();
-  const win = mainWindow;
+  const win = appState.mainWindow;
   if (win && !win.isDestroyed()) {
     try { await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, SETUP_PAGE)); win.show(); win.focus(); return true; } catch { /* recreate below */ }
   }
@@ -3556,16 +3516,16 @@ async function changeServer({ onConsent = null } = {}) {
 async function forgetServerRelationship(origin) {
   const dir = app.getPath('userData');
   let token = null;
-  try { token = (sessionBundle && sessionBundle.authToken) || ((tokenStore.loadSession(safeStorage, dir) || {}).authToken) || null; } catch { token = null; }
+  try { token = (appState.sessionBundle && appState.sessionBundle.authToken) || ((tokenStore.loadSession(safeStorage, dir) || {}).authToken) || null; } catch { token = null; }
   try { tokenStore.clearSession(dir); } catch { /* best effort */ }
-  sessionBundle = null;
-  try { if (credCache) credCache.clear(); } catch { /* best effort */ }
-  try { if (daemon) await daemon.clearSftpCred(); } catch { /* best effort */ }
+  appState.sessionBundle = null;
+  try { if (appState.credCache) appState.credCache.clear(); } catch { /* best effort */ }
+  try { if (appState.daemon) await appState.daemon.clearSftpCred(); } catch { /* best effort */ }
   try { syncConfigStore.saveConfig(safeStorage, dir, []); } catch { /* best effort */ }
-  try { if (syncHub) syncHub.setVaults([]); } catch { /* best effort */ }
+  try { if (appState.syncHub) appState.syncHub.setVaults([]); } catch { /* best effort */ }
   try { await deviceForget({ origin, sessionToken: token }); } catch { /* best effort */ }
   token = null;
-  try { if (uiSession) await uiSession.clearStorageData(); } catch { /* best effort */ }
+  try { if (appState.uiSession) await appState.uiSession.clearStorageData(); } catch { /* best effort */ }
   // The saved address goes too, so a quit and relaunch mid-switch lands on the setup screen with the
   // tray reading "Not connected", never back on the old server's sign-in.
   try { serverConfig.removeServerOrigin(dir); } catch { /* best effort */ }

@@ -210,7 +210,7 @@ test('the status channel is gated to its own window and its own page, like every
   // that looks exactly like the others from the preload side.
   assert.match(main, /const fromStatusPage = \(e\) => serverSetupMod\.isTrustedSetupSender\(/);
   const gate = main.slice(main.indexOf('const fromStatusPage'), main.indexOf('ipcMain.handle(\'dockvault:status.model\''));
-  assert.match(gate, /webContents: \(statusWindow && !statusWindow\.isDestroyed\(\)\)/, 'bound to the status window');
+  assert.match(gate, /webContents: \(appState\.statusWindow && !appState\.statusWindow\.isDestroyed\(\)\)/, 'bound to the status window');
   assert.match(gate, /pagePath: schemeMod\.SHELL_PATH \+ STATUS_PAGE/, 'and to the status page');
   // The handler actually consults it, rather than merely having one defined nearby.
   assert.match(main, /ipcMain\.handle\('dockvault:status\.model', \(e\) => \(fromStatusPage\(e\) \? statusModel\(\) : null\)\)/);
@@ -318,7 +318,7 @@ test('the page says it, and only when the answer is actually "not watched"', () 
   assert.match(js, /item\.live === false/, 'strictly false — null means unknown and must say nothing');
   assert.match(js, /next check rather than straight away/);
   const main2 = fs.readFileSync(path.join(root, 'src', 'main', 'index.js'), 'utf8');
-  assert.match(main2, /watchedLive: \(\) => \(folderWatch \? folderWatch\.watching\(\) : null\)/,
+  assert.match(main2, /watchedLive: \(\) => \(appState\.folderWatch \? appState\.folderWatch\.watching\(\) : null\)/,
     'and it reports what the watcher really has, not a hardcoded answer');
 });
 

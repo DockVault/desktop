@@ -318,7 +318,7 @@ test('run phases reach the watcher, or the first successful sync starts a loop',
 test('watching is optional; the poll is not', () => {
   const setup = main.slice(main.indexOf('const gate = new WatchGate();') - 200, main.indexOf('folderWatch.start();') + 200);
   assert.match(setup, /try \{/, 'a watcher that cannot be created must not stop sync starting');
-  assert.match(setup, /catch \{ folderWatch = null;/);
+  assert.match(setup, /catch \{ appState\.folderWatch = null;/);
 });
 
 // ---------------------------------------------------------------------------------------------
