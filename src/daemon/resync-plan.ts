@@ -21,8 +21,14 @@
 
 import { keepBothName } from './keepboth-name';
 
-function dirOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? '' : rel.slice(0, i + 1); }
-function baseOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? rel : rel.slice(i + 1); }
+function dirOf(rel: string) {
+  const i = rel.lastIndexOf('/');
+  return i < 0 ? '' : rel.slice(0, i + 1);
+}
+function baseOf(rel: string) {
+  const i = rel.lastIndexOf('/');
+  return i < 0 ? rel : rel.slice(i + 1);
+}
 
 /**
  * @param {object} diff
@@ -35,7 +41,11 @@ function baseOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? re
  * @returns {Array<{from:string,to:string,kind:'server-only'|'conflict-keep-both'}>}
  *          each: copy the SERVER file at `from` down to the LOCAL path `to`.
  */
-interface Preservation { from: string; to: string; kind: 'server-only' | 'conflict-keep-both' }
+interface Preservation {
+  from: string;
+  to: string;
+  kind: 'server-only' | 'conflict-keep-both';
+}
 
 function planPreservation(
   diff: { serverOnly?: string[]; differing?: string[]; localFiles?: string[] },
@@ -58,7 +68,10 @@ function planPreservation(
     const base = baseOf(rel);
     let counter = 1;
     let to: string;
-    do { to = dir + keepBothName(base, { source, at: o.at, counter }); counter += 1; } while (taken.has(to));
+    do {
+      to = dir + keepBothName(base, { source, at: o.at, counter });
+      counter += 1;
+    } while (taken.has(to));
     plan.push({ from: rel, to, kind: 'conflict-keep-both' });
     taken.add(to);
   }

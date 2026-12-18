@@ -19,7 +19,12 @@ let loginItemInstance: LoginItem | null = null;
 export function loginItem(): LoginItem {
   if (!loginItemInstance) {
     loginItemInstance = loginItemMod.createLoginItem({
-      app, platform: process.platform, fs, homeDir: app.getPath('home'), env: process.env, execPath: process.execPath,
+      app,
+      platform: process.platform,
+      fs,
+      homeDir: app.getPath('home'),
+      env: process.env,
+      execPath: process.execPath,
       // A portable copy registers nothing, and the guard lives in the object so EVERY caller gets it -
       // the tray switch as much as the first-launch registration. See login-item.js for why.
       isPortable: appState.isPortable,
@@ -27,12 +32,18 @@ export function loginItem(): LoginItem {
   }
   return loginItemInstance;
 }
-function loginChoice() { return loginItemMod.createLoginChoiceStore({ fs, dir: app.getPath('userData') }); }
+function loginChoice() {
+  return loginItemMod.createLoginChoiceStore({ fs, dir: app.getPath('userData') });
+}
 
 export function maybeRegisterLoginItem(): void {
   try {
     const store = loginChoice();
-    const d = loginItemMod.decideOnLaunch({ storedChoice: store.read(), isPackaged: app.isPackaged, isPortable: appState.isPortable });
+    const d = loginItemMod.decideOnLaunch({
+      storedChoice: store.read(),
+      isPackaged: app.isPackaged,
+      isPortable: appState.isPortable,
+    });
     if (!d.register) return;
     // The read-back, not the intent: a platform that refuses without throwing leaves it off, and the
     // notice then points at the switch rather than claiming it will start. The choice is stored either
@@ -41,7 +52,9 @@ export function maybeRegisterLoginItem(): void {
     store.write(registered);
     refreshTray();
     if (d.notify) notifyInstalled(registered);
-  } catch { /* the checkbox keeps showing the real state; nothing else to do */ }
+  } catch {
+    /* the checkbox keeps showing the real state; nothing else to do */
+  }
 }
 
 export function toggleLoginItem(): void {
@@ -55,7 +68,9 @@ export function toggleLoginItem(): void {
     const on = !loginItem().isEnabled();
     loginItem().setEnabled(on);
     loginChoice().write(on);
-  } catch { /* leave the real state to the menu */ }
+  } catch {
+    /* leave the real state to the menu */
+  }
   refreshTray();
 }
 
@@ -66,7 +81,11 @@ function notifyInstalled(registered: boolean): void {
     if (!Notification || !Notification.isSupported || !Notification.isSupported()) return;
     const msg = trayPresentation.installedNotification(process.platform, registered);
     const n = new Notification({ title: msg.title, body: msg.body });
-    n.on('click', () => { void showOrCreateWindow(); });
+    n.on('click', () => {
+      void showOrCreateWindow();
+    });
     n.show();
-  } catch { /* notifications are best-effort */ }
+  } catch {
+    /* notifications are best-effort */
+  }
 }

@@ -23,7 +23,11 @@ test('KAT detects a wrong ciphertext (engine substitution/backdoor)', async () =
     importKey: (...a) => real.importKey(...a),
     decrypt: (...a) => real.decrypt(...a),
     generateKey: (...a) => real.generateKey(...a),
-    encrypt: async (...a) => { const b = new Uint8Array(await real.encrypt(...a)); b[0] ^= 0xff; return b.buffer; },
+    encrypt: async (...a) => {
+      const b = new Uint8Array(await real.encrypt(...a));
+      b[0] ^= 0xff;
+      return b.buffer;
+    },
   };
   const r = await runKatWith(tampered);
   assert.strictEqual(r.ok, false);

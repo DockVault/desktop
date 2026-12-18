@@ -22,13 +22,23 @@ import { zeroLossResync } from './resync-zeroloss';
  */
 async function runVaultSync(
   o: SyncRequest,
-  engines: { runBisync?: (o: SyncRequest) => Promise<SyncOutcome>; zeroLossResync?: (o: SyncRequest) => Promise<SyncOutcome> } = {},
+  engines: {
+    runBisync?: (o: SyncRequest) => Promise<SyncOutcome>;
+    zeroLossResync?: (o: SyncRequest) => Promise<SyncOutcome>;
+  } = {},
 ): Promise<SyncOutcome> {
   const bisync = engines.runBisync || runBisync;
   const resync = engines.zeroLossResync || zeroLossResync;
   const base: SyncRequest = {
-    runner: o.runner, db: o.db, vault: o.vault, local: o.local, remote: o.remote,
-    workdir: o.workdir, config: o.config, now: o.now, timeoutMs: o.timeoutMs,
+    runner: o.runner,
+    db: o.db,
+    vault: o.vault,
+    local: o.local,
+    remote: o.remote,
+    workdir: o.workdir,
+    config: o.config,
+    now: o.now,
+    timeoutMs: o.timeoutMs,
     // A per-step fresh-credential provider (mint-fresh-per-process). Set only on the resync path, whose several
     // rclone processes each burn a single-use credential; a normal one-process bisync uses the dispatch cred.
     prepareCred: o.prepareCred,

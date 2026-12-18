@@ -90,6 +90,7 @@ index.ts:runVaultSync()
 ## Key Interfaces
 
 ### Sync Result (shared across modules)
+
 ```typescript
 {
   ran: boolean;
@@ -104,6 +105,7 @@ index.ts:runVaultSync()
 ```
 
 ### Bisync Options
+
 ```typescript
 {
   runner: RcloneRunner;
@@ -123,14 +125,14 @@ index.ts:runVaultSync()
 
 ## ⚠️ Missing Exports
 
-| File | Missing Export | Line |
-|------|---------------|------|
-| `rclone-log.ts` | `isVerdictLevel` | 207 |
-| `rclone-log.ts` | `recordLine` | 196 |
-| `rclone-runner.ts` | `RcloneRunner` | 128+ |
-| `helper-sub.ts` | `deriveCredSub` | 9 |
-| `sync-run.ts` | `runVaultSync` | 26+ |
-| `types.ts` | **FILE MISSING** | - |
+| File               | Missing Export   | Line |
+| ------------------ | ---------------- | ---- |
+| `rclone-log.ts`    | `isVerdictLevel` | 207  |
+| `rclone-log.ts`    | `recordLine`     | 196  |
+| `rclone-runner.ts` | `RcloneRunner`   | 128+ |
+| `helper-sub.ts`    | `deriveCredSub`  | 9    |
+| `sync-run.ts`      | `runVaultSync`   | 26+  |
+| `types.ts`         | **FILE MISSING** | -    |
 
 ## Safety Invariants
 

@@ -33,13 +33,13 @@ import type { CredentialPath } from './mint-path';
 // conditions.
 const STATE = Object.freeze({
   UP_TO_DATE: 'up-to-date',
-  WAITING: 'waiting',               // configured but not run yet — calm, non-active, never "syncing"
+  WAITING: 'waiting', // configured but not run yet — calm, non-active, never "syncing"
   SYNCING: 'syncing',
   PAUSED: 'paused',
   NEEDS_DECISION: 'needs-decision',
   SYNC_PROBLEM: 'sync-problem',
   // Non-running conditions — sync is not running, and honestly is not claimed to be.
-  UNAVAILABLE: 'unavailable',       // no OS secret store: nothing durable, background helper withheld
+  UNAVAILABLE: 'unavailable', // no OS secret store: nothing durable, background helper withheld
   NOT_CONFIGURED: 'not-configured', // no vault has been given a local folder yet
 });
 
@@ -136,7 +136,9 @@ export interface SyncStatus {
   online?: boolean;
 }
 
-export type PublicStatus = Omit<SyncStatus, 'detail' | 'vaults'> & { vaults: Omit<VaultStatus, 'detail'>[] };
+export type PublicStatus = Omit<SyncStatus, 'detail' | 'vaults'> & {
+  vaults: Omit<VaultStatus, 'detail'>[];
+};
 
 interface Contributor {
   state: SyncState;
@@ -192,61 +194,68 @@ const LABEL: Readonly<Record<SyncState, string>> = Object.freeze({
  * host key that simply cannot be verified yet (an older server without the endpoint) is a calm
  * paused state, not a problem.
  */
-const OUTCOME_STATE: Readonly<Record<string, { state: VaultState; reason?: string }>> = Object.freeze({
-  'ok': { state: STATE.UP_TO_DATE },
-  'resync-ok': { state: STATE.UP_TO_DATE },
-  'conflict-keep-both': { state: STATE.NEEDS_DECISION, reason: 'conflict-keep-both' },
-  'needs-resync': { state: STATE.NEEDS_DECISION, reason: 'needs-repair' },
-  'blocked-needs-resync': { state: STATE.NEEDS_DECISION, reason: 'needs-repair' },
-  'abort-excessive-delete': { state: STATE.NEEDS_DECISION, reason: 'confirm-large-delete' },
-  // A different safety abort than the delete cap (all files on one side read as changed). It needs a deliberate
-  // resync to re-establish the baseline — surfaced as a repair, NOT as a "large delete" (which it is not).
-  'abort-all-changed': { state: STATE.NEEDS_DECISION, reason: 'needs-repair' },
-  'auth-failed': { state: STATE.NEEDS_DECISION, reason: 'sign-in-needed' },
-  // A persistent auth-failed for a password-protected vault (past its one retry): the likely cause is a rotated
-  // vault password, so the remedy is to unlock the vault (re-enter its password), NOT to sign in again.
-  'auth-failed-locked': { state: STATE.NEEDS_DECISION, reason: 'needs-unlock' },
-  // A device-path run refused at the SFTP door: this computer's standing is re-checked on the next pass and
-  // becomes its own honest state there (revoked, suspended, prove-once-more) — calm meanwhile.
-  'auth-failed-device': { state: STATE.PAUSED, reason: 'device-access-check' },
-  // The server answered and refused the session channel: this computer's credential was turned away, or the
-  // server had no session slot left. Calm and RETRYABLE — the scheduler is already backing off — and pointedly
-  // NOT an account remedy: asking someone to sign in because a server is busy would be a lie.
-  'channel-refused': { state: STATE.PAUSED, reason: 'sync-server-refusing' },
-  'path-too-long': { state: STATE.NEEDS_DECISION, reason: 'path-too-long' },
-  // The three ways a file did not land on the server, kept apart because the person's next step differs and
-  // because saying the wrong one is worse than saying the vague one:
-  //   - the server named a size limit the file is over: nothing is wrong with the sync, one file is too big,
-  //     and only the person can decide what to do about it — a decision;
-  //   - the server said it had no room: nothing for the person to fix on this computer, and it may well have
-  //     room again later — a calm paused state that keeps retrying;
-  //   - the server took the bytes and then did not keep the file: a real failure with NO knowable cause here,
-  //     so it is a decision (a person has to look) worded as exactly that and never as a guess.
-  'file-too-large': { state: STATE.NEEDS_DECISION, reason: 'file-too-large' },
-  'server-no-space': { state: STATE.PAUSED, reason: 'server-no-space' },
-  'upload-not-stored': { state: STATE.NEEDS_DECISION, reason: 'upload-not-stored' },
-  // The vault's OWN allowance is spent — established from the server's own two numbers (vault-space.js), never
-  // guessed from a silence. A decision: nothing retries its way out of a full vault.
-  'vault-full': { state: STATE.NEEDS_DECISION, reason: 'vault-full' },
-  // The SFTP door could not be reached (refused, timed out, no such host). Calm at first — a laptop that woke up
-  // before its network did — and the scheduler stops minting credentials until the door answers a credential-free
-  // probe; persisting, the status sink escalates it to a problem that still names the real cause.
-  'connect-failed': { state: STATE.PAUSED, reason: 'sync-server-unreachable' },
-  'host-key-unverified': { state: STATE.PAUSED, reason: 'cannot-verify-yet' },
-  'host-key-mismatch': { state: STATE.SYNC_PROBLEM, reason: 'host-key-mismatch' },
-  'error': { state: STATE.SYNC_PROBLEM, reason: 'error' },
-  // Persistent failure to sync at all (repeated run errors, or repeated failures before a run even starts).
-  // A must-act — sync is not happening — but framed by DURATION, not danger: it is far more often a
-  // connection/sign-in issue than corruption, so its copy stays calm.
-  'not-syncing': { state: STATE.SYNC_PROBLEM, reason: 'not-syncing' },
-  // A code fault in our own sync path (a credential provider that threw, or an unclassified internal error),
-  // not a connection issue: a distinct NON-retrying problem, surfaced at once rather than retried as 'error'.
-  'sync-error': { state: STATE.SYNC_PROBLEM, reason: 'sync-error' },
-});
+const OUTCOME_STATE: Readonly<Record<string, { state: VaultState; reason?: string }>> =
+  Object.freeze({
+    ok: { state: STATE.UP_TO_DATE },
+    'resync-ok': { state: STATE.UP_TO_DATE },
+    'conflict-keep-both': { state: STATE.NEEDS_DECISION, reason: 'conflict-keep-both' },
+    'needs-resync': { state: STATE.NEEDS_DECISION, reason: 'needs-repair' },
+    'blocked-needs-resync': { state: STATE.NEEDS_DECISION, reason: 'needs-repair' },
+    'abort-excessive-delete': { state: STATE.NEEDS_DECISION, reason: 'confirm-large-delete' },
+    // A different safety abort than the delete cap (all files on one side read as changed). It needs a deliberate
+    // resync to re-establish the baseline — surfaced as a repair, NOT as a "large delete" (which it is not).
+    'abort-all-changed': { state: STATE.NEEDS_DECISION, reason: 'needs-repair' },
+    'auth-failed': { state: STATE.NEEDS_DECISION, reason: 'sign-in-needed' },
+    // A persistent auth-failed for a password-protected vault (past its one retry): the likely cause is a rotated
+    // vault password, so the remedy is to unlock the vault (re-enter its password), NOT to sign in again.
+    'auth-failed-locked': { state: STATE.NEEDS_DECISION, reason: 'needs-unlock' },
+    // A device-path run refused at the SFTP door: this computer's standing is re-checked on the next pass and
+    // becomes its own honest state there (revoked, suspended, prove-once-more) — calm meanwhile.
+    'auth-failed-device': { state: STATE.PAUSED, reason: 'device-access-check' },
+    // The server answered and refused the session channel: this computer's credential was turned away, or the
+    // server had no session slot left. Calm and RETRYABLE — the scheduler is already backing off — and pointedly
+    // NOT an account remedy: asking someone to sign in because a server is busy would be a lie.
+    'channel-refused': { state: STATE.PAUSED, reason: 'sync-server-refusing' },
+    'path-too-long': { state: STATE.NEEDS_DECISION, reason: 'path-too-long' },
+    // The three ways a file did not land on the server, kept apart because the person's next step differs and
+    // because saying the wrong one is worse than saying the vague one:
+    //   - the server named a size limit the file is over: nothing is wrong with the sync, one file is too big,
+    //     and only the person can decide what to do about it — a decision;
+    //   - the server said it had no room: nothing for the person to fix on this computer, and it may well have
+    //     room again later — a calm paused state that keeps retrying;
+    //   - the server took the bytes and then did not keep the file: a real failure with NO knowable cause here,
+    //     so it is a decision (a person has to look) worded as exactly that and never as a guess.
+    'file-too-large': { state: STATE.NEEDS_DECISION, reason: 'file-too-large' },
+    'server-no-space': { state: STATE.PAUSED, reason: 'server-no-space' },
+    'upload-not-stored': { state: STATE.NEEDS_DECISION, reason: 'upload-not-stored' },
+    // The vault's OWN allowance is spent — established from the server's own two numbers (vault-space.js), never
+    // guessed from a silence. A decision: nothing retries its way out of a full vault.
+    'vault-full': { state: STATE.NEEDS_DECISION, reason: 'vault-full' },
+    // The SFTP door could not be reached (refused, timed out, no such host). Calm at first — a laptop that woke up
+    // before its network did — and the scheduler stops minting credentials until the door answers a credential-free
+    // probe; persisting, the status sink escalates it to a problem that still names the real cause.
+    'connect-failed': { state: STATE.PAUSED, reason: 'sync-server-unreachable' },
+    'host-key-unverified': { state: STATE.PAUSED, reason: 'cannot-verify-yet' },
+    'host-key-mismatch': { state: STATE.SYNC_PROBLEM, reason: 'host-key-mismatch' },
+    error: { state: STATE.SYNC_PROBLEM, reason: 'error' },
+    // Persistent failure to sync at all (repeated run errors, or repeated failures before a run even starts).
+    // A must-act — sync is not happening — but framed by DURATION, not danger: it is far more often a
+    // connection/sign-in issue than corruption, so its copy stays calm.
+    'not-syncing': { state: STATE.SYNC_PROBLEM, reason: 'not-syncing' },
+    // A code fault in our own sync path (a credential provider that threw, or an unclassified internal error),
+    // not a connection issue: a distinct NON-retrying problem, surfaced at once rather than retried as 'error'.
+    'sync-error': { state: STATE.SYNC_PROBLEM, reason: 'sync-error' },
+  });
 
 // The outcomes that ALREADY say why sync stopped. A resync-owed latch may not replace these with the generic
 // "this needs a repair": the repair is real, but it is the second half of the answer, not the answer.
-const EXPLAINS_ITSELF = new Set(['file-too-large', 'server-no-space', 'upload-not-stored', 'vault-full', 'path-too-long']);
+const EXPLAINS_ITSELF = new Set([
+  'file-too-large',
+  'server-no-space',
+  'upload-not-stored',
+  'vault-full',
+  'path-too-long',
+]);
 
 /**
  * @param {object} v one vault's signals
@@ -278,9 +287,18 @@ function vaultStateCore(v: VaultSignals): VaultStatus {
   // severe, so a persistent refusal (a decision or a problem) replaces a stale "up to date", while a
   // strictly more severe completed outcome (e.g. a prior sync problem) is not masked by it.
   const cond = v.condition && v.condition.state ? v.condition : null;
-  const out: VaultFace = (cond && rankOf(cond.state) >= rankOf(base.state))
-    ? { vault: v.vault, state: cond.state, reason: cond.reason || null, sub: cond.sub || null, installed: cond.installed || null, running, resyncRequired }
-    : base;
+  const out: VaultFace =
+    cond && rankOf(cond.state) >= rankOf(base.state)
+      ? {
+          vault: v.vault,
+          state: cond.state,
+          reason: cond.reason || null,
+          sub: cond.sub || null,
+          installed: cond.installed || null,
+          running,
+          resyncRequired,
+        }
+      : base;
   // progress rides along ONLY while the run in flight is actually transferring — whatever face the vault wears
   // (a Repair's transfer still shows its numbers under "needs your decision"); once nothing moves it is cleared,
   // so a stale count never trails a finished or paused vault.
@@ -291,12 +309,24 @@ function vaultStateCore(v: VaultSignals): VaultStatus {
   // vault is said to BE, only how fully the one sentence explains it. They are dropped the moment a live
   // can't-run condition wins the face, since they describe the outcome that is no longer being shown.
   const showingCondition = out !== base;
-  const detail = (!showingCondition && v.detail && typeof v.detail === 'object') ? v.detail : null;
+  const detail = !showingCondition && v.detail && typeof v.detail === 'object' ? v.detail : null;
   const retryAt = typeof v.retryAt === 'number' && Number.isFinite(v.retryAt) ? v.retryAt : null;
-  return { ...out, running, progress, detail, retryAt, lastSyncedAt: v.lastSyncedAt != null ? v.lastSyncedAt : null };
+  return {
+    ...out,
+    running,
+    progress,
+    detail,
+    retryAt,
+    lastSyncedAt: v.lastSyncedAt != null ? v.lastSyncedAt : null,
+  };
 }
 
-function baseVaultState(v: VaultSignals, transferring: boolean, running: boolean, resyncRequired: boolean): VaultFace {
+function baseVaultState(
+  v: VaultSignals,
+  transferring: boolean,
+  running: boolean,
+  resyncRequired: boolean,
+): VaultFace {
   const last = v.lastResult != null ? OUTCOME_STATE[v.lastResult] : undefined;
   // A blocked latch (a resync is owed) is a decision the person must make, even mid-run: it never
   // silently clears and it never reads as green. It outranks the transient "syncing" face.
@@ -310,7 +340,13 @@ function baseVaultState(v: VaultSignals, transferring: boolean, running: boolean
   // sentence for these reasons says the repair is the way back once the cause is dealt with.
   if (resyncRequired && (last == null || rankOf(last.state) < rankOf(STATE.NEEDS_DECISION))) {
     const own = v.lastResult != null && EXPLAINS_ITSELF.has(v.lastResult) ? last : null;
-    return { vault: v.vault, state: STATE.NEEDS_DECISION, reason: own?.reason ?? 'needs-repair', running, resyncRequired };
+    return {
+      vault: v.vault,
+      state: STATE.NEEDS_DECISION,
+      reason: own?.reason ?? 'needs-repair',
+      running,
+      resyncRequired,
+    };
   }
   if (last) {
     // The "syncing" glance shows ONLY while bytes are actually moving (transferring) and nothing unresolved
@@ -320,12 +356,25 @@ function baseVaultState(v: VaultSignals, transferring: boolean, running: boolean
     if (transferring && rankOf(last.state) <= rankOf(STATE.SYNCING)) {
       return { vault: v.vault, state: STATE.SYNCING, reason: null, running, resyncRequired };
     }
-    return { vault: v.vault, state: last.state, reason: last.reason || null, running, resyncRequired };
+    return {
+      vault: v.vault,
+      state: last.state,
+      reason: last.reason || null,
+      running,
+      resyncRequired,
+    };
   }
   // Configured but no completed run yet. Only an actual transfer reads "syncing"; a dispatched-but-scanning
   // first run stays the calm "waiting to start" — never "syncing" while nothing is transferring, never green.
-  if (transferring) return { vault: v.vault, state: STATE.SYNCING, reason: null, running, resyncRequired };
-  return { vault: v.vault, state: STATE.WAITING, reason: 'waiting-first-sync', running, resyncRequired };
+  if (transferring)
+    return { vault: v.vault, state: STATE.SYNCING, reason: null, running, resyncRequired };
+  return {
+    vault: v.vault,
+    state: STATE.WAITING,
+    reason: 'waiting-first-sync',
+    running,
+    resyncRequired,
+  };
 }
 
 // The per-vault state, plus which credential path the run took ('device' | 'account') when known — a
@@ -345,7 +394,7 @@ function vaultState(v: VaultSignals): VaultStatus {
 // decision or a problem, ranked above PAUSED) still shows: the lock never masks something that needs a person.
 function applyLockOverlay(v: VaultStatus, deviceLive: boolean): VaultStatus {
   if (v.via === 'device' && deviceLive === true) return v; // the device path keeps syncing under the lock, while the identity is live
-  if (rankOf(v.state) > rankOf(STATE.PAUSED)) return v;        // a decision / problem on the vault outranks the overlay
+  if (rankOf(v.state) > rankOf(STATE.PAUSED)) return v; // a decision / problem on the vault outranks the overlay
   return { ...v, state: STATE.PAUSED, reason: 'locked' };
 }
 
@@ -365,7 +414,13 @@ function applyLockOverlay(v: VaultStatus, deviceLive: boolean): VaultStatus {
 function computeStatus(s: StatusSignals): SyncStatus {
   const store = s.hasSecureStore !== false;
   if (!store) {
-    return { state: STATE.UNAVAILABLE, label: LABEL[STATE.UNAVAILABLE], reason: 'no-secure-store', vaults: [], condition: 'unavailable' };
+    return {
+      state: STATE.UNAVAILABLE,
+      label: LABEL[STATE.UNAVAILABLE],
+      reason: 'no-secure-store',
+      vaults: [],
+      condition: 'unavailable',
+    };
   }
   // The saved sync state exists but cannot be unlocked/opened on this machine (its wrapped key won't
   // unwrap, or the database itself won't open). A real, NON-retrying problem that must surface even before
@@ -373,17 +428,31 @@ function computeStatus(s: StatusSignals): SyncStatus {
   // never masked as "not configured". The person's files are untouched; sync is paused until it is reset.
   if (s.daemon === 'init-failed') {
     const vaults = Array.isArray(s.vaults) ? s.vaults.map(vaultState) : [];
-    return { state: STATE.SYNC_PROBLEM, label: LABEL[STATE.SYNC_PROBLEM], reason: 'state-unreadable', vaults, condition: null };
+    return {
+      state: STATE.SYNC_PROBLEM,
+      label: LABEL[STATE.SYNC_PROBLEM],
+      reason: 'state-unreadable',
+      vaults,
+      condition: null,
+    };
   }
   const rawVaults = Array.isArray(s.vaults) ? s.vaults.map(vaultState) : [];
   if (rawVaults.length === 0) {
-    return { state: STATE.NOT_CONFIGURED, label: LABEL[STATE.NOT_CONFIGURED], reason: null, vaults: [], condition: 'not-configured' };
+    return {
+      state: STATE.NOT_CONFIGURED,
+      label: LABEL[STATE.NOT_CONFIGURED],
+      reason: null,
+      vaults: [],
+      condition: 'not-configured',
+    };
   }
   // Compose the app-lock per vault by path: a device vault (with a live identity) keeps its real state (it syncs
   // under the lock), an account-path / not-yet-latched vault reads Paused ('locked'), and an unresolved item
   // still outranks it. deviceLive gates the device-path bypass so the glance can never keep a stale green for an
   // identity that has gone since that vault's last device run.
-  const vaults = s.locked ? rawVaults.map((v) => applyLockOverlay(v, s.deviceLive === true)) : rawVaults;
+  const vaults = s.locked
+    ? rawVaults.map((v) => applyLockOverlay(v, s.deviceLive === true))
+    : rawVaults;
 
   // Global contributors, each carrying the reason that drives its wording.
   const contributors: Contributor[] = [];
@@ -395,12 +464,23 @@ function computeStatus(s: StatusSignals): SyncStatus {
   // aggregate if nothing unresolved outranks it — a decision or a problem on any vault still leads instead.
   if (s.locked) contributors.push({ state: STATE.PAUSED, reason: 'locked' });
   // Offline is a calm, transient paused-tier state, never an alarm.
-  if (s.online === false) contributors.push({ state: STATE.PAUSED, reason: 'waiting-to-reconnect' });
+  if (s.online === false)
+    contributors.push({ state: STATE.PAUSED, reason: 'waiting-to-reconnect' });
   // A helper that is restarting (below the ceiling) is a calm transient, not a problem yet.
   if (!s.crashLoopLatched && (s.daemon === 'starting' || s.daemon === 'crashed')) {
     contributors.push({ state: STATE.PAUSED, reason: 'reconnecting' });
   }
-  for (const v of vaults) contributors.push({ state: v.state, reason: v.reason, vault: v.vault, progress: v.progress || null, sub: v.sub || null, installed: v.installed || null, detail: v.detail || null, retryAt: v.retryAt != null ? v.retryAt : null });
+  for (const v of vaults)
+    contributors.push({
+      state: v.state,
+      reason: v.reason,
+      vault: v.vault,
+      progress: v.progress || null,
+      sub: v.sub || null,
+      installed: v.installed || null,
+      detail: v.detail || null,
+      retryAt: v.retryAt != null ? v.retryAt : null,
+    });
 
   // The aggregate is the highest-precedence contributor; ties keep the first seen (global before
   // per-vault only where ranks are equal, which does not change the surfaced severity).
@@ -421,7 +501,7 @@ function computeStatus(s: StatusSignals): SyncStatus {
     detail: winner.detail || null,
     retryAt: winner.retryAt != null ? winner.retryAt : null,
     // The glance's transfer detail, present only when the winning contributor is a syncing vault.
-    progress: (winner.state === STATE.SYNCING && winner.progress) ? winner.progress : null,
+    progress: winner.state === STATE.SYNCING && winner.progress ? winner.progress : null,
     // Carried for the tray's locked glance so it can say "waiting to reconnect" under the lock when offline
     // (nothing can sync then), rather than a stale "up to date". Presentation-only; never affects the state.
     online: s.online !== false,
@@ -452,4 +532,13 @@ function publicStatus(model: SyncStatus): PublicStatus {
   };
 }
 
-export { STATE, RANK, LABEL, OUTCOME_STATE, EXPLAINS_ITSELF, vaultState, computeStatus, publicStatus };
+export {
+  STATE,
+  RANK,
+  LABEL,
+  OUTCOME_STATE,
+  EXPLAINS_ITSELF,
+  vaultState,
+  computeStatus,
+  publicStatus,
+};

@@ -21,8 +21,20 @@ const { WatchGate, isOurs } = require('../../../built/main/folder/watch-gate');
 // A clock the test drives, so every rule here is exact rather than timed.
 function gate(over = {}) {
   let clock = 1000;
-  const g = new WatchGate({ quietMs: 100, minIntervalMs: 1000, settleMs: 200, now: () => clock, ...over });
-  return { g, tick: (ms) => { clock += ms; }, at: () => clock };
+  const g = new WatchGate({
+    quietMs: 100,
+    minIntervalMs: 1000,
+    settleMs: 200,
+    now: () => clock,
+    ...over,
+  });
+  return {
+    g,
+    tick: (ms) => {
+      clock += ms;
+    },
+    at: () => clock,
+  };
 }
 
 const V = 'vault-1';
@@ -32,12 +44,15 @@ const W = 'vault-2';
 // 1. The loop. This is the one that is self-powered.
 // ---------------------------------------------------------------------------------------------
 
-test('a sync\'s own writes never start another sync', () => {
+test("a sync's own writes never start another sync", () => {
   const { g, tick } = gate();
   g.runStarted(V);
   // Everything a run writes, while it writes it.
-  for (let i = 0; i < 50; i += 1) { assert.equal(g.noticed(V, `file-${i}.txt`), false); tick(1); }
-  assert.deepEqual(g.due(), [], 'nothing is due from a run\'s own output');
+  for (let i = 0; i < 50; i += 1) {
+    assert.equal(g.noticed(V, `file-${i}.txt`), false);
+    tick(1);
+  }
+  assert.deepEqual(g.due(), [], "nothing is due from a run's own output");
   g.runEnded(V);
   assert.deepEqual(g.due(), []);
 });
@@ -49,8 +64,12 @@ test('the writes still landing after a run reports finished do not start another
   // Filesystem events arrive late; the last writes of a run routinely land after it says it is done.
   tick(50);
   assert.equal(g.noticed(V, 'late.txt'), false, 'inside the settle window this is still ours');
-  tick(500);   // past settleMs
-  assert.equal(g.noticed(V, 'now-a-person.txt'), true, 'and afterwards a real change is heard again');
+  tick(500); // past settleMs
+  assert.equal(
+    g.noticed(V, 'now-a-person.txt'),
+    true,
+    'and afterwards a real change is heard again',
+  );
 });
 
 test('suppression is per vault — one vault syncing does not deafen another', () => {
@@ -65,9 +84,13 @@ test('suppression is per vault — one vault syncing does not deafen another', (
 test('a run starting discards changes already pending for that vault', () => {
   const { g, tick } = gate();
   assert.equal(g.noticed(V, 'a.txt'), true);
-  g.runStarted(V);        // that run will carry the change anyway
+  g.runStarted(V); // that run will carry the change anyway
   tick(500);
-  assert.deepEqual(g.due(), [], 'the pending ask is not left to fire after the run that already covered it');
+  assert.deepEqual(
+    g.due(),
+    [],
+    'the pending ask is not left to fire after the run that already covered it',
+  );
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -76,7 +99,10 @@ test('a run starting discards changes already pending for that vault', () => {
 
 test('ten thousand events in a burst cost exactly one sync, at the end', () => {
   const { g, tick } = gate();
-  for (let i = 0; i < 10000; i += 1) { g.noticed(V, `unzipped/${i}.bin`); tick(1); }
+  for (let i = 0; i < 10000; i += 1) {
+    g.noticed(V, `unzipped/${i}.bin`);
+    tick(1);
+  }
   // Still inside the burst for as long as it keeps arriving.
   assert.deepEqual(g.due(), [], 'nothing fires while the burst is still going');
   tick(100);
@@ -88,7 +114,10 @@ test('polling due() every moment does not produce a sync every moment', () => {
   const { g, tick } = gate();
   g.noticed(V, 'a.txt');
   let fired = 0;
-  for (let i = 0; i < 500; i += 1) { fired += g.due().length; tick(10); }
+  for (let i = 0; i < 500; i += 1) {
+    fired += g.due().length;
+    tick(10);
+  }
   assert.equal(fired, 1, `a single change asks once however often it is polled (got ${fired})`);
 });
 
@@ -97,7 +126,7 @@ test('polling due() every moment does not produce a sync every moment', () => {
 // ---------------------------------------------------------------------------------------------
 
 test('something writing forever cannot ask more often than the ceiling', () => {
-  const { g, tick } = gate();  // quiet 100ms, ceiling 1000ms
+  const { g, tick } = gate(); // quiet 100ms, ceiling 1000ms
   let asks = 0;
   // Ten seconds of a file being appended to, pausing just long enough to go quiet each time.
   for (let i = 0; i < 100; i += 1) {
@@ -105,16 +134,21 @@ test('something writing forever cannot ask more often than the ceiling', () => {
     tick(100);
     asks += g.due().length;
   }
-  assert.ok(asks <= 11, `ten seconds of continuous writing asked ${asks} times, ceiling allows ~10`);
+  assert.ok(
+    asks <= 11,
+    `ten seconds of continuous writing asked ${asks} times, ceiling allows ~10`,
+  );
   assert.ok(asks >= 8, `and it is not silenced altogether (${asks})`);
 });
 
 test('a change held back by the ceiling is not lost, it fires when the ceiling lifts', () => {
   const { g, tick } = gate();
-  g.noticed(V, 'a.txt'); tick(200);
+  g.noticed(V, 'a.txt');
+  tick(200);
   assert.deepEqual(g.due(), [V]);
   // A second change immediately after: still inside the minimum interval.
-  g.noticed(V, 'b.txt'); tick(200);
+  g.noticed(V, 'b.txt');
+  tick(200);
   assert.deepEqual(g.due(), [], 'the ceiling holds it');
   assert.equal(g.pendingCount(), 1, 'but it is still pending, not dropped');
   tick(1000);
@@ -125,7 +159,7 @@ test('a change held back by the ceiling is not lost, it fires when the ceiling l
 // Our own files, and housekeeping.
 // ---------------------------------------------------------------------------------------------
 
-test('the sync marker and rclone\'s working files are never a person\'s change', () => {
+test("the sync marker and rclone's working files are never a person's change", () => {
   for (const ours of [
     '.dockvault-sync',
     'sub/.dockvault-sync',
@@ -137,7 +171,14 @@ test('the sync marker and rclone\'s working files are never a person\'s change',
   ]) {
     assert.equal(isOurs(ours), true, ours);
   }
-  for (const theirs of ['notes.txt', 'a/b/c.png', 'dockvault-sync.txt', 'partial.txt', 'my.partials', '']) {
+  for (const theirs of [
+    'notes.txt',
+    'a/b/c.png',
+    'dockvault-sync.txt',
+    'partial.txt',
+    'my.partials',
+    '',
+  ]) {
     assert.equal(isOurs(theirs), false, theirs);
   }
   const { g, tick } = gate();
@@ -177,6 +218,9 @@ test('the shipped defaults are bounded and sane', () => {
   const { DEFAULTS } = require('../../../built/main/folder/watch-gate');
   assert.ok(DEFAULTS.quietMs >= 1000, 'long enough that one save is one sync');
   assert.ok(DEFAULTS.minIntervalMs >= 15000, 'watching cannot ask more than a few times a minute');
-  assert.ok(DEFAULTS.settleMs > 0, 'a run\'s trailing writes are always suppressed');
-  assert.ok(DEFAULTS.quietMs < DEFAULTS.minIntervalMs, 'the ceiling is the outer bound, not the debounce');
+  assert.ok(DEFAULTS.settleMs > 0, "a run's trailing writes are always suppressed");
+  assert.ok(
+    DEFAULTS.quietMs < DEFAULTS.minIntervalMs,
+    'the ceiling is the outer bound, not the debounce',
+  );
 });

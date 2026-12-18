@@ -30,7 +30,9 @@ const MAIN_FILES = [
 ];
 
 function mainSource() {
-  return MAIN_FILES.map((f) => fs.readFileSync(path.join(MAIN, f), 'utf8').replace(/\r\n/g, '\n')).join('\n');
+  return MAIN_FILES.map((f) =>
+    fs.readFileSync(path.join(MAIN, f), 'utf8').replace(/\r\n/g, '\n'),
+  ).join('\n');
 }
 
 module.exports = { MAIN_FILES, mainSource };

@@ -66,8 +66,23 @@ export type ChildMessage =
   | { type: 'hello' }
   | { type: 'ready'; encrypted: boolean; reason?: string }
   | { type: 'pong'; t: number }
-  | { type: 'sync-status'; id: number; ok: boolean; version?: string | null; sub?: string; installed?: string | null; pinned?: string | null }
-  | { type: 'sftp-cred-ack'; id: number; ok: boolean; sub?: string; installed?: string | null; pinned?: string | null }
+  | {
+      type: 'sync-status';
+      id: number;
+      ok: boolean;
+      version?: string | null;
+      sub?: string;
+      installed?: string | null;
+      pinned?: string | null;
+    }
+  | {
+      type: 'sftp-cred-ack';
+      id: number;
+      ok: boolean;
+      sub?: string;
+      installed?: string | null;
+      pinned?: string | null;
+    }
   | { type: 'need-sftp-cred'; id: string; vault: string }
   | { type: 'sync-forget-result'; id: number; ok: boolean }
   | { type: 'run-state-result'; id: number; states: Record<string, RunStateEntry> }

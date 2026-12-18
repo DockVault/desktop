@@ -42,10 +42,15 @@ export interface Ace {
   flags: string;
 }
 
-export type SecureResult = { ok: true; removed?: { shares: string[]; denies: string[] } } | { ok: false; reason: string };
+export type SecureResult =
+  { ok: true; removed?: { shares: string[]; denies: string[] } } | { ok: false; reason: string };
 
-function ownerName(user: AclUser): string { return typeof user === 'string' ? user : ((user && user.name) || ''); }
-function ownerSid(user: AclUser): string | null { return (user && typeof user === 'object' && user.sid) ? String(user.sid) : null; }
+function ownerName(user: AclUser): string {
+  return typeof user === 'string' ? user : (user && user.name) || '';
+}
+function ownerSid(user: AclUser): string | null {
+  return user && typeof user === 'object' && user.sid ? String(user.sid) : null;
+}
 
 // icacls argv to apply an owner-only ACL: strip inherited ACEs (/inheritance:r), then grant ONLY the user
 // full control with object + container inherit (OI/CI) so files/dirs created inside are owner-only too.
@@ -111,7 +116,8 @@ function verifyOwnerOnlyAcl(stdout: unknown, user: AclUser, dir: unknown): Secur
     if (isInherited(a)) return { ok: false, reason: 'acl-inherited' };
     if (!isOwner(a.principal, user)) return { ok: false, reason: 'acl-non-owner' };
   }
-  if (!aces.some((a) => isOwner(a.principal, user) && a.flags.includes('(F)'))) return { ok: false, reason: 'acl-owner-not-full' };
+  if (!aces.some((a) => isOwner(a.principal, user) && a.flags.includes('(F)')))
+    return { ok: false, reason: 'acl-owner-not-full' };
   return { ok: true };
 }
 
@@ -122,12 +128,19 @@ function verifyOwnerOnlyAcl(stdout: unknown, user: AclUser, dir: unknown): Secur
 // ALLOW is not foreign and is left alone. Inherited ACEs are omitted — they are stripped by the
 // /inheritance:r in the re-apply, not by a per-principal /remove. Principals are de-duplicated, first-seen
 // order preserved, so the recovery issues one removal per principal.
-function classifyForeignAces(stdout: unknown, user: AclUser, dir: unknown): { shares: string[]; denies: string[] } {
+function classifyForeignAces(
+  stdout: unknown,
+  user: AclUser,
+  dir: unknown,
+): { shares: string[]; denies: string[] } {
   const shares: string[] = [];
   const denies: string[] = [];
   for (const a of parseIcaclsAces(stdout, dir)) {
     if (isInherited(a)) continue;
-    if (isDeny(a)) { if (!denies.includes(a.principal)) denies.push(a.principal); continue; }
+    if (isDeny(a)) {
+      if (!denies.includes(a.principal)) denies.push(a.principal);
+      continue;
+    }
     if (!isOwner(a.principal, user) && !shares.includes(a.principal)) shares.push(a.principal);
   }
   return { shares, denies };
@@ -143,24 +156,41 @@ function classifyForeignAces(stdout: unknown, user: AclUser, dir: unknown): { sh
  * @param {(dir:string)=>number} [io.mode]  POSIX mode reader (returns at least st_mode & 0o777)
  * @returns {Promise<{ok:boolean, reason?:string}>}
  */
-async function ensureFolderSecure(dir: string | null | undefined, io: FolderSecureIo = {} as FolderSecureIo): Promise<SecureResult> {
+async function ensureFolderSecure(
+  dir: string | null | undefined,
+  io: FolderSecureIo = {} as FolderSecureIo,
+): Promise<SecureResult> {
   if (!dir) return { ok: false, reason: 'no-folder' };
   if (io.platform === 'win32') {
     if (!ownerName(io.user)) return { ok: false, reason: 'no-user' }; // a grant needs a name (the SID alone can't be granted here)
     let applied: IcaclsResult | null | undefined;
-    try { applied = await io.icacls(secureAclArgs(dir, io.user)); }
-    catch { return { ok: false, reason: 'acl-apply-failed' }; }
+    try {
+      applied = await io.icacls(secureAclArgs(dir, io.user));
+    } catch {
+      return { ok: false, reason: 'acl-apply-failed' };
+    }
     if (!applied || applied.code !== 0) return { ok: false, reason: 'acl-apply-failed' };
     let read: IcaclsResult | null | undefined;
-    try { read = await io.icacls([String(dir)]); }
-    catch { return { ok: false, reason: 'acl-unreadable' }; }
+    try {
+      read = await io.icacls([String(dir)]);
+    } catch {
+      return { ok: false, reason: 'acl-unreadable' };
+    }
     if (!read || read.code !== 0) return { ok: false, reason: 'acl-unreadable' };
     return verifyOwnerOnlyAcl(read.stdout, io.user, dir); // read the ACL back and refuse unless it is owner-only
   }
   // POSIX: 0700, then confirm by reading the mode back.
-  try { io.chmod(dir, 0o700); } catch { return { ok: false, reason: 'chmod-failed' }; }
+  try {
+    io.chmod(dir, 0o700);
+  } catch {
+    return { ok: false, reason: 'chmod-failed' };
+  }
   let mode: number;
-  try { mode = io.mode(dir); } catch { return { ok: false, reason: 'mode-unreadable' }; }
+  try {
+    mode = io.mode(dir);
+  } catch {
+    return { ok: false, reason: 'mode-unreadable' };
+  }
   if ((mode & 0o777) !== 0o700) return { ok: false, reason: 'mode-not-0700' };
   return { ok: true };
 }
@@ -174,28 +204,53 @@ async function ensureFolderSecure(dir: string | null | undefined, io: FolderSecu
  * never a silent partial. On success, reports exactly which principals were removed.
  * @returns {Promise<{ok:boolean, reason?:string, removed?:{shares:string[],denies:string[]}}>}
  */
-async function recoverOwnerOnly(dir: string | null | undefined, io: FolderSecureIo = {} as FolderSecureIo): Promise<SecureResult> {
+async function recoverOwnerOnly(
+  dir: string | null | undefined,
+  io: FolderSecureIo = {} as FolderSecureIo,
+): Promise<SecureResult> {
   if (!dir) return { ok: false, reason: 'no-folder' };
   if (io.platform !== 'win32') return ensureFolderSecure(dir, io); // POSIX owner-only is the mode alone; nothing to un-share
   if (!io.user) return { ok: false, reason: 'no-user' };
   let read: IcaclsResult | null | undefined;
-  try { read = await io.icacls([String(dir)]); }
-  catch { return { ok: false, reason: 'acl-unreadable' }; }
+  try {
+    read = await io.icacls([String(dir)]);
+  } catch {
+    return { ok: false, reason: 'acl-unreadable' };
+  }
   if (!read || read.code !== 0) return { ok: false, reason: 'acl-unreadable' };
   const { shares, denies } = classifyForeignAces(read.stdout, io.user, dir);
   // Shares are un-shared with /remove:g, denies removed with /remove:d — the distinction R4 draws. Any
   // removal that fails leaves the folder unchanged-enough that the re-verify below would refuse anyway;
   // reporting it distinctly lets the copy say "couldn't change the folder's permissions".
   for (const p of shares) {
-    let r: IcaclsResult | null | undefined; try { r = await io.icacls([String(dir), '/remove:g', p]); } catch { return { ok: false, reason: 'acl-remove-failed' }; }
+    let r: IcaclsResult | null | undefined;
+    try {
+      r = await io.icacls([String(dir), '/remove:g', p]);
+    } catch {
+      return { ok: false, reason: 'acl-remove-failed' };
+    }
     if (!r || r.code !== 0) return { ok: false, reason: 'acl-remove-failed' };
   }
   for (const p of denies) {
-    let r: IcaclsResult | null | undefined; try { r = await io.icacls([String(dir), '/remove:d', p]); } catch { return { ok: false, reason: 'acl-remove-failed' }; }
+    let r: IcaclsResult | null | undefined;
+    try {
+      r = await io.icacls([String(dir), '/remove:d', p]);
+    } catch {
+      return { ok: false, reason: 'acl-remove-failed' };
+    }
     if (!r || r.code !== 0) return { ok: false, reason: 'acl-remove-failed' };
   }
   const secured = await ensureFolderSecure(dir, io); // re-apply owner-only + read the ACL back to prove it
   return secured.ok ? { ok: true, removed: { shares, denies } } : secured;
 }
 
-export { ensureFolderSecure, recoverOwnerOnly, secureAclArgs, parseIcaclsAces, verifyOwnerOnlyAcl, classifyForeignAces, isOwner, isDeny };
+export {
+  ensureFolderSecure,
+  recoverOwnerOnly,
+  secureAclArgs,
+  parseIcaclsAces,
+  verifyOwnerOnlyAcl,
+  classifyForeignAces,
+  isOwner,
+  isDeny,
+};

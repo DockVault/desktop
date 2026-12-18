@@ -33,8 +33,12 @@ const MANIFEST = path.join(__dirname, '..', '..', '..', 'build', 'rclone.json');
 const DEV_ROOT = path.join(__dirname, '..', '..', '..', 'build', 'rclone');
 
 function readManifest(file: string): RcloneManifest | null {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- the manifest path is chosen at run time
-  try { return require(file) as RcloneManifest; } catch { return null; }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the manifest path is chosen at run time
+    return require(file) as RcloneManifest;
+  } catch {
+    return null;
+  }
 }
 
 interface ResolveOptions {
@@ -47,16 +51,36 @@ interface ResolveOptions {
   devRoot?: string | undefined;
 }
 
-function resolveBundledRclone({ isPackaged, resourcesPath, platform, arch, env = {}, manifestPath = MANIFEST, devRoot = DEV_ROOT }: ResolveOptions = {}): BundledRclone | null {
+function resolveBundledRclone({
+  isPackaged,
+  resourcesPath,
+  platform,
+  arch,
+  env = {},
+  manifestPath = MANIFEST,
+  devRoot = DEV_ROOT,
+}: ResolveOptions = {}): BundledRclone | null {
   if (!isPackaged && env.DOCKVAULT_RCLONE) {
-    return { bin: env.DOCKVAULT_RCLONE, version: env.DOCKVAULT_RCLONE_VERSION || null, sha256: env.DOCKVAULT_RCLONE_SHA256 || null };
+    return {
+      bin: env.DOCKVAULT_RCLONE,
+      version: env.DOCKVAULT_RCLONE_VERSION || null,
+      sha256: env.DOCKVAULT_RCLONE_SHA256 || null,
+    };
   }
   const manifest = readManifest(manifestPath);
   const target = `${platform}-${arch}`;
   const t = manifest && manifest.targets && manifest.targets[target];
-  if (!t || typeof t.binary !== 'string' || typeof t.binarySha256 !== 'string' || typeof manifest.version !== 'string') return null;
+  if (
+    !t ||
+    typeof t.binary !== 'string' ||
+    typeof t.binarySha256 !== 'string' ||
+    typeof manifest.version !== 'string'
+  )
+    return null;
   if (t.binary.includes('/') || t.binary.includes('\\') || t.binary.includes('..')) return null; // a bare file name, nothing else
-  const bin = isPackaged ? path.join(resourcesPath ?? '', 'rclone', t.binary) : path.join(devRoot, target, t.binary);
+  const bin = isPackaged
+    ? path.join(resourcesPath ?? '', 'rclone', t.binary)
+    : path.join(devRoot, target, t.binary);
   return { bin, version: manifest.version, sha256: t.binarySha256 };
 }
 

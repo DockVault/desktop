@@ -32,7 +32,10 @@ export type PowerMonitorLike = Pick<PowerMonitor, 'getSystemIdleTime' | 'on'>;
 export interface AutoLockDeps {
   powerMonitor: PowerMonitorLike;
   /** The LockState source of truth. */
-  lockState: Pick<LockState, 'lock' | 'isUnlocked' | 'isAccountUsable' | 'resumeAccount' | 'snapshot'>;
+  lockState: Pick<
+    LockState,
+    'lock' | 'isUnlocked' | 'isAccountUsable' | 'resumeAccount' | 'snapshot'
+  >;
   /** The live UI window, or null. */
   getWindow?: () => { isDestroyed(): boolean; destroy(): void } | null;
   /** Told once if the OS idle clock is unavailable. */
@@ -48,9 +51,9 @@ export interface AutoLockDeps {
 }
 
 const DEFAULTS = {
-  idlePollMs: 30000,            // how often the OS input-idle time is sampled
-  idleThresholdMs: 15 * 60000,  // idle-lock policy (minutes) used when the deployment sets none
-  escalateAfterMs: 2 * 60000,   // an unattended, still-locked live window is destroyed after this
+  idlePollMs: 30000, // how often the OS input-idle time is sampled
+  idleThresholdMs: 15 * 60000, // idle-lock policy (minutes) used when the deployment sets none
+  escalateAfterMs: 2 * 60000, // an unattended, still-locked live window is destroyed after this
 };
 const UNATTENDED = new Set<string | null>(['idle', 'sleep', 'os-lock']);
 
@@ -78,7 +81,7 @@ class AutoLock {
     this.lockState = deps.lockState;
     this.getWindow = deps.getWindow || (() => null);
     this.onDegraded = deps.onDegraded || (() => {}); // surfaced once if the OS idle clock is unavailable
-    this._onResume = deps.onResume || (() => {});    // kick a sync when the OS wakes — device-path only under lock; never resumes the account tier
+    this._onResume = deps.onResume || (() => {}); // kick a sync when the OS wakes — device-path only under lock; never resumes the account tier
     this._degraded = new Set();
     const t = deps.timers || {};
     this.idlePollMs = t.idlePollMs || DEFAULTS.idlePollMs;
@@ -109,15 +112,25 @@ class AutoLock {
       // Re-arm the idle timer and KICK a sync so a device-path vault — which keeps syncing under the lock on its
       // own identity — catches up after the freeze; the kick runs through the same gate, so an account-path vault
       // stays paused there. It never resumes the account tier or re-derives the ZK key.
-      this.power.on('resume', () => { this._idleLatched = false; this._onResume(); });
+      this.power.on('resume', () => {
+        this._idleLatched = false;
+        this._onResume();
+      });
       // The OS session was unlocked — the user IS present: re-arm the idle timer and auto-resume account-tier sync
       // an OS/idle lock paused (never a manual "Lock now", which waits for the explicit Resume item).
-      this.power.on('unlock-screen', () => { this._idleLatched = false; this._maybeAutoResume(); });
+      this.power.on('unlock-screen', () => {
+        this._idleLatched = false;
+        this._maybeAutoResume();
+      });
     }
     // The idle poll is installed only if the OS input-idle clock is actually usable. If it is not, the
     // degraded posture is surfaced once (not silent): the OS suspend/screen-lock triggers and the reused
     // UI's own in-window idle-lock still stand, but the shell's hidden-window backstop is unavailable.
-    if (this.power && typeof this.power.getSystemIdleTime === 'function' && this._idleClockUsable()) {
+    if (
+      this.power &&
+      typeof this.power.getSystemIdleTime === 'function' &&
+      this._idleClockUsable()
+    ) {
       this._pollTimer = this._setInterval(() => this._pollIdle(), this.idlePollMs);
       if (this._pollTimer && this._pollTimer.unref) this._pollTimer.unref();
     } else {
@@ -127,18 +140,31 @@ class AutoLock {
   }
 
   private _idleClockUsable(): boolean {
-    try { return typeof this.power.getSystemIdleTime() === 'number'; } catch { return false; }
+    try {
+      return typeof this.power.getSystemIdleTime() === 'number';
+    } catch {
+      return false;
+    }
   }
 
   private _reportDegraded(code: string): void {
     if (this._degraded.has(code)) return;
     this._degraded.add(code);
-    try { this.onDegraded(code); } catch { /* reporter must never break the trigger */ }
+    try {
+      this.onDegraded(code);
+    } catch {
+      /* reporter must never break the trigger */
+    }
   }
 
   private _pollIdle(): void {
     let idleSec: number;
-    try { idleSec = this.power.getSystemIdleTime(); } catch { this._reportDegraded('idle-clock-unavailable'); return; }
+    try {
+      idleSec = this.power.getSystemIdleTime();
+    } catch {
+      this._reportDegraded('idle-clock-unavailable');
+      return;
+    }
     const idleMs = idleSec * 1000;
     // The poll is the finest this can be seen at: a threshold below one interval would fire on a reading
     // taken while someone is typing, resume on the next, and lock again on the one after — a lock/resume
@@ -150,7 +176,8 @@ class AutoLock {
       // user has no ZK key (isUnlocked() is always false), so without the account-tier condition the idle lock would
       // never fire for them and account sync + its credential would live on unattended. lock() is safe with no ZK key
       // (the purge no-ops) and still pauses dispatch + drops the account credential via onChange('locked').
-      if (!this._idleLatched && (this.lockState.isUnlocked() || this.lockState.isAccountUsable())) this._trigger('idle');
+      if (!this._idleLatched && (this.lockState.isUnlocked() || this.lockState.isAccountUsable()))
+        this._trigger('idle');
       this._idleLatched = true; // don't re-fire until OS input resumes
     }
     if (idleMs < threshold) {
@@ -173,17 +200,21 @@ class AutoLock {
    */
   private _maybeAutoResume(only?: 'idle'): void {
     try {
-      if (this.lockState.isAccountUsable()) return;                  // already active — nothing to resume
+      if (this.lockState.isAccountUsable()) return; // already active — nothing to resume
       const reason = this.lockState.snapshot().reason;
-      if (!UNATTENDED.has(reason)) return;                           // a manual lock waits for the Resume item
-      if (only && reason !== only) return;                           // input alone never reverses a screen lock or a sleep
+      if (!UNATTENDED.has(reason)) return; // a manual lock waits for the Resume item
+      if (only && reason !== only) return; // input alone never reverses a screen lock or a sleep
       this.lockState.resumeAccount();
-    } catch { /* the SoT surfaces its own errors; never break the poll */ }
+    } catch {
+      /* the SoT surfaces its own errors; never break the poll */
+    }
   }
 
   private _trigger(reason: string): void {
     // Fire the atomic purge; the SoT owns confirmation and fail-closed. Escalate only when unattended.
-    void Promise.resolve(this.lockState.lock(reason)).catch(() => { /* SoT surfaces lock-error */ });
+    void Promise.resolve(this.lockState.lock(reason)).catch(() => {
+      /* SoT surfaces lock-error */
+    });
     if (UNATTENDED.has(reason)) this._armEscalation();
   }
 
@@ -194,7 +225,11 @@ class AutoLock {
       if (this.lockState.isUnlocked() || this.lockState.isAccountUsable()) return; // came back (ZK unlock OR account resume) -> leave the window
       const win = this.getWindow();
       if (win && !win.isDestroyed() && typeof win.destroy === 'function') {
-        try { win.destroy(); } catch { /* already gone */ }
+        try {
+          win.destroy();
+        } catch {
+          /* already gone */
+        }
       }
     }, this.escalateAfterMs);
     if (this._escalateTimer && this._escalateTimer.unref) this._escalateTimer.unref();
@@ -202,7 +237,10 @@ class AutoLock {
 
   /** Cancel a pending unattended escalation — called by the unlock flow (a later phase) on unlock. */
   cancelEscalation(): void {
-    if (this._escalateTimer) { this._clearTimeout(this._escalateTimer); this._escalateTimer = null; }
+    if (this._escalateTimer) {
+      this._clearTimeout(this._escalateTimer);
+      this._escalateTimer = null;
+    }
   }
 
   stop(): void {

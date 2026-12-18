@@ -15,12 +15,14 @@ export interface RunStateEntry {
   resyncRequired?: boolean | null;
 }
 
-export type RunStateFetch = (vaultIds: string[]) => Promise<{ ok: boolean; states?: Record<string, RunStateEntry | null | 'unknown'> }>;
+export type RunStateFetch = (
+  vaultIds: string[],
+) => Promise<{ ok: boolean; states?: Record<string, RunStateEntry | null | 'unknown'> }>;
 
 class RunStateSnapshot {
   private readonly _fetch: RunStateFetch | undefined;
   private _states = new Map<string, RunStateEntry | null | 'unknown'>(); // vaultId -> entry | null
-  private _fresh = false;      // did the LAST refresh succeed?
+  private _fresh = false; // did the LAST refresh succeed?
 
   /**
    * `io.fetch` is the helper query (daemon-manager.runStates): { ok:true, states } on a real answer
@@ -38,11 +40,16 @@ class RunStateSnapshot {
   async refresh(vaultIds: string[]): Promise<boolean> {
     const ids = Array.isArray(vaultIds) ? vaultIds : [];
     let res: Awaited<ReturnType<RunStateFetch>>;
-    try { res = (await this._fetch?.(ids)) ?? { ok: false }; } catch { res = { ok: false }; }
+    try {
+      res = (await this._fetch?.(ids)) ?? { ok: false };
+    } catch {
+      res = { ok: false };
+    }
     if (res && res.ok) {
       const states = res.states || {};
       const next = new Map<string, RunStateEntry | null | 'unknown'>();
-      for (const v of ids) next.set(v, Object.prototype.hasOwnProperty.call(states, v) ? (states[v] ?? null) : null);
+      for (const v of ids)
+        next.set(v, Object.prototype.hasOwnProperty.call(states, v) ? (states[v] ?? null) : null);
       this._states = next;
       this._fresh = true;
       return true;
@@ -52,7 +59,9 @@ class RunStateSnapshot {
   }
 
   /** Whether the last refresh succeeded — the ONLY basis for authorising a dispatch decision. */
-  fresh(): boolean { return this._fresh; }
+  fresh(): boolean {
+    return this._fresh;
+  }
 
   /**
    * The scheduler's io.runState(vaultId): the stored entry for a vault the last refresh COVERED — a real
@@ -62,7 +71,9 @@ class RunStateSnapshot {
    * possibly-latched vault. The property holds by construction: no dispatch runs against a vault the daemon
    * was not asked about in the current snapshot.
    */
-  get(vaultId: string): RunStateEntry | null | 'unknown' { return this._states.has(vaultId) ? (this._states.get(vaultId) ?? null) : 'unknown'; }
+  get(vaultId: string): RunStateEntry | null | 'unknown' {
+    return this._states.has(vaultId) ? (this._states.get(vaultId) ?? null) : 'unknown';
+  }
 }
 
 export { RunStateSnapshot };

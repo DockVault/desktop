@@ -25,7 +25,8 @@ const KAT = Object.freeze({
   keyHex: '0b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4',
   ivHex: '03101d2a3744515e6b788592',
   plaintext: 'DockVault boot self-test KAT v1',
-  cipherHex: '0dc394df8b4e1cb8a375247c7f1a87a67a71da13fdebfbadd42addb6f04c19559852dbe19ad33482ebcdb6b896404b',
+  cipherHex:
+    '0dc394df8b4e1cb8a375247c7f1a87a67a71da13fdebfbadd42addb6f04c19559852dbe19ad33482ebcdb6b896404b',
 });
 
 function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
@@ -50,24 +51,41 @@ function constantTimeHexEqual(a: string, b: string): boolean {
  * Run the known-answer test against a given SubtleCrypto, so identical logic runs under Node and
  * Chromium. Returns { ok, code, detail }. Never throws.
  */
-async function runKatWith(subtle: webcrypto.SubtleCrypto | null | undefined): Promise<SelfTestResult> {
+async function runKatWith(
+  subtle: webcrypto.SubtleCrypto | null | undefined,
+): Promise<SelfTestResult> {
   try {
     if (!subtle || typeof subtle.decrypt !== 'function' || typeof subtle.encrypt !== 'function') {
       return { ok: false, code: 'SUBTLE_MISSING', detail: 'crypto.subtle unavailable' };
     }
-    const key = await subtle.importKey('raw', hexToBytes(KAT.keyHex), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    const key = await subtle.importKey('raw', hexToBytes(KAT.keyHex), { name: 'AES-GCM' }, false, [
+      'encrypt',
+      'decrypt',
+    ]);
     const iv = hexToBytes(KAT.ivHex);
 
-    const dec = await subtle.decrypt({ name: 'AES-GCM', iv, tagLength: 128 }, key, hexToBytes(KAT.cipherHex));
-    if (new TextDecoder().decode(dec) !== KAT.plaintext) return { ok: false, code: 'KAT_DECRYPT_MISMATCH', detail: 'plaintext mismatch' };
+    const dec = await subtle.decrypt(
+      { name: 'AES-GCM', iv, tagLength: 128 },
+      key,
+      hexToBytes(KAT.cipherHex),
+    );
+    if (new TextDecoder().decode(dec) !== KAT.plaintext)
+      return { ok: false, code: 'KAT_DECRYPT_MISMATCH', detail: 'plaintext mismatch' };
 
-    const enc = await subtle.encrypt({ name: 'AES-GCM', iv, tagLength: 128 }, key, new TextEncoder().encode(KAT.plaintext));
+    const enc = await subtle.encrypt(
+      { name: 'AES-GCM', iv, tagLength: 128 },
+      key,
+      new TextEncoder().encode(KAT.plaintext),
+    );
     if (!constantTimeHexEqual(bytesToHex(enc), KAT.cipherHex)) {
       return { ok: false, code: 'KAT_ENCRYPT_MISMATCH', detail: 'ciphertext mismatch' };
     }
 
-    const kp = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-384' }, false, ['deriveBits']);
-    if (!kp || !kp.publicKey) return { ok: false, code: 'ECDH_P384_FAILED', detail: 'P-384 keygen failed' };
+    const kp = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-384' }, false, [
+      'deriveBits',
+    ]);
+    if (!kp || !kp.publicKey)
+      return { ok: false, code: 'ECDH_P384_FAILED', detail: 'P-384 keygen failed' };
 
     return { ok: true, code: 'OK', detail: 'AES-GCM KAT + P-384 ECDH pass' };
   } catch (e) {

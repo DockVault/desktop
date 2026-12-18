@@ -18,10 +18,19 @@
 
 import { STATE } from '../sync/sync-status-model';
 import type { MustActItem } from '../sync/sync-status-hub';
-import type { OutcomeDetail, SyncStatus, TransferProgress, VaultStatus } from '../sync/sync-status-model';
+import type {
+  OutcomeDetail,
+  SyncStatus,
+  TransferProgress,
+  VaultStatus,
+} from '../sync/sync-status-model';
 
 /** A vault's display name by its id: a function, or a plain map. */
-export type NameLookup = ((vaultId: string) => string | null | undefined) | Record<string, string | undefined> | null | undefined;
+export type NameLookup =
+  | ((vaultId: string) => string | null | undefined)
+  | Record<string, string | undefined>
+  | null
+  | undefined;
 
 /** One entry for the tray menu. */
 export interface TrayItem {
@@ -65,15 +74,16 @@ export interface PendingSetupOptions {
 // a little about WHY without a novel. The alarming states carry their meaning in the label itself.
 const REASON_DETAIL: Readonly<Record<string, string>> = Object.freeze({
   'waiting-to-reconnect': 'waiting to reconnect',
-  'reconnecting': 'reconnecting',
+  reconnecting: 'reconnecting',
   'helper-unavailable': 'reconnecting', // a down helper (wedged/crashed) retrying — reads as reconnecting until it escalates to restart
   'cannot-verify-yet': 'cannot verify the server yet',
-  'retrying': 'retrying',
+  retrying: 'retrying',
   'consent-needed': 'approve syncing to start',
   // Device sync, the calm waits: the OS secret store could not be read just now; the vault's details are
   // still to be filled in from a signed-in session. Neither is a fault and neither needs an action yet.
   'device-identity-unreadable': "this computer's sync identity can't be read right now",
-  'device-being-rechecked': "this computer's sync identity is being re-checked — sign in once to finish",
+  'device-being-rechecked':
+    "this computer's sync identity is being re-checked — sign in once to finish",
   'grant-details-pending': 'sign in once to finish setting up this vault',
   'device-access-check': "re-checking this computer's access",
   // The sync server (the SFTP address) can't be reached, or what answers there isn't a sync server. Worded so it
@@ -95,7 +105,7 @@ const REASON_DETAIL: Readonly<Record<string, string>> = Object.freeze({
   // threw) rather than a connection/sign-in issue. Honest and non-alarming; not retried forever.
   'sync-error': 'a sync step hit a problem',
   // Nothing here could work out what went wrong. Say that, rather than leave the glance as the bare label.
-  'error': "the reason couldn't be identified — it will keep trying",
+  error: "the reason couldn't be identified — it will keep trying",
   // A file did not land on the server. Short here (the tooltip is cut at about 127 characters on Windows);
   // the fuller sentence — WHICH file, the size the server stated, the room the vault has left — is composed
   // by reasonSentence from the outcome's detail and shown on the menu item and the Computers card.
@@ -104,13 +114,15 @@ const REASON_DETAIL: Readonly<Record<string, string>> = Object.freeze({
   'upload-not-stored': "the sync server didn't keep a file it accepted",
   // The folder is known by its marker: these say why it cannot be synced right now (the must-act line says what to do).
   // (Short: the tray tooltip is cut at about 127 characters on Windows.)
-  'folder-missing': "its folder isn't where it was — moved, deleted, or on a drive that isn't plugged in",
+  'folder-missing':
+    "its folder isn't where it was — moved, deleted, or on a drive that isn't plugged in",
   'folder-marker-missing': 'a different folder is now where its folder was',
   'folder-other-vault': "another vault's folder is now where its folder was",
   'folder-marker-unreadable': "its folder's hidden marker file can't be read",
   'folder-ambiguous': 'two or more folders look like its folder — a copy was made',
   'folder-moved-rejected': "its folder was moved somewhere DockVault doesn't sync",
-  'folder-found-elsewhere': 'a folder that looks like its folder was found elsewhere — confirm it first',
+  'folder-found-elsewhere':
+    'a folder that looks like its folder was found elsewhere — confirm it first',
   'folder-marker-unwritable': "its folder won't let DockVault write its marker file",
   'config-unwritable': "the sync settings couldn't be saved",
   // 'waiting-first-sync' carries no suffix: the "Waiting to start" label already says it plainly, and
@@ -125,8 +137,11 @@ function formatBytes(n: unknown): string | null {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let v = n;
   let i = 0;
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
-  const val = (i === 0 || v >= 10) ? Math.round(v) : Math.round(v * 10) / 10;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  const val = i === 0 || v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
   return `${val} ${units[i]}`;
 }
 
@@ -136,13 +151,22 @@ function formatBytes(n: unknown): string | null {
 function progressDetail(progress: Partial<TransferProgress> | null | undefined): string | null {
   if (!progress) return null;
   const parts: string[] = [];
-  if (progress.percent != null && Number.isInteger(progress.percent) && progress.percent >= 0 && progress.percent <= 100) parts.push(`${progress.percent}%`);
-  const f = progress.files; const ft = progress.filesTotal;
-  if (typeof f === 'number' && typeof ft === 'number' && ft > 0) parts.push(`${f} of ${ft} ${ft === 1 ? 'file' : 'files'}`);
+  if (
+    progress.percent != null &&
+    Number.isInteger(progress.percent) &&
+    progress.percent >= 0 &&
+    progress.percent <= 100
+  )
+    parts.push(`${progress.percent}%`);
+  const f = progress.files;
+  const ft = progress.filesTotal;
+  if (typeof f === 'number' && typeof ft === 'number' && ft > 0)
+    parts.push(`${f} of ${ft} ${ft === 1 ? 'file' : 'files'}`);
   else if (typeof f === 'number' && f > 0) parts.push(f === 1 ? '1 file' : `${f} files`);
   const b = formatBytes(progress.bytes);
   const t = formatBytes(progress.bytesTotal);
-  if (b && t) parts.push(`${b} of ${t}`); else if (b) parts.push(b);
+  if (b && t) parts.push(`${b} of ${t}`);
+  else if (b) parts.push(b);
   return parts.length ? parts.join(' · ') : null;
 }
 
@@ -173,14 +197,17 @@ function waitUntilWords(retryAt: unknown, now?: unknown): string | null {
 // direction-overriding and zero-width characters too: a name can come from the remote side of a shared
 // vault, and one that reverses the text around it must never reach a menu. Quoted, so a name with spaces
 // reads as one thing.
-// eslint-disable-next-line no-control-regex -- control characters are exactly what it rejects
-const RENDERABLE_NAME = /^(?!\.\.?$)[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff\\/:*?"<>|]{1,80}$/;
+const RENDERABLE_NAME =
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what it rejects
+  /^(?!\.\.?$)[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff\\/:*?"<>|]{1,80}$/;
 function fileWord(detail: OutcomeDetail | null): string | null {
   const f = detail && typeof detail.file === 'string' ? detail.file : null;
   return f && RENDERABLE_NAME.test(f) ? `“${f}”` : null;
 }
 // A byte count from a detail, in words, or null — the same formatting as everywhere else in the app.
-function sizeWord(n: unknown): string | null { return formatBytes(typeof n === 'number' && Number.isFinite(n) ? n : 0); }
+function sizeWord(n: unknown): string | null {
+  return formatBytes(typeof n === 'number' && Number.isFinite(n) ? n : 0);
+}
 
 /*
  * WHERE A PERSON IS SENT WHEN A SYNC NEEDS THEM. One phrase, one place, because it was previously written
@@ -219,7 +246,11 @@ const MANAGE_ITEM = 'Computers & synced folders';
  * @returns {'manage'|'window'} which door to open
  */
 function destinationFor(kind: string | undefined): 'manage' | 'window' {
-  return (kind === 'review' || kind === 'sign-in' || kind === 'unlock' || kind === 'check-identity' || kind === 'reopen')
+  return kind === 'review' ||
+    kind === 'sign-in' ||
+    kind === 'unlock' ||
+    kind === 'check-identity' ||
+    kind === 'reopen'
     ? 'window'
     : 'manage';
 }
@@ -244,9 +275,12 @@ function destinationFor(kind: string | undefined): 'manage' | 'window' {
  * @param {number} [opts.now]     the clock, injectable for tests
  * @returns {string|null}
  */
-function reasonSentence(reason: string | null | undefined, opts: SentenceOptions = {}): string | null {
-  const name = (opts && typeof opts.name === 'string' && opts.name) ? opts.name : 'This vault';
-  const d = (opts && opts.detail && typeof opts.detail === 'object') ? opts.detail : null;
+function reasonSentence(
+  reason: string | null | undefined,
+  opts: SentenceOptions = {},
+): string | null {
+  const name = opts && typeof opts.name === 'string' && opts.name ? opts.name : 'This vault';
+  const d = opts && opts.detail && typeof opts.detail === 'object' ? opts.detail : null;
   const file = fileWord(d);
   const wait = waitUntilWords(opts && opts.retryAt, opts && opts.now);
   // Whether a REPAIR is owed decides how every one of these sentences must end. A file the server would not
@@ -268,9 +302,10 @@ function reasonSentence(reason: string | null | undefined, opts: SentenceOptions
       const limit = sizeWord(d && d.limitBytes);
       const free = sizeWord(d && d.freeBytes);
       const size = sizeWord(d && d.bytes);
-      const ofLimit = (limit && limit !== free) ? ` of ${limit}` : '';   // "1 MB free of 1 MB" reads as a mistake
+      const ofLimit = limit && limit !== free ? ` of ${limit}` : ''; // "1 MB free of 1 MB" reads as a mistake
       const fix = `Remove something from the vault, or raise its size limit.${repairOwed ? thenRepair : ` Syncing continues on its own once ${name} has room.`}`;
-      if (size && file && free) return `${name} doesn't have room for ${file}: it needs ${size}, and only ${free} is free${ofLimit}. ${fix}`;
+      if (size && file && free)
+        return `${name} doesn't have room for ${file}: it needs ${size}, and only ${free} is free${ofLimit}. ${fix}`;
       return `${name} is out of space.${limit ? ` It has used all ${limit} of its allowance.` : ''} ${fix}`;
     }
     // One file is bigger than the server will take. Nothing is wrong with the sync or the account, and no wait
@@ -304,7 +339,8 @@ function reasonSentence(reason: string | null | undefined, opts: SentenceOptions
     // told to sign in or to go deactivating credentials would be sent to do harmless, useless work.
     case 'sync-server-refusing':
       return `The sync server is temporarily limiting sync attempts from this computer for ${name}. It will try again on its own${wait ? ` in ${wait}` : ''} — signing in again or deactivating credentials won't help.`;
-    default: return null;
+    default:
+      return null;
   }
 }
 
@@ -315,20 +351,36 @@ function reasonSentence(reason: string | null | undefined, opts: SentenceOptions
 // Set ONCE by main at startup (app.isPackaged), so every surface that describes the helper — tooltip,
 // notification body, dialog — speaks the same way: an installed app's helper came with the installer.
 let PACKAGED = false;
-function setPackaged(v: boolean): void { PACKAGED = v === true; }
+function setPackaged(v: boolean): void {
+  PACKAGED = v === true;
+}
 
-function helperDetail(sub: string | null | undefined, installed?: string | null, pinned?: string | null, packaged = PACKAGED): string {
+function helperDetail(
+  sub: string | null | undefined,
+  installed?: string | null,
+  pinned?: string | null,
+  packaged = PACKAGED,
+): string {
   switch (sub) {
-    case 'version-mismatch': return `The sync helper (rclone) is version ${installed || 'unknown'}, but this app needs ${pinned || 'a different version'}.`;
-    case 'checksum-mismatch': return "The sync helper failed a safety check — it doesn't match its expected version.";
+    case 'version-mismatch':
+      return `The sync helper (rclone) is version ${installed || 'unknown'}, but this app needs ${pinned || 'a different version'}.`;
+    case 'checksum-mismatch':
+      return "The sync helper failed a safety check — it doesn't match its expected version.";
     // In a packaged app the helper came with the installer, so "set it up again" would point at nothing;
     // the remedy line (helperRemedy) carries the fix there.
-    case 'binary-missing': return packaged ? 'The sync helper file is missing.' : 'The sync helper file is missing. Set it up again.';
+    case 'binary-missing':
+      return packaged
+        ? 'The sync helper file is missing.'
+        : 'The sync helper file is missing. Set it up again.';
     // Only a genuinely-blocked START (a present file that won't launch — SmartScreen / antivirus). A helper that
     // RAN and then failed (obscure-failed) is NOT a start-block, so it falls to the neutral default — asserting an
     // antivirus block for it would be a wrong-cause accusation, the same mistake removed from the missing case.
-    case 'spawn-failed': return 'The sync helper was blocked from starting — this can be Windows SmartScreen or your antivirus.';
-    default: return packaged ? "The sync helper couldn't be started." : "The sync helper couldn't be set up — check its setup."; // obscure-failed / config-format-failed / prepare-failed / null / any unknown
+    case 'spawn-failed':
+      return 'The sync helper was blocked from starting — this can be Windows SmartScreen or your antivirus.';
+    default:
+      return packaged
+        ? "The sync helper couldn't be started."
+        : "The sync helper couldn't be set up — check its setup."; // obscure-failed / config-format-failed / prepare-failed / null / any unknown
   }
 }
 
@@ -344,8 +396,10 @@ function helperRemedy(sub: string | null | undefined, platform: string): string 
     case 'binary-missing':
       return "DockVault's installation looks damaged: the sync helper that came with it is missing or has been altered. Reinstall DockVault by running the installer again to repair it. Your files and settings are not affected.";
     case 'spawn-failed':
-      if (platform === 'win32') return "Windows SmartScreen or your antivirus stopped the sync helper from starting. Allow DockVault's sync helper (or restore it from quarantine), then restart DockVault. Your files and settings are not affected.";
-      if (platform === 'darwin') return 'macOS blocked the sync helper from starting. Allow it under System Settings → Privacy & Security, then restart DockVault. Your files and settings are not affected.';
+      if (platform === 'win32')
+        return "Windows SmartScreen or your antivirus stopped the sync helper from starting. Allow DockVault's sync helper (or restore it from quarantine), then restart DockVault. Your files and settings are not affected.";
+      if (platform === 'darwin')
+        return 'macOS blocked the sync helper from starting. Allow it under System Settings → Privacy & Security, then restart DockVault. Your files and settings are not affected.';
       return 'Your system stopped the sync helper from starting — a security policy or a missing execute permission. Allow it, then restart DockVault. Your files and settings are not affected.';
     default:
       return "DockVault couldn't start its sync helper. Restart DockVault; if this keeps happening, reinstall it by running the installer again to repair the helper. Your files and settings are not affected.";
@@ -359,29 +413,38 @@ function helperRemedy(sub: string | null | undefined, platform: string): string 
 // vaults transfer; "Locked · N vaults paused while locked" when the lock is holding account-path vaults;
 // "Locked · up to date" when every vault is up to date; plain "Locked" when every configured vault is paused
 // by the lock (or nothing more specific is true).
-function lockedGlance(model: Pick<SyncStatus, 'vaults' | 'online'>, lockReason?: string | null): string {
+function lockedGlance(
+  model: Pick<SyncStatus, 'vaults' | 'online'>,
+  lockReason?: string | null,
+): string {
   const vs = Array.isArray(model && model.vaults) ? model.vaults : [];
   // A machine woken from sleep does NOT auto-resume the account tier on mere input (unlike an idle lock, and
   // unlike an OS-screen lock which resumes on the unlock-screen): the desktop is unlocked but sync stays
   // paused until Resume. Say exactly that — never a bare "Locked" glance on a visibly-unlocked desktop.
   if (lockReason === 'sleep') return 'Sync paused since sleep — Resume sync to continue';
-  if (model && model.online === false) return 'Locked · waiting to reconnect';                     // offline: don't claim progress or up-to-date
+  if (model && model.online === false) return 'Locked · waiting to reconnect'; // offline: don't claim progress or up-to-date
   const total = vs.length;
   const syncing = vs.filter((v) => v.state === STATE.SYNCING).length;
   if (syncing > 0) return `Locked · syncing ${syncing} ${syncing === 1 ? 'vault' : 'vaults'}`;
   const pausedLocked = vs.filter((v) => v.state === STATE.PAUSED && v.reason === 'locked').length;
-  if (total > 0 && pausedLocked === total) return 'Locked';                                        // every vault paused by the lock
-  if (pausedLocked > 0) return `Locked · ${pausedLocked} ${pausedLocked === 1 ? 'vault' : 'vaults'} paused while locked`;
+  if (total > 0 && pausedLocked === total) return 'Locked'; // every vault paused by the lock
+  if (pausedLocked > 0)
+    return `Locked · ${pausedLocked} ${pausedLocked === 1 ? 'vault' : 'vaults'} paused while locked`;
   const upToDate = vs.filter((v) => v.state === STATE.UP_TO_DATE).length;
-  if (total > 0 && upToDate === total) return 'Locked · up to date';                              // device vaults, all up to date
-  return 'Locked';                                                                                 // mixed — lead with the lock, don't overclaim
+  if (total > 0 && upToDate === total) return 'Locked · up to date'; // device vaults, all up to date
+  return 'Locked'; // mixed — lead with the lock, don't overclaim
 }
 
 // The glance has two extra inputs and they arrive in ONE options object, not a positional tail:
 // { server } is which server is in force (the installable build), { lockReason } is why the account tier
 // is paused (device sync). A fourth and fifth positional slot is exactly the shape that made this
 // function collide in the first place, so the object is deliberate — callers name what they pass.
-function tooltip(model: SyncStatus, lockPhase: string | null, pinned?: string | null, options: TooltipOptions = {}): string {
+function tooltip(
+  model: SyncStatus,
+  lockPhase: string | null,
+  pinned?: string | null,
+  options: TooltipOptions = {},
+): string {
   const { server = null, lockReason = null, now = null } = options || {};
   // With no server in force nothing below can be true — not even the lock — so the glance says that
   // rather than a name with nothing behind it.
@@ -390,13 +453,19 @@ function tooltip(model: SyncStatus, lockPhase: string | null, pinned?: string | 
   if (lockPhase === 'lock-error') return 'DockVault — Lock error (retrying)';
   if (model.condition === 'unavailable') return 'DockVault — Sync unavailable';
   if (model.condition === 'not-configured') return 'DockVault';
-  if (model.state === STATE.PAUSED && model.reason === 'locked') return 'DockVault — ' + lockedGlance(model, lockReason);
+  if (model.state === STATE.PAUSED && model.reason === 'locked')
+    return 'DockVault — ' + lockedGlance(model, lockReason);
   // A persistent no-sync is a must-act, but its glance reads by duration, not alarm (it is usually a
   // connection or sign-in issue). Keep the calm phrasing rather than the bare "Sync problem" label.
-  if (model.state === STATE.SYNC_PROBLEM && model.reason === 'not-syncing') return "DockVault — Sync hasn't run for a while";
+  if (model.state === STATE.SYNC_PROBLEM && model.reason === 'not-syncing')
+    return "DockVault — Sync hasn't run for a while";
   // The sync helper (rclone) isn't ready — override the generic "Sync problem" label with the honest helper
   // phrasing + the per-sub detail. `pinned` is supplied by main (the app's pinned version) for version-mismatch.
-  if (model.state === STATE.SYNC_PROBLEM && model.reason === 'helper-not-ready') return "DockVault — The sync helper isn't ready · " + helperDetail(model.sub, model.installed, pinned);
+  if (model.state === STATE.SYNC_PROBLEM && model.reason === 'helper-not-ready')
+    return (
+      "DockVault — The sync helper isn't ready · " +
+      helperDetail(model.sub, model.installed, pinned)
+    );
   // While transferring, show the honest count detail ("Syncing… · 3 files · 4.2 MB") — numbers only, no
   // percentage and no total implied, from the aggregate counts the daemon parsed.
   if (model.state === STATE.SYNCING) {
@@ -408,7 +477,12 @@ function tooltip(model: SyncStatus, lockPhase: string | null, pinned?: string | 
   // without when. The rest of that sentence (that signing in and deactivating credentials do not help) is too
   // long for a tooltip and lives on the menu item, which is one click away. A lapsed wait simply drops.
   const wait = model.reason === 'sync-server-refusing' ? waitUntilWords(model.retryAt, now) : null;
-  return 'DockVault — ' + model.label + (detail ? ' · ' + detail : '') + (wait ? ` (retrying in ${wait})` : '');
+  return (
+    'DockVault — ' +
+    model.label +
+    (detail ? ' · ' + detail : '') +
+    (wait ? ` (retrying in ${wait})` : '')
+  );
 }
 
 // The action kinds the app can actually perform today. Every item this module emits MUST use one of
@@ -418,9 +492,21 @@ function tooltip(model: SyncStatus, lockPhase: string | null, pinned?: string | 
 // perform in-app (prove a vault password once more; set this computer up again) is therefore an 'open'
 // with copy that states the fact — a dedicated kind lands together with its flow.
 const HANDLED_ACTION_KINDS = Object.freeze([
-  'restart', 'recover-folder', 'repair', 'setup-helper',
-  'open', 'reopen', 'review', 'sign-in', 'unlock', 'check-identity', 'choose-folder', 'reset-device', 'set-up-again',
-  'relocate-folder', 'troubleshoot',
+  'restart',
+  'recover-folder',
+  'repair',
+  'setup-helper',
+  'open',
+  'reopen',
+  'review',
+  'sign-in',
+  'unlock',
+  'check-identity',
+  'choose-folder',
+  'reset-device',
+  'set-up-again',
+  'relocate-folder',
+  'troubleshoot',
 ] as const);
 
 export type ActionKind = (typeof HANDLED_ACTION_KINDS)[number];
@@ -429,9 +515,13 @@ export type ActionKind = (typeof HANDLED_ACTION_KINDS)[number];
 // model is keyed by vault id, so without this every label would show the raw UUID; a missing name falls back
 // to the id, never blank or "undefined". nameById may be a function or a plain {id:name} object.
 function displayName(v: { vault: string }, nameById: NameLookup): string {
-  const n = typeof nameById === 'function' ? nameById(v.vault)
-    : (nameById && typeof nameById === 'object' ? nameById[v.vault] : undefined);
-  return (typeof n === 'string' && n) ? n : v.vault;
+  const n =
+    typeof nameById === 'function'
+      ? nameById(v.vault)
+      : nameById && typeof nameById === 'object'
+        ? nameById[v.vault]
+        : undefined;
+  return typeof n === 'string' && n ? n : v.vault;
 }
 
 // One reachable action per unresolved item. `kind` is the stable action the tray layer wires to a handler;
@@ -441,63 +531,218 @@ function itemForVault(v: VaultLine, nameById?: NameLookup, opts: { now?: number 
   // The reasons that can name a file, a stated size, the room left, or a wait get their full sentence from the
   // ONE copy source, composed from THIS vault's own outcome detail. The switch below still owns everything
   // else, so adding a rich reason never silently changes an existing label.
-  const rich = reasonSentence(v.reason, { name, detail: v.detail, retryAt: v.retryAt, now: opts && opts.now, repairOwed: !!v.resyncRequired });
+  const rich = reasonSentence(v.reason, {
+    name,
+    detail: v.detail,
+    retryAt: v.retryAt,
+    now: opts && opts.now,
+    repairOwed: !!v.resyncRequired,
+  });
   if (rich) return { kind: RICH_ACTION[v.reason ?? ''] || 'open', vault: v.vault, label: rich };
   switch (v.reason) {
-    case 'conflict-keep-both': return { kind: 'review', vault: v.vault, label: `Review conflicting copies in ${name}` };
-    case 'sign-in-needed': return { kind: 'sign-in', vault: v.vault, label: `Sign in to keep ${name} syncing` };
-    case 'needs-unlock': return { kind: 'unlock', vault: v.vault, label: `Unlock ${name} to sync it` };
+    case 'conflict-keep-both':
+      return { kind: 'review', vault: v.vault, label: `Review conflicting copies in ${name}` };
+    case 'sign-in-needed':
+      return { kind: 'sign-in', vault: v.vault, label: `Sign in to keep ${name} syncing` };
+    case 'needs-unlock':
+      return { kind: 'unlock', vault: v.vault, label: `Unlock ${name} to sync it` };
     case 'needs-repair':
-    case 'confirm-large-delete': return { kind: 'repair', vault: v.vault, label: `Repair sync for ${name}` };
-    case 'path-too-long': return { kind: 'repair', vault: v.vault, label: `A file in ${name} needs a shorter path` };
-    case 'host-key-mismatch': return { kind: 'check-identity', vault: v.vault, label: `Check ${name}: the server identity changed` };
-    case 'vault-unavailable': return { kind: 'open', vault: v.vault, label: `${name} can't sync right now — it may have been changed or removed` };
-    case 'not-syncing': return { kind: 'open', vault: v.vault, label: `${name} hasn't synced for a while — check your connection` };
+    case 'confirm-large-delete':
+      return { kind: 'repair', vault: v.vault, label: `Repair sync for ${name}` };
+    case 'path-too-long':
+      return { kind: 'repair', vault: v.vault, label: `A file in ${name} needs a shorter path` };
+    case 'host-key-mismatch':
+      return {
+        kind: 'check-identity',
+        vault: v.vault,
+        label: `Check ${name}: the server identity changed`,
+      };
+    case 'vault-unavailable':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `${name} can't sync right now — it may have been changed or removed`,
+      };
+    case 'not-syncing':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `${name} hasn't synced for a while — check your connection`,
+      };
     // The sync server itself, not the account: the address can't be reached, or what answers there is not a sync
     // server. Both open Troubleshoot, whose connection check tests the saved server and SFTP address separately.
-    case 'sync-server-unreachable': return { kind: 'troubleshoot', vault: v.vault, label: `${name} can't sync — the sync server can't be reached` };
-    case 'sync-server-unverified': return { kind: 'troubleshoot', vault: v.vault, label: `${name} can't sync — what's at the sync server address isn't a sync server` };
-    case 'folder-problem': return { kind: 'recover-folder', vault: v.vault, label: `The sync folder for ${name} is shared again — make it private` };
+    case 'sync-server-unreachable':
+      return {
+        kind: 'troubleshoot',
+        vault: v.vault,
+        label: `${name} can't sync — the sync server can't be reached`,
+      };
+    case 'sync-server-unverified':
+      return {
+        kind: 'troubleshoot',
+        vault: v.vault,
+        label: `${name} can't sync — what's at the sync server address isn't a sync server`,
+      };
+    case 'folder-problem':
+      return {
+        kind: 'recover-folder',
+        vault: v.vault,
+        label: `The sync folder for ${name} is shared again — make it private`,
+      };
     case 'folder-insecure':
-    case 'folder-rejected': return { kind: 'choose-folder', vault: v.vault, label: `The sync folder for ${name} can't be used — choose a folder again` };
+    case 'folder-rejected':
+      return {
+        kind: 'choose-folder',
+        vault: v.vault,
+        label: `The sync folder for ${name} can't be used — choose a folder again`,
+      };
     // The folder is known by the marker it carries (folder-identity.js). Each way of losing it is said plainly,
     // and each opens the same relocate-or-stop offer; nothing syncs until the person answers.
-    case 'folder-missing': return { kind: 'relocate-folder', vault: v.vault, label: `The folder for ${name} can't be found — find it, or stop syncing` };
-    case 'folder-marker-missing': return { kind: 'relocate-folder', vault: v.vault, label: `A different folder is where ${name}'s was — find ${name}'s folder, or stop syncing` };
-    case 'folder-other-vault': return { kind: 'relocate-folder', vault: v.vault, label: `Another vault's folder is where ${name}'s was — find ${name}'s folder, or stop syncing` };
-    case 'folder-marker-unreadable': return { kind: 'relocate-folder', vault: v.vault, label: `${name}'s folder can't be recognised — find it, or stop syncing` };
-    case 'folder-ambiguous': return { kind: 'relocate-folder', vault: v.vault, label: `Two or more folders look like ${name}'s — choose which one to sync` };
-    case 'folder-moved-rejected': return { kind: 'relocate-folder', vault: v.vault, label: `${name}'s folder was moved somewhere DockVault can't sync — move it, then find it` };
-    case 'folder-found-elsewhere': return { kind: 'relocate-folder', vault: v.vault, label: `A folder that looks like ${name}'s was found — confirm it, or stop syncing` };
-    case 'folder-marker-unwritable': return { kind: 'relocate-folder', vault: v.vault, label: `${name}'s folder won't let DockVault write its marker file — check the folder, or stop syncing` };
-    case 'config-unwritable': return { kind: 'open', vault: v.vault, label: `${name}'s sync settings couldn't be saved — unlock your login keychain, then quit DockVault and start it again` };
+    case 'folder-missing':
+      return {
+        kind: 'relocate-folder',
+        vault: v.vault,
+        label: `The folder for ${name} can't be found — find it, or stop syncing`,
+      };
+    case 'folder-marker-missing':
+      return {
+        kind: 'relocate-folder',
+        vault: v.vault,
+        label: `A different folder is where ${name}'s was — find ${name}'s folder, or stop syncing`,
+      };
+    case 'folder-other-vault':
+      return {
+        kind: 'relocate-folder',
+        vault: v.vault,
+        label: `Another vault's folder is where ${name}'s was — find ${name}'s folder, or stop syncing`,
+      };
+    case 'folder-marker-unreadable':
+      return {
+        kind: 'relocate-folder',
+        vault: v.vault,
+        label: `${name}'s folder can't be recognised — find it, or stop syncing`,
+      };
+    case 'folder-ambiguous':
+      return {
+        kind: 'relocate-folder',
+        vault: v.vault,
+        label: `Two or more folders look like ${name}'s — choose which one to sync`,
+      };
+    case 'folder-moved-rejected':
+      return {
+        kind: 'relocate-folder',
+        vault: v.vault,
+        label: `${name}'s folder was moved somewhere DockVault can't sync — move it, then find it`,
+      };
+    case 'folder-found-elsewhere':
+      return {
+        kind: 'relocate-folder',
+        vault: v.vault,
+        label: `A folder that looks like ${name}'s was found — confirm it, or stop syncing`,
+      };
+    case 'folder-marker-unwritable':
+      return {
+        kind: 'relocate-folder',
+        vault: v.vault,
+        label: `${name}'s folder won't let DockVault write its marker file — check the folder, or stop syncing`,
+      };
+    case 'config-unwritable':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `${name}'s sync settings couldn't be saved — unlock your login keychain, then quit DockVault and start it again`,
+      };
     // A code fault in our OWN sync path — own it plainly so the person doesn't go hunting their own
     // connection/sign-in/keychain for a fault only we can fix. (A "Report a problem" action is a follow-up.)
-    case 'sync-error': return { kind: 'open', vault: v.vault, label: "Something in DockVault's own sync step failed — this is on our side, not your connection or sign-in." };
+    case 'sync-error':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label:
+          "Something in DockVault's own sync step failed — this is on our side, not your connection or sign-in.",
+      };
     // Device sync: this computer's identity and its per-vault access. Each is its own line with its own next step;
     // an account problem is named as the account's, never as this computer's fault. (Copy provisional.)
-    case 'grant-needs-reproof': return { kind: 'open', vault: v.vault, label: `${name}'s password changed — this computer needs it entered once more before it can keep syncing` };
-    case 'device-revoked': return { kind: 'set-up-again', vault: v.vault, label: `This computer was removed from your synced computers — set it up again to keep syncing here` };
-    case 'device-expired': return { kind: 'set-up-again', vault: v.vault, label: `This computer's sync access has expired — set it up again to keep syncing here` };
-    case 'device-suspended': return { kind: 'open', vault: v.vault, label: `Syncing on this computer is paused by your server pending the owner's review` };
-    case 'device-not-recognized': return { kind: 'set-up-again', vault: v.vault, label: `Your server no longer recognises this computer — set it up again to keep syncing here` };
-    case 'account-inactive': return { kind: 'open', vault: v.vault, label: `Your DockVault account is locked — syncing resumes when it's active again` };
-    case 'grant-withdrawn': return { kind: 'open', vault: v.vault, label: `This computer isn't set up to sync ${name} any more` };
-    case 'vault-not-standard': return { kind: 'open', vault: v.vault, label: `${name} is end-to-end encrypted, so it stays on the web — only Standard vaults sync here` };
-    case 'device-cred-cap': return { kind: 'open', vault: v.vault, label: `${name} can't sync yet: this computer has reached your server's sync-credential limit — try again in a while` };
-    case 'device-refused': return { kind: 'open', vault: v.vault, label: `${name} couldn't sync — your server refused this computer` };
+    case 'grant-needs-reproof':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `${name}'s password changed — this computer needs it entered once more before it can keep syncing`,
+      };
+    case 'device-revoked':
+      return {
+        kind: 'set-up-again',
+        vault: v.vault,
+        label: `This computer was removed from your synced computers — set it up again to keep syncing here`,
+      };
+    case 'device-expired':
+      return {
+        kind: 'set-up-again',
+        vault: v.vault,
+        label: `This computer's sync access has expired — set it up again to keep syncing here`,
+      };
+    case 'device-suspended':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `Syncing on this computer is paused by your server pending the owner's review`,
+      };
+    case 'device-not-recognized':
+      return {
+        kind: 'set-up-again',
+        vault: v.vault,
+        label: `Your server no longer recognises this computer — set it up again to keep syncing here`,
+      };
+    case 'account-inactive':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `Your DockVault account is locked — syncing resumes when it's active again`,
+      };
+    case 'grant-withdrawn':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `This computer isn't set up to sync ${name} any more`,
+      };
+    case 'vault-not-standard':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `${name} is end-to-end encrypted, so it stays on the web — only Standard vaults sync here`,
+      };
+    case 'device-cred-cap':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `${name} can't sync yet: this computer has reached your server's sync-credential limit — try again in a while`,
+      };
+    case 'device-refused':
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `${name} couldn't sync — your server refused this computer`,
+      };
     // 'error' is the honest name for a run that failed in a way NOTHING here could identify — not the server
     // turning this computer away, not a file, not the account, not the folder. Say exactly that, and say what
     // is being done about it, rather than a bare "sync problem" that leaves a person guessing at their own
     // account, connection, or files. Troubleshoot is the door because it is the one that actually tests
     // something (the server address and the SFTP address, separately, from this computer).
     case 'error':
-      return { kind: 'troubleshoot', vault: v.vault, label: `${name} couldn't sync and DockVault couldn't tell why. Nothing here was changed; it will keep trying. Run Troubleshoot to check the server.` };
+      return {
+        kind: 'troubleshoot',
+        vault: v.vault,
+        label: `${name} couldn't sync and DockVault couldn't tell why. Nothing here was changed; it will keep trying. Run Troubleshoot to check the server.`,
+      };
     // A reason with no line of its own. It is a bug for this to be reached — every reason the app can produce
     // is answered above — so it must never leak the symbol itself into a menu: an internal token in front of a
     // person is worse than an honest admission that this one has no words yet.
     default:
-      return { kind: 'open', vault: v.vault, label: `${name} needs attention — open its card to see what's wrong` };
+      return {
+        kind: 'open',
+        vault: v.vault,
+        label: `${name} needs attention — open its card to see what's wrong`,
+      };
   }
 }
 
@@ -518,7 +763,11 @@ const RICH_ACTION: Readonly<Record<string, ActionKind>> = Object.freeze({
   'sync-server-refusing': 'open',
 });
 
-function mustActItems(model: Pick<SyncStatus, 'state' | 'reason' | 'condition' | 'vaults'>, nameById?: NameLookup, opts: { now?: number } = {}): TrayItem[] {
+function mustActItems(
+  model: Pick<SyncStatus, 'state' | 'reason' | 'condition' | 'vaults'>,
+  nameById?: NameLookup,
+  opts: { now?: number } = {},
+): TrayItem[] {
   const items: TrayItem[] = [];
   if (model.condition != null) return items; // unavailable / not-configured: nothing to act on here
   // A stuck helper (crash-looped OR a persistent per-vault down-helper escalation) is ONE global restart. Surface
@@ -532,23 +781,37 @@ function mustActItems(model: Pick<SyncStatus, 'state' | 'reason' | 'condition' |
   // now (no dedicated button needed): unlock the login keychain and reopen. Clicking opens the app (the
   // "reopen" half); the deliberate "Reset sync state" is a follow-up, appended to this copy only when it ships.
   if (model.state === STATE.SYNC_PROBLEM && model.reason === 'state-unreadable') {
-    items.push({ kind: 'reopen', label: "The saved sync state can't be unlocked on this machine — your files are safe and sync is paused. Try unlocking your login keychain, then closing DockVault and starting it again." });
+    items.push({
+      kind: 'reopen',
+      label:
+        "The saved sync state can't be unlocked on this machine — your files are safe and sync is paused. Try unlocking your login keychain, then closing DockVault and starting it again.",
+    });
   }
   // The sync helper (rclone) isn't ready — an APP-scoped problem (one shared binary), so it surfaces as ONE
   // must-act with the "Set up the sync helper" fix even if several vaults hit it, carrying the sub/installed
   // for the per-sub notification detail. The per-vault loop below skips these so it is never duplicated.
-  const hnr = model.vaults.find((v) => v.state === STATE.SYNC_PROBLEM && v.reason === 'helper-not-ready');
-  if (hnr) items.push({ kind: 'setup-helper', label: 'How to fix the sync helper', sub: hnr.sub || null, installed: hnr.installed || null });
+  const hnr = model.vaults.find(
+    (v) => v.state === STATE.SYNC_PROBLEM && v.reason === 'helper-not-ready',
+  );
+  if (hnr)
+    items.push({
+      kind: 'setup-helper',
+      label: 'How to fix the sync helper',
+      sub: hnr.sub || null,
+      installed: hnr.installed || null,
+    });
   for (const v of model.vaults) {
     if (v.reason === 'helper-not-ready') continue; // handled once, app-scoped, above
     if (v.reason === 'sync-stopped') continue; // a global down-helper condition — handled once as the restart above
-    if (v.state === STATE.NEEDS_DECISION || v.state === STATE.SYNC_PROBLEM) items.push(itemForVault(v, nameById, opts));
+    if (v.state === STATE.NEEDS_DECISION || v.state === STATE.SYNC_PROBLEM)
+      items.push(itemForVault(v, nameById, opts));
   }
   // The device-ended states are IDENTITY-wide (every configured vault reports the same removal/expiry), so
   // their set-up-again offer collapses to a SINGLE line — one re-registration fixes them all — rather than
   // one identical line per vault.
   const firstSetupAgain = items.findIndex((it) => it.kind === 'set-up-again');
-  if (firstSetupAgain !== -1) return items.filter((it, i) => it.kind !== 'set-up-again' || i === firstSetupAgain);
+  if (firstSetupAgain !== -1)
+    return items.filter((it, i) => it.kind !== 'set-up-again' || i === firstSetupAgain);
   return items;
 }
 
@@ -556,15 +819,20 @@ function mustActItems(model: Pick<SyncStatus, 'state' | 'reason' | 'condition' |
  * The notification for one item a person has to act on, in the same words as the tray menu. `name` is the
  * vault's name when the app knows it; `pinned` is the sync helper version this app needs.
  */
-function mustActBody(item: MustActItem, { name = null, pinned = null }: { name?: string | null; pinned?: string | null } = {}): string {
+function mustActBody(
+  item: MustActItem,
+  { name = null, pinned = null }: { name?: string | null; pinned?: string | null } = {},
+): string {
   // The only item that is not about one vault is a sync helper that stopped. Restarting it is a tray action, so
   // the text names the tray menu.
-  if (item.scope === 'daemon') return 'Sync stopped working. Your files are safe. Use Restart sync in the DockVault tray menu.';
+  if (item.scope === 'daemon')
+    return 'Sync stopped working. Your files are safe. Use Restart sync in the DockVault tray menu.';
   if (!item.reason) return 'A sync item needs your attention. Your files are safe.';
   if (item.reason === 'helper-not-ready') return helperDetail(item.sub, item.installed, pinned);
   const line = itemForVault(item, name ? { [item.vault]: name } : {});
   // A lost folder: the files may be wherever the folder went, so the one honest promise is what was NOT done.
-  if (line.kind === 'relocate-folder') return `${line.label}. Nothing was changed; your vault on the server is untouched.`;
+  if (line.kind === 'relocate-folder')
+    return `${line.label}. Nothing was changed; your vault on the server is untouched.`;
   return withReassurance(line.label);
 }
 
@@ -582,12 +850,15 @@ function withReassurance(line: string): string {
 // granted. kind 'open': the door opens the app to that vault, where opening it proves the password once and the
 // resume sweep completes the grant. Suppressed for a vault that already has its own must-act line — a real sync
 // problem outranks a calm setup nudge — so the caller passes alreadyShown for the ids it already surfaced.
-function pendingSetupItems(pendingVaultIds: string[] | null | undefined, opts: PendingSetupOptions = {}): TrayItem[] {
+function pendingSetupItems(
+  pendingVaultIds: string[] | null | undefined,
+  opts: PendingSetupOptions = {},
+): TrayItem[] {
   const nameById = opts.nameById;
   const wasGranted = typeof opts.wasGranted === 'function' ? opts.wasGranted : () => false;
   const alreadyShown = typeof opts.alreadyShown === 'function' ? opts.alreadyShown : () => false;
   const out: TrayItem[] = [];
-  for (const vaultId of (Array.isArray(pendingVaultIds) ? pendingVaultIds : [])) {
+  for (const vaultId of Array.isArray(pendingVaultIds) ? pendingVaultIds : []) {
     if (!vaultId || alreadyShown(vaultId)) continue;
     const name = displayName({ vault: vaultId }, nameById);
     // A vault granted before is a re-proof: its password changed on the server, so the person must open it with
@@ -606,7 +877,10 @@ function pendingSetupItems(pendingVaultIds: string[] | null | undefined, opts: P
 // paused glance that precedes it. kind 'reset-device' runs the forget itself (not an 'open'), so the caller
 // wires it to a confirmed reset; never auto-fires.
 function deviceResetItem(): TrayItem {
-  return { kind: 'reset-device', label: "This computer's sync identity can't be read — reset it to set this computer up again" };
+  return {
+    kind: 'reset-device',
+    label: "This computer's sync identity can't be read — reset it to set this computer up again",
+  };
 }
 
 // The per-vault "Sync now" affordance, honest about concurrency. While a run is actually in flight for
@@ -615,8 +889,14 @@ function deviceResetItem(): TrayItem {
 // it offers "Sync now", which merely ENQUEUES a manual run: if another vault is mid-run the scheduler
 // queues this one, and the glance moves to syncing in its turn. So the menu never claims a fresh sync
 // "started" while one is already underway; it states what is true right now.
-function syncNowItem(v: Pick<VaultStatus, 'vault' | 'running'>): { kind: 'syncing' | 'sync-now'; vault: string; enabled: boolean; label: string } {
-  if (v.running) return { kind: 'syncing', vault: v.vault, enabled: false, label: `Syncing ${v.vault}…` };
+function syncNowItem(v: Pick<VaultStatus, 'vault' | 'running'>): {
+  kind: 'syncing' | 'sync-now';
+  vault: string;
+  enabled: boolean;
+  label: string;
+} {
+  if (v.running)
+    return { kind: 'syncing', vault: v.vault, enabled: false, label: `Syncing ${v.vault}…` };
   return { kind: 'sync-now', vault: v.vault, enabled: true, label: `Sync ${v.vault} now` };
 }
 
@@ -639,18 +919,26 @@ function lastSyncedLabel(lastSyncedAt: number | null | undefined, now?: number):
   return `Last synced ${Math.floor(age / DAY_MS)} d ago`;
 }
 
-
 // The one notification an installed app shows on its first launch: it is BOTH the "something happened"
 // after a silent one-click install and the disclosure that a login item now exists, with where to turn
 // it off. No promise about syncing — nothing is set up yet. (When a first-run server screen exists, the
 // body should instead point at it: "Set up your server to start syncing — click to begin.")
 // `registered` is the READ-BACK after registering, not the intent: a platform that refuses without
 // throwing (a policy blocking the Run key) gets the honest variant, which points at the switch instead.
-function installedNotification(platform: string, registered = true): { title: string; body: string } {
-  const signIn = platform === 'win32' ? 'sign in to Windows' : platform === 'darwin' ? 'log in to your Mac' : 'log in';
-  const body = registered === true
-    ? `It starts when you ${signIn}. You can turn that off in the tray menu.`
-    : `Turn on Start at login in the tray menu if you want it to start when you ${signIn}.`;
+function installedNotification(
+  platform: string,
+  registered = true,
+): { title: string; body: string } {
+  const signIn =
+    platform === 'win32'
+      ? 'sign in to Windows'
+      : platform === 'darwin'
+        ? 'log in to your Mac'
+        : 'log in';
+  const body =
+    registered === true
+      ? `It starts when you ${signIn}. You can turn that off in the tray menu.`
+      : `Turn on Start at login in the tray menu if you want it to start when you ${signIn}.`;
   return { title: 'DockVault is installed and running in the tray', body };
 }
 
@@ -671,7 +959,10 @@ function installedNotification(platform: string, registered = true): { title: st
  * @param {boolean} enabled     whether the OS really has a registration for this app
  * @param {boolean} [isPortable] a portable run cannot own one
  */
-function loginItemMenu(enabled: boolean, isPortable = false): { label: string; type: 'checkbox'; checked: boolean; enabled?: boolean } {
+function loginItemMenu(
+  enabled: boolean,
+  isPortable = false,
+): { label: string; type: 'checkbox'; checked: boolean; enabled?: boolean } {
   if (isPortable) {
     return {
       label: 'Start at login — not for a portable copy',
@@ -693,13 +984,16 @@ export interface ServerMenuItem {
 // DOCKVAULT_SERVER variable silently overrode would be a lie, so when the two differ (or the saved one
 // cannot be read while the variable is set) the menu says so. "Change server…" is offered whenever a
 // server is in force; with none, the setup screen is what opening the app shows anyway.
-function serverMenuItems(state: { status: string; origin: string | null; envOverrides?: boolean } | null | undefined): ServerMenuItem[] {
+function serverMenuItems(
+  state: { status: string; origin: string | null; envOverrides?: boolean } | null | undefined,
+): ServerMenuItem[] {
   const items: ServerMenuItem[] = [];
   if (!state) return items;
   if (state.status === 'env') {
     // The variable is a development override that wins over anything saved: a change made here would be
     // saved and then ignored, so the menu only says what is in force.
-    if (state.envOverrides) items.push({ kind: 'server-note', label: 'Using DOCKVAULT_SERVER override', enabled: false });
+    if (state.envOverrides)
+      items.push({ kind: 'server-note', label: 'Using DOCKVAULT_SERVER override', enabled: false });
     return items;
   }
   if (state.origin) items.push({ kind: 'change-server', label: 'Change server…' });
@@ -709,7 +1003,11 @@ function serverMenuItems(state: { status: string; origin: string | null; envOver
 
 // The consent before a server change: the device, the session, the grants, and the sync setup all
 // belong to the old server, so the change is a relationship end and says so. Files stay.
-function changeServerConsent(host: string | null | undefined): { title: string; message: string; buttons: string[] } {
+function changeServerConsent(host: string | null | undefined): {
+  title: string;
+  message: string;
+  buttons: string[];
+} {
   return {
     title: 'Switch to a different server?',
     message: `Switching servers signs you out and removes this computer from sync on ${host || 'the current server'}. Files already synced stay in their folders.`,
@@ -725,4 +1023,31 @@ function stillListedNotice(host: string): { title: string; detail: string } {
   };
 }
 
-export { tooltip, lockedGlance, mustActItems, mustActBody, itemForVault, reasonSentence, destinationFor, MANAGE_ITEM, waitWords, waitUntilWords, pendingSetupItems, deviceResetItem, syncNowItem, lastSyncedLabel, formatBytes, progressDetail, helperDetail, REASON_DETAIL, HANDLED_ACTION_KINDS, helperRemedy, setPackaged, installedNotification, loginItemMenu, serverMenuItems, changeServerConsent, stillListedNotice };
+export {
+  tooltip,
+  lockedGlance,
+  mustActItems,
+  mustActBody,
+  itemForVault,
+  reasonSentence,
+  destinationFor,
+  MANAGE_ITEM,
+  waitWords,
+  waitUntilWords,
+  pendingSetupItems,
+  deviceResetItem,
+  syncNowItem,
+  lastSyncedLabel,
+  formatBytes,
+  progressDetail,
+  helperDetail,
+  REASON_DETAIL,
+  HANDLED_ACTION_KINDS,
+  helperRemedy,
+  setPackaged,
+  installedNotification,
+  loginItemMenu,
+  serverMenuItems,
+  changeServerConsent,
+  stillListedNotice,
+};

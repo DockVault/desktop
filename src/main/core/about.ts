@@ -20,9 +20,17 @@ let cachedStamp: buildStamp.Stamp | null = null;
 function appStamp(): buildStamp.Stamp {
   if (!cachedStamp) {
     let meta: { version?: unknown };
-    try { meta = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) as { version?: unknown }; } catch { meta = {}; }
+    try {
+      meta = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) as { version?: unknown };
+    } catch {
+      meta = {};
+    }
     let version: string | null;
-    try { version = app.getVersion(); } catch { version = null; }
+    try {
+      version = app.getVersion();
+    } catch {
+      version = null;
+    }
     cachedStamp = buildStamp.readStamp({ ...meta, version: version || meta.version });
   }
   return cachedStamp;
@@ -37,14 +45,24 @@ function appStamp(): buildStamp.Stamp {
 async function showAbout(): Promise<void> {
   try {
     const about = buildStamp.aboutDialog(appStamp(), {
-      platform: process.platform, arch: process.arch, electron: process.versions.electron,
+      platform: process.platform,
+      arch: process.arch,
+      electron: process.versions.electron,
     });
     const { response } = await dialog.showMessageBox({
-      type: 'info', title: about.title, message: about.message, detail: about.detail,
-      buttons: about.buttons, defaultId: about.defaultIndex, cancelId: about.closeIndex, noLink: true,
+      type: 'info',
+      title: about.title,
+      message: about.message,
+      detail: about.detail,
+      buttons: about.buttons,
+      defaultId: about.defaultIndex,
+      cancelId: about.closeIndex,
+      noLink: true,
     });
     if (response === about.copyIndex) clipboard.writeText(about.copyText);
-  } catch { /* an About box that cannot be shown is never worth failing anything for */ }
+  } catch {
+    /* an About box that cannot be shown is never worth failing anything for */
+  }
 }
 
 export { appStamp, showAbout };

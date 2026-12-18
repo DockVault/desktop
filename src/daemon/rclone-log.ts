@@ -61,8 +61,14 @@ const FILE_PLACEHOLDER = '<file>';
 // not just the ones seen in practice: an unmapped level would silently become a non-verdict, which is the
 // quiet direction, and a verdict that arrives at a level nobody listed would simply never be read.
 const LEVELS = Object.freeze({
-  emergency: 'CRITICAL', alert: 'CRITICAL', critical: 'CRITICAL', error: 'ERROR',
-  warning: 'NOTICE', notice: 'NOTICE', info: 'INFO', debug: 'DEBUG',
+  emergency: 'CRITICAL',
+  alert: 'CRITICAL',
+  critical: 'CRITICAL',
+  error: 'ERROR',
+  warning: 'NOTICE',
+  notice: 'NOTICE',
+  info: 'INFO',
+  debug: 'DEBUG',
 });
 // The levels a verdict about the RUN may be read from. Every verdict the classifier names — a safety
 // abort, a lost baseline, a changed server identity, a refused door, a file the server would not take —
@@ -70,12 +76,18 @@ const LEVELS = Object.freeze({
 // path reaches a message, are logged BELOW them. That is the whole reason this set exists.
 const VERDICT_LEVELS = Object.freeze(new Set(['error', 'critical', 'alert', 'emergency']));
 
-function stripAnsi(s: unknown) { return String(s).replace(ANSI_ESCAPE, ''); }
+function stripAnsi(s: unknown) {
+  return String(s).replace(ANSI_ESCAPE, '');
+}
 // A message cut to the bound, as a string that holds nothing but itself. A plain slice of a long string
 // keeps a reference to the whole of it, so a record charged a few kilobytes against the retention budget
 // would quietly hold a quarter of a megabyte. Copying through an array forces the copy to stand alone.
-function bound(s: string) { return s.length <= MAX_MSG_CHARS ? s : Array.from(s.slice(0, MAX_MSG_CHARS)).join(''); }
-function flattenBreaks(s: unknown) { return String(s).replace(LINE_BREAKS, ' '); }
+function bound(s: string) {
+  return s.length <= MAX_MSG_CHARS ? s : Array.from(s.slice(0, MAX_MSG_CHARS)).join('');
+}
+function flattenBreaks(s: unknown) {
+  return String(s).replace(LINE_BREAKS, ' ');
+}
 
 // The tool uploads to a temporary sibling — "<name>.<random token>.partial" — and renames it into place at
 // the end, so a record about that upload names the TEMPORARY file while the message it carries names both
@@ -88,12 +100,20 @@ const PARTIAL_SUFFIX = /\.[0-9a-z]{6,12}\.partial$/i;
 // in a space is REPORTED as "holiday " and PRINTED as "holiday␠", and removing one by matching the other
 // finds nothing. That gap was enough on its own: a name ending in a space kept every character it spelled.
 // These are the tool's substitutions, so the printed forms are masked alongside the reported one.
-const ENCODED = Object.freeze({ '*': '\uff0a', '<': '\uff1c', '>': '\uff1e', ':': '\uff1a', '"': '\uff02', '?': '\uff1f', '|': '\uff5c' });
+const ENCODED = Object.freeze({
+  '*': '\uff0a',
+  '<': '\uff1c',
+  '>': '\uff1e',
+  ':': '\uff1a',
+  '"': '\uff02',
+  '?': '\uff1f',
+  '|': '\uff5c',
+});
 const ENCODED_CHARS = /[*<>:"?|]/g;
 function encodedForm(name: unknown) {
   let s2 = String(name).replace(ENCODED_CHARS, (c) => ENCODED[c as keyof typeof ENCODED]);
-  s2 = s2.replace(/ $/, '\u2420').replace(/^ /, '\u2420');   // a space the filesystem would eat, at either end
-  s2 = s2.replace(/\.$/, '\uff0e');                           // ... and a trailing period, likewise
+  s2 = s2.replace(/ $/, '\u2420').replace(/^ /, '\u2420'); // a space the filesystem would eat, at either end
+  s2 = s2.replace(/\.$/, '\uff0e'); // ... and a trailing period, likewise
   return s2;
 }
 
@@ -143,8 +163,11 @@ function maskObjectIn(msg: unknown, object: unknown): string {
 // nothing would latch the repair — so if taking a name out of a message would cost it its abort, the
 // message is left exactly as the tool wrote it. Safe to do for these and only these: both are read from
 // the START of a message, which is a place a file name cannot be.
-const ABORT_WORDING = /^(?:safety abort:\s*)?(?:too many deletes\b|all files (?:were )?changed\b|max delete limit\b)/i;
-function keepsItsAbort(before: string, after: string) { return !(ABORT_WORDING.test(before) && !ABORT_WORDING.test(after)); }
+const ABORT_WORDING =
+  /^(?:safety abort:\s*)?(?:too many deletes\b|all files (?:were )?changed\b|max delete limit\b)/i;
+function keepsItsAbort(before: string, after: string) {
+  return !(ABORT_WORDING.test(before) && !ABORT_WORDING.test(after));
+}
 
 /**
  * Parse ONE raw stderr line as a structured log record.
@@ -177,13 +200,23 @@ function parseLogRecord(line: unknown): LogRecord | null {
   // Cheap rejects before any parse: a record is an object, and one worth parsing is not megabytes long.
   if (s.charCodeAt(0) !== 0x7b /* { */ || s.length > MAX_JSON_LINE_CHARS) return null;
   let o: Record<string, unknown> | null;
-  try { o = JSON.parse(s); } catch { return null; }
+  try {
+    o = JSON.parse(s);
+  } catch {
+    return null;
+  }
   if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.msg !== 'string') return null;
-  const level = typeof o.level === 'string' && Object.prototype.hasOwnProperty.call(LEVELS, o.level) ? o.level : null;
+  const level =
+    typeof o.level === 'string' && Object.prototype.hasOwnProperty.call(LEVELS, o.level)
+      ? o.level
+      : null;
   const LEVEL = level ? LEVELS[level as keyof typeof LEVELS] : 'NOTICE'; // an unrecognised level is never a verdict level (see below)
   const object = typeof o.object === 'string' ? o.object : null;
   const objectType = typeof o.objectType === 'string' ? o.objectType : null;
-  const stats = o.stats && typeof o.stats === 'object' && !Array.isArray(o.stats) ? o.stats as Record<string, unknown> : null;
+  const stats =
+    o.stats && typeof o.stats === 'object' && !Array.isArray(o.stats)
+      ? (o.stats as Record<string, unknown>)
+      : null;
   // Masked TWICE, around the colour strip, and the order is deliberate. Masking FIRST catches a name that
   // carries colour escapes of its own — strip them first and the name in the message would no longer be the
   // name in the field, so the exact match would miss and what it spelled would survive. Masking AGAIN after
@@ -202,19 +235,46 @@ function parseLogRecord(line: unknown): LogRecord | null {
  * at. DERIVED rather than stored, so a retained record holds each string once — what the daemon keeps for
  * a run is charged honestly against its budget (see stats-parse.js).
  */
-function recordLine(rec: Pick<LogRecord, 'LEVEL' | 'msg'>) { return `${rec.LEVEL} : ${rec.msg}`; }
+function recordLine(rec: Pick<LogRecord, 'LEVEL' | 'msg'>) {
+  return `${rec.LEVEL} : ${rec.msg}`;
+}
 
 // What retaining one record really costs, for the budget that bounds how much of a run is kept. The
 // per-record overhead is charged generously: a record is a JS object with five fields, not a slice of a
 // string, and a run of very short messages would otherwise be charged a fraction of what it holds.
 const RECORD_OVERHEAD = 128;
 function recordSize(rec: LogRecord) {
-  return rec.msg.length + (rec.object ? rec.object.length : 0) + (rec.objectType ? rec.objectType.length : 0) + RECORD_OVERHEAD;
+  return (
+    rec.msg.length +
+    (rec.object ? rec.object.length : 0) +
+    (rec.objectType ? rec.objectType.length : 0) +
+    RECORD_OVERHEAD
+  );
 }
 
 /** Whether a record is one a verdict about the RUN may be read from (see VERDICT_LEVELS). */
-function isVerdictLevel(rec: Pick<LogRecord, 'level'> | null | undefined) { return !!rec && rec.level != null && VERDICT_LEVELS.has(rec.level); }
+function isVerdictLevel(rec: Pick<LogRecord, 'level'> | null | undefined) {
+  return !!rec && rec.level != null && VERDICT_LEVELS.has(rec.level);
+}
 
 export type { LogRecord };
-export { JSON_LOG_ARGS, parseLogRecord, recordLine, recordSize, isVerdictLevel, maskObjectIn, nameForms, stripAnsi, flattenBreaks,
-  keepsItsAbort, ABORT_WORDING, encodedForm, LEVELS, VERDICT_LEVELS, FILE_PLACEHOLDER, MAX_MSG_CHARS, MIN_MASKABLE_NAME, RECORD_OVERHEAD };
+export {
+  JSON_LOG_ARGS,
+  parseLogRecord,
+  recordLine,
+  recordSize,
+  isVerdictLevel,
+  maskObjectIn,
+  nameForms,
+  stripAnsi,
+  flattenBreaks,
+  keepsItsAbort,
+  ABORT_WORDING,
+  encodedForm,
+  LEVELS,
+  VERDICT_LEVELS,
+  FILE_PLACEHOLDER,
+  MAX_MSG_CHARS,
+  MIN_MASKABLE_NAME,
+  RECORD_OVERHEAD,
+};

@@ -48,14 +48,35 @@ export interface ClassifyContext {
 export type FolderVerdict = { ok: true; warn?: string } | { ok: false; reason: string };
 
 // The only fields the persisted config may carry. Anything credential-adjacent is rejected outright.
-const CONFIG_FIELDS = Object.freeze(['vaultId', 'vaultName', 'localFolder', 'remotePath', 'enabled', 'consented', 'syncId', 'movedFrom', 'markerId', 'lastRemotePath']);
+const CONFIG_FIELDS = Object.freeze([
+  'vaultId',
+  'vaultName',
+  'localFolder',
+  'remotePath',
+  'enabled',
+  'consented',
+  'syncId',
+  'movedFrom',
+  'markerId',
+  'lastRemotePath',
+]);
 // The marker file's identity on its volume (folder-marker.js markerIdentity): two integers.
 const MARKER_ID_RE = /^\d{1,40}:\d{1,40}$/;
 // The sync id ties the entry to the marker in the folder's root (folder-marker.js): a UUID the app made.
 const SYNC_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORBIDDEN_CONFIG_FIELDS = Object.freeze([
-  'password', 'credential', 'cred', 'secret', 'token', 'accessToken', 'sessionToken',
-  'hostKey', 'hostKeys', 'key', 'passphrase', 'obscured',
+  'password',
+  'credential',
+  'cred',
+  'secret',
+  'token',
+  'accessToken',
+  'sessionToken',
+  'hostKey',
+  'hostKeys',
+  'key',
+  'passphrase',
+  'obscured',
 ]);
 
 // A path segment is unsafe if empty, a traversal marker, or carries a separator, null, or control char.
@@ -95,7 +116,9 @@ const CLOUD_MARKERS = Object.freeze([
 // Case-insensitive filesystems (Windows, default macOS volumes) would otherwise let a differently
 // cased path evade a containment check — `C:\Users\x\Docs` vs `...\docs`, or a system-root whose
 // casing differs from the dialog's. When `ci` is set, compare case-folded.
-function fold(p: string, ci: boolean): string { return ci ? p.toLowerCase() : p; }
+function fold(p: string, ci: boolean): string {
+  return ci ? p.toLowerCase() : p;
+}
 
 // True when a and b are the same directory, or one contains the other (either nesting corrupts).
 function overlaps(a: string | null | undefined, b: string | null | undefined, ci = false): boolean {
@@ -109,7 +132,11 @@ function overlaps(a: string | null | undefined, b: string | null | undefined, ci
 }
 
 // True when `child` is the same as or nested inside `ancestor`.
-function isWithin(child: string | null | undefined, ancestor: string | null | undefined, ci = false): boolean {
+function isWithin(
+  child: string | null | undefined,
+  ancestor: string | null | undefined,
+  ci = false,
+): boolean {
   if (!child || !ancestor) return false;
   const c = fold(path.resolve(child), ci);
   const a = fold(path.resolve(ancestor), ci);
@@ -131,7 +158,8 @@ function isWithin(child: string | null | undefined, ancestor: string | null | un
  * @returns {{ok:boolean, reason?:string, warn?:string}}
  */
 function classifyLocalTarget(resolvedAbs: unknown, ctx: ClassifyContext = {}): FolderVerdict {
-  if (typeof resolvedAbs !== 'string' || resolvedAbs.trim() === '') return { ok: false, reason: 'no-folder' };
+  if (typeof resolvedAbs !== 'string' || resolvedAbs.trim() === '')
+    return { ok: false, reason: 'no-folder' };
   if (!path.isAbsolute(resolvedAbs)) return { ok: false, reason: 'not-absolute' };
   const target = path.resolve(resolvedAbs);
   const ci = !!ctx.caseInsensitive;
@@ -141,9 +169,11 @@ function classifyLocalTarget(resolvedAbs: unknown, ctx: ClassifyContext = {}): F
   // and a root on a different drive than home slips past the home-ancestor check below.
   if (path.parse(target).root === target) return { ok: false, reason: 'filesystem-root' };
   // Never the home root itself, nor an ancestor of it (which would include far too much).
-  if (home && (target === home || isWithin(home, target, ci))) return { ok: false, reason: 'home-root-or-above' };
+  if (home && (target === home || isWithin(home, target, ci)))
+    return { ok: false, reason: 'home-root-or-above' };
   // Never the app's own data/config directory.
-  if (ctx.userData && isWithin(target, ctx.userData, ci)) return { ok: false, reason: 'app-data-dir' };
+  if (ctx.userData && isWithin(target, ctx.userData, ci))
+    return { ok: false, reason: 'app-data-dir' };
   // Never a system location.
   for (const root of ctx.refuseRoots || []) {
     if (isWithin(target, root, ci)) return { ok: false, reason: 'system-location' };
@@ -162,7 +192,10 @@ function classifyLocalTarget(resolvedAbs: unknown, ctx: ClassifyContext = {}): F
 
 // The system locations a sync folder must never be placed in or under, per platform. Pure so the
 // set is reviewable and testable; the caller passes the current platform and environment.
-function platformRefuseRoots(platform: string, env: Record<string, string | undefined> = {}): string[] {
+function platformRefuseRoots(
+  platform: string,
+  env: Record<string, string | undefined> = {},
+): string[] {
   if (platform === 'win32') {
     return [
       env.SystemRoot || env.windir || 'C:\\Windows',
@@ -175,7 +208,21 @@ function platformRefuseRoots(platform: string, env: Record<string, string | unde
     return ['/System', '/Library', '/usr', '/bin', '/sbin', '/Applications', '/private'];
   }
   // Linux and other POSIX.
-  return ['/usr', '/bin', '/sbin', '/etc', '/boot', '/lib', '/lib64', '/opt', '/var', '/proc', '/sys', '/dev', '/run'];
+  return [
+    '/usr',
+    '/bin',
+    '/sbin',
+    '/etc',
+    '/boot',
+    '/lib',
+    '/lib64',
+    '/opt',
+    '/var',
+    '/proc',
+    '/sys',
+    '/dev',
+    '/run',
+  ];
 }
 
 // ---- config record (credential-free) ---------------------------------------------------------
@@ -185,35 +232,48 @@ function platformRefuseRoots(platform: string, env: Record<string, string | unde
  */
 function makeConfigEntry(o: { [K in keyof SyncConfigEntry]?: unknown } = {}): SyncConfigEntry {
   for (const k of Object.keys(o)) {
-    if (FORBIDDEN_CONFIG_FIELDS.includes(k)) throw new Error(`config must not carry a credential field: ${k}`);
+    if (FORBIDDEN_CONFIG_FIELDS.includes(k))
+      throw new Error(`config must not carry a credential field: ${k}`);
     if (!CONFIG_FIELDS.includes(k)) throw new Error(`unexpected config field: ${k}`);
   }
   if (!o.vaultId || typeof o.vaultId !== 'string') throw new Error('config needs a vaultId');
   if (!o.vaultName || typeof o.vaultName !== 'string') throw new Error('config needs a vaultName');
-  if (!o.localFolder || typeof o.localFolder !== 'string' || !path.isAbsolute(o.localFolder)) throw new Error('config needs an absolute localFolder');
-  if (!o.remotePath || typeof o.remotePath !== 'string') throw new Error('config needs a remotePath');
+  if (!o.localFolder || typeof o.localFolder !== 'string' || !path.isAbsolute(o.localFolder))
+    throw new Error('config needs an absolute localFolder');
+  if (!o.remotePath || typeof o.remotePath !== 'string')
+    throw new Error('config needs a remotePath');
   // `consented` records that the two-way readable-copies consent was given at set-up. It defaults false,
   // so a config written before this existed reads as not-yet-consented and the first upload re-asks — the
   // consent is never assumed, only ever recorded when it was actually given.
   // `syncId` names the marker written in the folder's root, so the folder is known by its identity, not its
   // path. It is optional on read — a config from before markers existed has none and is adopted on its next
   // run — but when present it must be a well-formed id, never a smuggled string.
-  const entry: SyncConfigEntry = { vaultId: o.vaultId, vaultName: o.vaultName, localFolder: path.resolve(o.localFolder), remotePath: o.remotePath, enabled: o.enabled !== false, consented: !!o.consented };
+  const entry: SyncConfigEntry = {
+    vaultId: o.vaultId,
+    vaultName: o.vaultName,
+    localFolder: path.resolve(o.localFolder),
+    remotePath: o.remotePath,
+    enabled: o.enabled !== false,
+    consented: !!o.consented,
+  };
   if (o.syncId != null) {
-    if (typeof o.syncId !== 'string' || !SYNC_ID_RE.test(o.syncId)) throw new Error('config syncId must be a well-formed id');
+    if (typeof o.syncId !== 'string' || !SYNC_ID_RE.test(o.syncId))
+      throw new Error('config syncId must be a well-formed id');
     entry.syncId = o.syncId.toLowerCase();
   }
   // `movedFrom` is where the folder was before it was followed to its new place (folder-identity.js). It stays
   // until a run has completed there, so the engine's prior listings — keyed by the old path — are carried over
   // even if the first run after the move does not get as far as the transfer.
   if (o.movedFrom != null) {
-    if (typeof o.movedFrom !== 'string' || !path.isAbsolute(o.movedFrom)) throw new Error('config movedFrom must be an absolute path');
+    if (typeof o.movedFrom !== 'string' || !path.isAbsolute(o.movedFrom))
+      throw new Error('config movedFrom must be an absolute path');
     entry.movedFrom = path.resolve(o.movedFrom);
   }
   // `markerId` is the marker file's identity on disk, recorded when the marker was written or the folder last
   // confirmed; a folder found elsewhere is followed on its own only when its marker carries the same identity.
   if (o.markerId != null) {
-    if (typeof o.markerId !== 'string' || !MARKER_ID_RE.test(o.markerId)) throw new Error('config markerId must be a well-formed identity');
+    if (typeof o.markerId !== 'string' || !MARKER_ID_RE.test(o.markerId))
+      throw new Error('config markerId must be a well-formed identity');
     entry.markerId = o.markerId;
   }
   // `lastRemotePath` is the server-side path the vault's last COMPLETED run used — the vault's name on the account
@@ -221,7 +281,8 @@ function makeConfigEntry(o: { [K in keyof SyncConfigEntry]?: unknown } = {}): Sy
   // carries the prior listings over to the new remote key, so the switch never demands a repair. Validated with
   // the same single-segment rule as any remote path.
   if (o.lastRemotePath != null) {
-    if (typeof o.lastRemotePath !== 'string') throw new Error('config lastRemotePath must be a remote path');
+    if (typeof o.lastRemotePath !== 'string')
+      throw new Error('config lastRemotePath must be a remote path');
     entry.lastRemotePath = remotePathForVault(o.lastRemotePath);
   }
   return entry;
@@ -231,23 +292,39 @@ function makeConfigEntry(o: { [K in keyof SyncConfigEntry]?: unknown } = {}): Sy
 function assertCredFree(entry: unknown): void {
   if (!entry || typeof entry !== 'object') return;
   for (const k of Object.keys(entry)) {
-    if (FORBIDDEN_CONFIG_FIELDS.includes(k)) throw new Error(`credential field must never reach the config: ${k}`);
+    if (FORBIDDEN_CONFIG_FIELDS.includes(k))
+      throw new Error(`credential field must never reach the config: ${k}`);
   }
 }
 
 // Add or replace the entry for a vault; the store is keyed by vaultId.
-function upsertEntry(list: SyncConfigEntry[] | null | undefined, entry: SyncConfigEntry): SyncConfigEntry[] {
+function upsertEntry(
+  list: SyncConfigEntry[] | null | undefined,
+  entry: SyncConfigEntry,
+): SyncConfigEntry[] {
   assertCredFree(entry);
   const rest = (Array.isArray(list) ? list : []).filter((e) => e.vaultId !== entry.vaultId);
   return [...rest, entry];
 }
 
-function removeEntry(list: SyncConfigEntry[] | null | undefined, vaultId: string): SyncConfigEntry[] {
+function removeEntry(
+  list: SyncConfigEntry[] | null | undefined,
+  vaultId: string,
+): SyncConfigEntry[] {
   return (Array.isArray(list) ? list : []).filter((e) => e.vaultId !== vaultId);
 }
 
 export {
-  CONFIG_FIELDS, FORBIDDEN_CONFIG_FIELDS, CLOUD_MARKERS,
-  remotePathForVault, classifyLocalTarget, overlaps, isWithin, platformRefuseRoots,
-  makeConfigEntry, assertCredFree, upsertEntry, removeEntry,
+  CONFIG_FIELDS,
+  FORBIDDEN_CONFIG_FIELDS,
+  CLOUD_MARKERS,
+  remotePathForVault,
+  classifyLocalTarget,
+  overlaps,
+  isWithin,
+  platformRefuseRoots,
+  makeConfigEntry,
+  assertCredFree,
+  upsertEntry,
+  removeEntry,
 };

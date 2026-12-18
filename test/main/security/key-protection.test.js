@@ -2,7 +2,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { MODE, detectMode, hasSecureStore, isHardwareBacked } = require('../../../built/main/security/key-protection');
+const {
+  MODE,
+  detectMode,
+  hasSecureStore,
+  isHardwareBacked,
+} = require('../../../built/main/security/key-protection');
 
 const ss = (available, backend) => ({
   isEncryptionAvailable: () => available,
@@ -24,7 +29,10 @@ test('Linux basic_text -> Mode C (memory-only); a real secret service -> Mode A'
 });
 
 test('Linux never asserts hardware backing even with a positive probe', () => {
-  assert.strictEqual(detectMode(ss(true, 'gnome_libsecret'), 'linux', () => true), MODE.SOFTWARE);
+  assert.strictEqual(
+    detectMode(ss(true, 'gnome_libsecret'), 'linux', () => true),
+    MODE.SOFTWARE,
+  );
 });
 
 test('Windows / macOS with encryption -> Mode A when no hardware probe is wired', () => {
@@ -33,14 +41,31 @@ test('Windows / macOS with encryption -> Mode A when no hardware probe is wired'
 });
 
 test('Mode B is claimed only on a verified positive hardware probe (never over-claimed)', () => {
-  assert.strictEqual(detectMode(ss(true), 'darwin', () => true), MODE.HARDWARE);
-  assert.strictEqual(detectMode(ss(true), 'win32', () => false), MODE.SOFTWARE);
-  assert.strictEqual(detectMode(ss(true), 'darwin', () => { throw new Error('probe blew up'); }), MODE.SOFTWARE);
+  assert.strictEqual(
+    detectMode(ss(true), 'darwin', () => true),
+    MODE.HARDWARE,
+  );
+  assert.strictEqual(
+    detectMode(ss(true), 'win32', () => false),
+    MODE.SOFTWARE,
+  );
+  assert.strictEqual(
+    detectMode(ss(true), 'darwin', () => {
+      throw new Error('probe blew up');
+    }),
+    MODE.SOFTWARE,
+  );
 });
 
 test('secure-store + hardware helpers', () => {
-  assert.ok(hasSecureStore(MODE.SOFTWARE) && hasSecureStore(MODE.HARDWARE), 'A/B have a real secret store');
-  assert.ok(!hasSecureStore(MODE.NONE), 'Mode C has no secure store -> no persistence / no background sync');
+  assert.ok(
+    hasSecureStore(MODE.SOFTWARE) && hasSecureStore(MODE.HARDWARE),
+    'A/B have a real secret store',
+  );
+  assert.ok(
+    !hasSecureStore(MODE.NONE),
+    'Mode C has no secure store -> no persistence / no background sync',
+  );
   assert.ok(isHardwareBacked(MODE.HARDWARE));
   assert.ok(!isHardwareBacked(MODE.SOFTWARE) && !isHardwareBacked(MODE.NONE));
 });

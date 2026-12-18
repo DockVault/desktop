@@ -10,17 +10,35 @@ const { deriveCredSub } = require('../../../built/daemon/helper-sub');
 // not surfacing it), and collapse everything else — including a raw error that happens to carry sensitive text
 // — to the generic 'prepare-failed'.
 test('deriveCredSub: a runner-tagged failure keeps its typed subReason verbatim', () => {
-  for (const s of ['checksum-mismatch', 'binary-missing', 'spawn-failed', 'version-mismatch', 'obscure-failed']) {
-    assert.strictEqual(deriveCredSub(Object.assign(new Error('any raw detail here'), { subReason: s })), s);
+  for (const s of [
+    'checksum-mismatch',
+    'binary-missing',
+    'spawn-failed',
+    'version-mismatch',
+    'obscure-failed',
+  ]) {
+    assert.strictEqual(
+      deriveCredSub(Object.assign(new Error('any raw detail here'), { subReason: s })),
+      s,
+    );
   }
 });
 
 test('deriveCredSub: a malformed-config throw becomes the FIXED config-format-failed enum (message tested, never returned)', () => {
-  assert.strictEqual(deriveCredSub(new Error('invalid sftp config value for host')), 'config-format-failed');
-  assert.strictEqual(deriveCredSub(new Error('invalid sftp config value for user')), 'config-format-failed');
+  assert.strictEqual(
+    deriveCredSub(new Error('invalid sftp config value for host')),
+    'config-format-failed',
+  );
+  assert.strictEqual(
+    deriveCredSub(new Error('invalid sftp config value for user')),
+    'config-format-failed',
+  );
   assert.strictEqual(deriveCredSub(new Error('invalid remote name')), 'config-format-failed');
   // the RETURN is the fixed enum, not any slice of the offending message
-  assert.strictEqual(deriveCredSub(new Error('invalid remote name: bad name]')), 'config-format-failed');
+  assert.strictEqual(
+    deriveCredSub(new Error('invalid remote name: bad name]')),
+    'config-format-failed',
+  );
 });
 
 test('deriveCredSub: an untagged / unknown error is the generic prepare-failed — the raw message never leaks', () => {

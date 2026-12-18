@@ -25,7 +25,16 @@
  * renderer secure-context probe), writes .local/shell-smoke-result.json, and exits.
  */
 
-import { app, Menu, ipcMain, session, dialog, safeStorage, powerMonitor, Notification } from 'electron';
+import {
+  app,
+  Menu,
+  ipcMain,
+  session,
+  dialog,
+  safeStorage,
+  powerMonitor,
+  Notification,
+} from 'electron';
 import type { IpcMainInvokeEvent, Session } from 'electron';
 import fs from 'node:fs';
 import { APP_ORIGIN } from './core/config';
@@ -51,7 +60,16 @@ import * as serverSetupMod from './network/server-setup';
 import { isUuid } from './views/manage-view';
 import * as appMenu from './security/app-menu';
 import { resolveUserSid } from './folder/folder-permissions';
-import { UI_PARTITION, STATIC_ROOT, SMOKE, SETUP_PAGE, WIZARD_PAGE, MANAGE_PAGE, STATUS_PAGE, TROUBLESHOOT_PAGE } from './core/shell-constants';
+import {
+  UI_PARTITION,
+  STATIC_ROOT,
+  SMOKE,
+  SETUP_PAGE,
+  WIZARD_PAGE,
+  MANAGE_PAGE,
+  STATUS_PAGE,
+  TROUBLESHOOT_PAGE,
+} from './core/shell-constants';
 import { storedConfig } from './core/main-io';
 import { showOrCreateWindow, captureSession, pushLockState } from './core/main-window';
 import { maybeRegisterLoginItem } from './core/start-at-login';
@@ -59,12 +77,34 @@ import { finishSmokeIfNeeded, finishTraySelftestIfNeeded } from './core/startup-
 import { serverScreenState, checkServer, connectServer } from './network/server-switch';
 import { relocateFolder } from './folder/synced-folder';
 import { deviceIdentityLive, maybeOfferDeviceMigration } from './device/device-setup';
-import { startSyncScheduler, maybeOfferSyncSetup, tickSync, BOOT_SYNC_KICK_MS } from './sync/sync-runner';
+import {
+  startSyncScheduler,
+  maybeOfferSyncSetup,
+  tickSync,
+  BOOT_SYNC_KICK_MS,
+} from './sync/sync-runner';
 import { setupTray, refreshTray } from './views/tray';
 import { pushSyncStatus, notifyMustAct, notifyFirstSuccess } from './views/notifications';
-import { wizardState, wizardAnswer, closeSyncWizard, openSyncWizard } from './views/sync-wizard-window';
-import { manageModel, statusModel, manageAct, openStatusView, closeManageView, openManageView } from './views/manage-window';
-import { troubleshootInstance, openServerSetupFromTroubleshoot, closeTroubleshoot, openTroubleshoot } from './views/troubleshoot-window';
+import {
+  wizardState,
+  wizardAnswer,
+  closeSyncWizard,
+  openSyncWizard,
+} from './views/sync-wizard-window';
+import {
+  manageModel,
+  statusModel,
+  manageAct,
+  openStatusView,
+  closeManageView,
+  openManageView,
+} from './views/manage-window';
+import {
+  troubleshootInstance,
+  openServerSetupFromTroubleshoot,
+  closeTroubleshoot,
+  openTroubleshoot,
+} from './views/troubleshoot-window';
 
 // Every helper description (tooltip, notification, dialog) speaks as an installed app when it is one.
 trayPresentation.setPackaged(app.isPackaged);
@@ -89,7 +129,8 @@ if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 // installed app and vanishing. An ordinary run passes straight through: nothing here applies without
 // the launcher's own variable. See portable.js for where it puts the folder and why.
 const portableRun = portable.applyDataDir(app, {
-  env: process.env, fs,
+  env: process.env,
+  fs,
   localAppData: process.env.LOCALAPPDATA || null,
   platform: process.platform,
   isPackaged: app.isPackaged,
@@ -102,8 +143,20 @@ const portableRun = portable.applyDataDir(app, {
   // installed profile could be pointed at a folder that is not the installed profile. Asking for
   // 'appData' creates nothing (it is an existing shell folder); it is 'userData' that Electron makes
   // when asked, which is the one this deliberately does not touch. The variable is only a fallback.
-  appName: (() => { try { return app.getName(); } catch { return null; } })(),
-  roamingDir: (() => { try { return app.getPath('appData'); } catch { return process.env.APPDATA || null; } })(),
+  appName: (() => {
+    try {
+      return app.getName();
+    } catch {
+      return null;
+    }
+  })(),
+  roamingDir: (() => {
+    try {
+      return app.getPath('appData');
+    } catch {
+      return process.env.APPDATA || null;
+    }
+  })(),
 });
 // A run that was TOLD it was portable and decided otherwise is never an ordinary run, and until now it
 // left no trace anywhere: portableLaunch computes `why` for exactly this purpose and nothing read it.
@@ -128,15 +181,24 @@ if (portableRun.portable && !portableRun.applied) {
   // of the few things that works before the app is ready, which is where this has to happen.
   const why = portableRun.refused || 'its data folder could not be set up';
   try {
-    dialog.showErrorBox('DockVault cannot start from here', [
-      `The portable DockVault needs a folder of its own to keep its settings in, and ${why}.`,
-      '',
-      "It will not use an installed copy's settings instead, so it has stopped rather than starting.",
-      '',
-      'Copy it somewhere you can write to — your Downloads or Desktop folder — and run it again.',
-    ].join('\n'));
-  } catch { /* if even that is unavailable, the exit code is all there is */ }
-  try { console.error(`[dockvault] portable start refused: ${why}`); } catch { /* ignore */ }
+    dialog.showErrorBox(
+      'DockVault cannot start from here',
+      [
+        `The portable DockVault needs a folder of its own to keep its settings in, and ${why}.`,
+        '',
+        "It will not use an installed copy's settings instead, so it has stopped rather than starting.",
+        '',
+        'Copy it somewhere you can write to — your Downloads or Desktop folder — and run it again.',
+      ].join('\n'),
+    );
+  } catch {
+    /* if even that is unavailable, the exit code is all there is */
+  }
+  try {
+    console.error(`[dockvault] portable start refused: ${why}`);
+  } catch {
+    /* ignore */
+  }
   app.exit(1);
 }
 
@@ -149,19 +211,34 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // A second launch only brings the running app forward; any dockvault:// argument it carries is
   // deliberately NOT acted upon (deep links are default-deny — see open-url below).
-  app.on('second-instance', () => { void showOrCreateWindow(); });
-  app.on('activate', () => { void showOrCreateWindow(); });       // macOS dock reopen
-  app.on('window-all-closed', () => { /* tray-resident: never auto-quit here */ });
-  app.on('before-quit', () => { appState.isQuitting = true; if (appState.autoLock) appState.autoLock.stop(); if (appState.daemon) appState.daemon.stop(); });
+  app.on('second-instance', () => {
+    void showOrCreateWindow();
+  });
+  app.on('activate', () => {
+    void showOrCreateWindow();
+  }); // macOS dock reopen
+  app.on('window-all-closed', () => {
+    /* tray-resident: never auto-quit here */
+  });
+  app.on('before-quit', () => {
+    appState.isQuitting = true;
+    if (appState.autoLock) appState.autoLock.stop();
+    if (appState.daemon) appState.daemon.stop();
+  });
   // Deep links are DEFAULT-DENY in this version: the app is not registered as the OS handler for the
   // scheme, and if a dockvault:// URL is delivered anyway it is consumed here and NO action is taken
   // on it (no navigation, no intent). A future version that supports deep links will enumerate the
   // exact allowed actions rather than acting on an arbitrary URL.
-  app.on('open-url', (event) => { event.preventDefault(); });
-  app.whenReady().then(boot).catch((e) => {
-    status.failCode = 'BOOT-' + String((e && e.code) || 'THREW');
-    void finishSmokeIfNeeded();
+  app.on('open-url', (event) => {
+    event.preventDefault();
   });
+  app
+    .whenReady()
+    .then(boot)
+    .catch((e) => {
+      status.failCode = 'BOOT-' + String((e && e.code) || 'THREW');
+      void finishSmokeIfNeeded();
+    });
 }
 
 // Standard-vault sync uses a pinned rclone binary that the installer bundles beside the app archive;
@@ -170,7 +247,11 @@ if (!app.requestSingleInstanceLock()) {
 // manifest has no entry for this platform: the daemon then offers no standard sync — never fatal.
 function resolveRcloneConfig() {
   return rcloneBundle.resolveBundledRclone({
-    isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, platform: process.platform, arch: process.arch, env: process.env,
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    platform: process.platform,
+    arch: process.arch,
+    env: process.env,
   });
 }
 
@@ -200,7 +281,9 @@ async function boot(): Promise<void> {
         const n = new Notification({ title: demotionToShow.title, body: demotionToShow.body });
         n.show();
       }
-    } catch { /* a notification that cannot be shown must not stop the app starting */ }
+    } catch {
+      /* a notification that cannot be shown must not stop the app starting */
+    }
   }
   appState.uiSession = session.fromPartition(UI_PARTITION); // in-memory; created once, reused by every window
   hardenSession(appState.uiSession);
@@ -209,7 +292,9 @@ async function boot(): Promise<void> {
   appState.sessionBundle = tokenStore.loadSession(safeStorage, app.getPath('userData'));
   // Keep the encrypted store current while a window is open, so a full quit does not lose the
   // session (the in-memory partition already survives close-to-tray within a run).
-  captureTimer = setInterval(() => { void captureSession(); }, 30000);
+  captureTimer = setInterval(() => {
+    void captureSession();
+  }, 30000);
   if (captureTimer.unref) captureTimer.unref();
   // OS key-protection posture. With no real secret store (Mode C: Linux 'basic_text' or no keychain)
   // the app still runs in a memory-only degraded mode — only at-rest persistence and the background
@@ -221,8 +306,12 @@ async function boot(): Promise<void> {
   // safe to leave in place; there is no override that weakens protection.
   if (process.env.DOCKVAULT_FORCE_MODE_C === '1') appState.keyMode = keyProtect.MODE.NONE;
   status.keyMode = appState.keyMode;
-  schemeMod.installHandler(STATIC_ROOT, buildCsp(),
-    () => serverConfig.readServerOrigin(app.getPath('userData')), appState.uiSession);
+  schemeMod.installHandler(
+    STATIC_ROOT,
+    buildCsp(),
+    () => serverConfig.readServerOrigin(app.getPath('userData')),
+    appState.uiSession,
+  );
   registerIpc();
   setupTray();
   // An installed app's first launch registers itself to start at login and says so; see login-item.js
@@ -234,7 +323,11 @@ async function boot(): Promise<void> {
   // The background daemon owns the encrypted state store, so it starts only with a real secret store;
   // under a memory-only posture there is nothing durable for it and background sync is withheld.
   const secureStore = keyProtect.hasSecureStore(appState.keyMode);
-  if (!SMOKE && secureStore) { appState.rcloneCfg = resolveRcloneConfig(); appState.daemon = new DaemonManager(app.getPath('userData'), appState.rcloneCfg); appState.daemon.start(); }
+  if (!SMOKE && secureStore) {
+    appState.rcloneCfg = resolveRcloneConfig();
+    appState.daemon = new DaemonManager(app.getPath('userData'), appState.rcloneCfg);
+    appState.daemon.start();
+  }
   // The main-owned computed sync status: the single source of truth the tray glance, the must-act
   // notifications, and the read-only status channel all render. It observes the supervised helper's
   // lifecycle and is fed lock/posture here; with no OS secret store it honestly reports sync as
@@ -243,12 +336,19 @@ async function boot(): Promise<void> {
     appState.syncHub = new SyncStatusHub({
       daemon: appState.daemon,
       hasSecureStore: secureStore,
-      onStatus: (m) => { pushSyncStatus(m); refreshTray(); },
+      onStatus: (m) => {
+        pushSyncStatus(m);
+        refreshTray();
+      },
       onNotify: (item) => notifyMustAct(item),
       onToast: (item) => notifyFirstSuccess(item),
     });
     // Seed the status with the vaults already configured for sync, so a returning user sees them.
-    try { appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* no config yet */ }
+    try {
+      appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId));
+    } catch {
+      /* no config yet */
+    }
     refreshTray(); // reflect the initial computed status now the hub exists (it does not emit on construction)
     resolveUserSid(); // resolve the account SID once (win32), so ACL checks can match the owner by SID
     startSyncScheduler(); // wire the background scheduler to the hub + daemon (dormant until a tick drives it)
@@ -272,11 +372,17 @@ async function boot(): Promise<void> {
       // lock per vault by credential path (a device vault keeps syncing on its own identity and reads its real
       // state; an account vault reads paused-locked instead of a stale green; the glance leads with "Locked" and
       // appends the sync truth), so the raw appLocked is fed — the honesty is in the model, not a suppressed signal.
-      if (appState.syncHub && appState.lockState) { appState.syncHub.setLocked(appState.lockState.snapshot().appLocked); appState.syncHub.setDeviceLive(deviceIdentityLive()); }
+      if (appState.syncHub && appState.lockState) {
+        appState.syncHub.setLocked(appState.lockState.snapshot().appLocked);
+        appState.syncHub.setDeviceLive(deviceIdentityLive());
+      }
       // #5 clear-on-lock: a lock pauses sync dispatch, so drop the account-tier SFTP credential as hygiene
       // — the main-side cache AND the helper's prepared config — re-minted from the still-live session on
       // unlock/resume. (The account session itself persists across a lock; only the derived credential is dropped.)
-      if (s === 'locked') { if (appState.credCache) appState.credCache.clear(); if (appState.daemon) void appState.daemon.clearSftpCred(); }
+      if (s === 'locked') {
+        if (appState.credCache) appState.credCache.clear();
+        if (appState.daemon) void appState.daemon.clearSftpCred();
+      }
       // An account-tier resume ('account-active') re-enables dispatch: nudge setup + kick a sync now the credential
       // can re-mint. Keyed on the account-tier signal, never the zero-knowledge 'unlocked' event, so the sync path
       // stays independent of the zero-knowledge key. 'account-active' asserts NO zero-knowledge key; the lock UI is
@@ -285,7 +391,13 @@ async function boot(): Promise<void> {
       // per-vault refusal back-off standing. Returning to the computer says nothing about a server that is
       // actively turning this computer's credentials away, and clearing the window here re-minted against that
       // still-refusing door on every idle resume — the credential flood, re-opened by walking away for a while.
-      if (s === 'account-active') { appState.deviceUnreadableStreak = 0; if (appState.syncScheduler) appState.syncScheduler.releaseHolds(); void maybeOfferSyncSetup(); void maybeOfferDeviceMigration(); void tickSync(); } // unlock resets the escape-hatch streak: a lock episode never counts toward the reset offer
+      if (s === 'account-active') {
+        appState.deviceUnreadableStreak = 0;
+        if (appState.syncScheduler) appState.syncScheduler.releaseHolds();
+        void maybeOfferSyncSetup();
+        void maybeOfferDeviceMigration();
+        void tickSync();
+      } // unlock resets the escape-hatch streak: a lock episode never counts toward the reset offer
       refreshTray();
     },
   });
@@ -294,12 +406,18 @@ async function boot(): Promise<void> {
   // until the deployment's value is available (a later phase); the triggers only fire once unlocked.
   if (!SMOKE) {
     appState.autoLock = new AutoLock({
-      powerMonitor, lockState: appState.lockState, getWindow: () => appState.mainWindow,
-      onDegraded: (code) => { console.warn('[dockvault] auto-lock posture degraded:', code); },
+      powerMonitor,
+      lockState: appState.lockState,
+      getWindow: () => appState.mainWindow,
+      onDegraded: (code) => {
+        console.warn('[dockvault] auto-lock posture degraded:', code);
+      },
       // On OS wake, kick a sync so a device-path vault (which keeps syncing under the lock) catches up after the
       // freeze. It is gated like any tick — an account-path vault stays paused under the still-held lock, and the
       // ZK key is not re-derived — so it resumes sync only, never the account tier or the key.
-      onResume: () => { void tickSync(); },
+      onResume: () => {
+        void tickSync();
+      },
     });
     appState.autoLock.start();
     // A first sync pass shortly after boot when the app starts active for account-tier sync: the resume hook
@@ -309,7 +427,13 @@ async function boot(): Promise<void> {
     // ...and the migration offer on the same cold-start branch: its probe otherwise fills the door only on a
     // lock->unlock transition, so a desktop that boots signed-in and unlocked (or with auto-lock off) would
     // show no door until it happened to lock and unlock once — the one launch where the offer matters most.
-    if (appState.lockState.isAccountUsable()) { const t = setTimeout(() => { void tickSync(); void maybeOfferDeviceMigration(); }, BOOT_SYNC_KICK_MS); if (t.unref) t.unref(); }
+    if (appState.lockState.isAccountUsable()) {
+      const t = setTimeout(() => {
+        void tickSync();
+        void maybeOfferDeviceMigration();
+      }, BOOT_SYNC_KICK_MS);
+      if (t.unref) t.unref();
+    }
   }
   await finishSmokeIfNeeded();
   // The tray self-test lands HERE — the END of boot — not beside setupTray(): syncHub is not assigned until
@@ -326,7 +450,9 @@ function hardenSession(ses: Session): void {
   // an unreachable host (ws://app/...). Cancel it deterministically so it fails fast to the UI's
   // own "disconnected" state instead of churning host lookups; live push is simply unavailable in
   // the shell (data still loads over the request path), which the UI shows honestly.
-  ses.webRequest.onBeforeRequest({ urls: ['ws://app/*', 'wss://app/*'] }, (_details, cb) => cb({ cancel: true }));
+  ses.webRequest.onBeforeRequest({ urls: ['ws://app/*', 'wss://app/*'] }, (_details, cb) =>
+    cb({ cancel: true }),
+  );
 }
 
 function registerIpc(): void {
@@ -340,54 +466,115 @@ function registerIpc(): void {
   // origin with the same preload, and must never be able to re-point the app.
   // Three checks, all required: the sender is the main window's page, the frame is that page's main
   // frame (not something framed inside it), and its URL is exactly the setup page.
-  const fromSetupPage = (e: IpcMainInvokeEvent) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (appState.mainWindow && !appState.mainWindow.isDestroyed()) ? appState.mainWindow.webContents : null,
-    appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + SETUP_PAGE,
-  });
+  const fromSetupPage = (e: IpcMainInvokeEvent) =>
+    serverSetupMod.isTrustedSetupSender(e, {
+      webContents:
+        appState.mainWindow && !appState.mainWindow.isDestroyed()
+          ? appState.mainWindow.webContents
+          : null,
+      appOrigin: APP_ORIGIN,
+      pagePath: schemeMod.SHELL_PATH + SETUP_PAGE,
+    });
   ipcMain.handle('dockvault:server.state', (e) => (fromSetupPage(e) ? serverScreenState() : null));
-  ipcMain.handle('dockvault:server.check', (e, args) => (fromSetupPage(e) ? checkServer(args) : null));
-  ipcMain.handle('dockvault:server.connect', (e, args) => (fromSetupPage(e) ? connectServer(args) : { kind: 'refused' }));
+  ipcMain.handle('dockvault:server.check', (e, args) =>
+    fromSetupPage(e) ? checkServer(args) : null,
+  );
+  ipcMain.handle('dockvault:server.connect', (e, args) =>
+    fromSetupPage(e) ? connectServer(args) : { kind: 'refused' },
+  );
   // The sync setup wizard's intents: the current question, an answer to it, and a close. Only the shell's own
   // wizard page, in its own window, may ask — the same three-leg sender check, bound to that window. The page
   // never names a folder or a config: it answers questions main posed (sync-wizard.js).
-  const fromWizardPage = (e: IpcMainInvokeEvent) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (appState.wizardWindow && !appState.wizardWindow.isDestroyed()) ? appState.wizardWindow.webContents : null,
-    appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + WIZARD_PAGE,
-  });
+  const fromWizardPage = (e: IpcMainInvokeEvent) =>
+    serverSetupMod.isTrustedSetupSender(e, {
+      webContents:
+        appState.wizardWindow && !appState.wizardWindow.isDestroyed()
+          ? appState.wizardWindow.webContents
+          : null,
+      appOrigin: APP_ORIGIN,
+      pagePath: schemeMod.SHELL_PATH + WIZARD_PAGE,
+    });
   ipcMain.handle('dockvault:wizard.state', (e) => (fromWizardPage(e) ? wizardState() : null));
-  ipcMain.handle('dockvault:wizard.answer', (e, args) => (fromWizardPage(e) ? wizardAnswer(args) : false));
-  ipcMain.handle('dockvault:wizard.close', (e) => { if (fromWizardPage(e)) closeSyncWizard(); return null; });
-  ipcMain.handle('dockvault:wizard.open-app', (e) => { if (fromWizardPage(e)) void showOrCreateWindow(); return null; });
-  // The Computers view's intents, gated to its own window and page the same way.
-  const fromManagePage = (e: IpcMainInvokeEvent) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (appState.manageWindow && !appState.manageWindow.isDestroyed()) ? appState.manageWindow.webContents : null,
-    appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + MANAGE_PAGE,
+  ipcMain.handle('dockvault:wizard.answer', (e, args) =>
+    fromWizardPage(e) ? wizardAnswer(args) : false,
+  );
+  ipcMain.handle('dockvault:wizard.close', (e) => {
+    if (fromWizardPage(e)) closeSyncWizard();
+    return null;
   });
+  ipcMain.handle('dockvault:wizard.open-app', (e) => {
+    if (fromWizardPage(e)) void showOrCreateWindow();
+    return null;
+  });
+  // The Computers view's intents, gated to its own window and page the same way.
+  const fromManagePage = (e: IpcMainInvokeEvent) =>
+    serverSetupMod.isTrustedSetupSender(e, {
+      webContents:
+        appState.manageWindow && !appState.manageWindow.isDestroyed()
+          ? appState.manageWindow.webContents
+          : null,
+      appOrigin: APP_ORIGIN,
+      pagePath: schemeMod.SHELL_PATH + MANAGE_PAGE,
+    });
   ipcMain.handle('dockvault:manage.model', (e) => (fromManagePage(e) ? manageModel() : null));
   // The dedicated sync-status view, gated to its own window and page the same way. It is READ-ONLY: there is
   // no companion 'act' channel, because starting or changing a sync from a renderer would be attack surface
   // for something the tray already does. The model carries the composed reason sentence, which is why it may
   // not travel on the general sync.status() channel — that one is reachable from the window hosting the
   // vault's own web interface, and it strips the outcome detail this sentence is built from.
-  const fromStatusPage = (e: IpcMainInvokeEvent) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (appState.statusWindow && !appState.statusWindow.isDestroyed()) ? appState.statusWindow.webContents : null,
-    appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + STATUS_PAGE,
-  });
+  const fromStatusPage = (e: IpcMainInvokeEvent) =>
+    serverSetupMod.isTrustedSetupSender(e, {
+      webContents:
+        appState.statusWindow && !appState.statusWindow.isDestroyed()
+          ? appState.statusWindow.webContents
+          : null,
+      appOrigin: APP_ORIGIN,
+      pagePath: schemeMod.SHELL_PATH + STATUS_PAGE,
+    });
   ipcMain.handle('dockvault:status.model', (e) => (fromStatusPage(e) ? statusModel() : null));
-  ipcMain.handle('dockvault:manage.act', (e, args) => (fromManagePage(e) ? manageAct(args) : { ok: false, reason: 'refused' }));
-  ipcMain.handle('dockvault:manage.open-setup', (e) => { if (fromManagePage(e)) void openSyncWizard(); return null; });
-  ipcMain.handle('dockvault:manage.open-status', (e) => { if (fromManagePage(e)) void openStatusView(); return null; });
-  ipcMain.handle('dockvault:manage.close', (e) => { if (fromManagePage(e)) closeManageView(); return null; });
+  ipcMain.handle('dockvault:manage.act', (e, args) =>
+    fromManagePage(e) ? manageAct(args) : { ok: false, reason: 'refused' },
+  );
+  ipcMain.handle('dockvault:manage.open-setup', (e) => {
+    if (fromManagePage(e)) void openSyncWizard();
+    return null;
+  });
+  ipcMain.handle('dockvault:manage.open-status', (e) => {
+    if (fromManagePage(e)) void openStatusView();
+    return null;
+  });
+  ipcMain.handle('dockvault:manage.close', (e) => {
+    if (fromManagePage(e)) closeManageView();
+    return null;
+  });
   // The Troubleshoot view's intents, gated to its own window and page. A probe reaches only the saved server
   // setting (main reads it; the page names a check, never an address), and nothing here writes.
-  const fromTroubleshootPage = (e: IpcMainInvokeEvent) => serverSetupMod.isTrustedSetupSender(e, {
-    webContents: (appState.troubleshootWindow && !appState.troubleshootWindow.isDestroyed()) ? appState.troubleshootWindow.webContents : null,
-    appOrigin: APP_ORIGIN, pagePath: schemeMod.SHELL_PATH + TROUBLESHOOT_PAGE,
+  const fromTroubleshootPage = (e: IpcMainInvokeEvent) =>
+    serverSetupMod.isTrustedSetupSender(e, {
+      webContents:
+        appState.troubleshootWindow && !appState.troubleshootWindow.isDestroyed()
+          ? appState.troubleshootWindow.webContents
+          : null,
+      appOrigin: APP_ORIGIN,
+      pagePath: schemeMod.SHELL_PATH + TROUBLESHOOT_PAGE,
+    });
+  ipcMain.handle('dockvault:troubleshoot.checks', (e) =>
+    fromTroubleshootPage(e) && troubleshootInstance ? troubleshootInstance.checks() : [],
+  );
+  ipcMain.handle('dockvault:troubleshoot.describe', (e, args) =>
+    fromTroubleshootPage(e) && troubleshootInstance
+      ? troubleshootInstance.describe(args && args.id)
+      : null,
+  );
+  ipcMain.handle('dockvault:troubleshoot.probe', (e, args) =>
+    fromTroubleshootPage(e) && troubleshootInstance
+      ? troubleshootInstance.probe(args && args.id)
+      : null,
+  );
+  ipcMain.handle('dockvault:troubleshoot.open-server-setup', (e) => {
+    if (fromTroubleshootPage(e)) void openServerSetupFromTroubleshoot();
+    return null;
   });
-  ipcMain.handle('dockvault:troubleshoot.checks', (e) => (fromTroubleshootPage(e) && troubleshootInstance ? troubleshootInstance.checks() : []));
-  ipcMain.handle('dockvault:troubleshoot.describe', (e, args) => (fromTroubleshootPage(e) && troubleshootInstance ? troubleshootInstance.describe(args && args.id) : null));
-  ipcMain.handle('dockvault:troubleshoot.probe', (e, args) => (fromTroubleshootPage(e) && troubleshootInstance ? troubleshootInstance.probe(args && args.id) : null));
-  ipcMain.handle('dockvault:troubleshoot.open-server-setup', (e) => { if (fromTroubleshootPage(e)) void openServerSetupFromTroubleshoot(); return null; });
   // Point DockVault at a synced folder again, or stop syncing it - the same confirmed flow the tray offers,
   // gated to this page like every other intent here. The page names only a vault id the check gave it; main
   // checks its shape and owns the flow.
@@ -398,13 +585,17 @@ function registerIpc(): void {
     void relocateFolder(vaultId);
     return null;
   });
-  ipcMain.handle('dockvault:troubleshoot.close', (e) => { if (fromTroubleshootPage(e)) closeTroubleshoot(); return null; });
+  ipcMain.handle('dockvault:troubleshoot.close', (e) => {
+    if (fromTroubleshootPage(e)) closeTroubleshoot();
+    return null;
+  });
 
   // Non-secret app facts, for any page. It sits HERE, below every page gate, because part of what it
   // answers is gated: `fromShellPage` is the four gates above asked as one question — is the asker one of
   // the shell's own pages, in the shell's own window? Facts that any shell page may see but the interface
   // the server supplies may not go behind it.
-  const fromShellPage = (e: IpcMainInvokeEvent) => fromSetupPage(e) || fromWizardPage(e) || fromManagePage(e) || fromTroubleshootPage(e);
+  const fromShellPage = (e: IpcMainInvokeEvent) =>
+    fromSetupPage(e) || fromWizardPage(e) || fromManagePage(e) || fromTroubleshootPage(e);
   ipcMain.handle('dockvault:app.info', (e) => ({
     version: app.getVersion(),
     platform: process.platform,
@@ -415,16 +606,30 @@ function registerIpc(): void {
     // apart: handing it over would tell a server exactly which build each computer runs, which is not a
     // question it has any business answering. Every other page-facing capability in this file is gated to
     // the shell page that needs it, so this is gated the same way rather than made an exception of.
-    ...(fromShellPage(e) ? { build: appStamp(), buildLine: buildStamp.stampLine(appStamp()), buildNote: buildStamp.stampNote(appStamp()) } : {}),
+    ...(fromShellPage(e)
+      ? {
+          build: appStamp(),
+          buildLine: buildStamp.stampLine(appStamp()),
+          buildNote: buildStamp.stampNote(appStamp()),
+        }
+      : {}),
     // Non-secret posture facts so the interface can show honest, graceful copy — e.g. a memory-only
     // note when there is no secret store (nothing kept across launches; stay-unlocked unavailable),
     // never a fail-closed takeover. No key material is exposed.
-    keyProtection: appState.keyMode,                              // 'A' | 'B' | 'C'
-    persistence: keyProtect.hasSecureStore(appState.keyMode),     // false => memory-only, re-auth each launch
+    keyProtection: appState.keyMode, // 'A' | 'B' | 'C'
+    persistence: keyProtect.hasSecureStore(appState.keyMode), // false => memory-only, re-auth each launch
   }));
-  ipcMain.handle('dockvault:sync.status', () => (appState.syncHub
-    ? syncStatusModel.publicStatus(appState.syncHub.current())
-    : { state: 'unavailable', label: 'Sync unavailable', reason: 'no-secure-store', vaults: [], condition: 'unavailable' }));
+  ipcMain.handle('dockvault:sync.status', () =>
+    appState.syncHub
+      ? syncStatusModel.publicStatus(appState.syncHub.current())
+      : {
+          state: 'unavailable',
+          label: 'Sync unavailable',
+          reason: 'no-secure-store',
+          vaults: [],
+          condition: 'unavailable',
+        },
+  );
   // Enabling and stopping sync are driven entirely from the tray (and the notification click) in the
   // main process — there is deliberately NO renderer IPC to START, configure, or list sync. A
   // renderer initiator would be pure attack surface (a compromised page could pop the native flow),
@@ -435,17 +640,34 @@ function registerIpc(): void {
 // change them, and no menu entry that leads somewhere the tray does not.
 function installApplicationMenu(): void {
   try {
-    Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu.buildMenuTemplate({
-      isPackaged: app.isPackaged,
-      platform: process.platform,
-      appName: 'DockVault',
-      actions: {
-        status: () => { void openStatusView(); },
-        computers: () => { void openManageView(); },
-        troubleshoot: () => { void openTroubleshoot(); },
-        about: () => { void showAbout(); },
-        quit: () => { appState.isQuitting = true; app.quit(); },
-      },
-    })));
-  } catch { /* a menu that cannot be built must not stop the app starting */ }
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate(
+        appMenu.buildMenuTemplate({
+          isPackaged: app.isPackaged,
+          platform: process.platform,
+          appName: 'DockVault',
+          actions: {
+            status: () => {
+              void openStatusView();
+            },
+            computers: () => {
+              void openManageView();
+            },
+            troubleshoot: () => {
+              void openTroubleshoot();
+            },
+            about: () => {
+              void showAbout();
+            },
+            quit: () => {
+              appState.isQuitting = true;
+              app.quit();
+            },
+          },
+        }),
+      ),
+    );
+  } catch {
+    /* a menu that cannot be built must not stop the app starting */
+  }
 }

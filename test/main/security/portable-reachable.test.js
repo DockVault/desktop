@@ -20,13 +20,30 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { portableLaunch, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV } = require('../../../built/main/core/portable');
+const {
+  portableLaunch,
+  PORTABLE_ENV,
+  PORTABLE_FILE_ENV,
+  PORTABLE_APP_ENV,
+} = require('../../../built/main/core/portable');
 const { createLoginItem } = require('../../../built/main/utils/login-item');
 const { mainSource } = require('../main-source');
 
 const tmps = [];
-const mk = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tmps.push(d); return d; };
-test.after(() => { for (const d of tmps) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* ignore */ } } });
+const mk = (prefix) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tmps.push(d);
+  return d;
+};
+test.after(() => {
+  for (const d of tmps) {
+    try {
+      fs.rmSync(d, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+});
 
 // Where the portable stub really unpacks to: a direct child of the temp folder. The running program
 // is that folder's DockVault.exe. Nothing else about a launch is under anyone's control but this.
@@ -58,14 +75,44 @@ test('an installed app cannot be talked into being portable by whoever set the v
   fs.writeFileSync(path.join(installedDir, 'Uninstall DockVault.exe'), 'x');
 
   const forged = [
-    ['a plain file as the named executable', { [PORTABLE_ENV]: attackerDir, [PORTABLE_FILE_ENV]: bait }],
-    ['a file named like the real one', { [PORTABLE_ENV]: attackerDir, [PORTABLE_FILE_ENV]: (() => { const f = path.join(attackerDir, 'DockVault-0.1.0-win-x64-portable.exe'); fs.writeFileSync(f, 'x'); return f; })() }],
-    ['every variable the launcher sets', { [PORTABLE_ENV]: attackerDir, [PORTABLE_FILE_ENV]: path.join(attackerDir, 'DockVault-0.1.0-win-x64-portable.exe'), [PORTABLE_APP_ENV]: 'dockvault-desktop' }],
+    [
+      'a plain file as the named executable',
+      { [PORTABLE_ENV]: attackerDir, [PORTABLE_FILE_ENV]: bait },
+    ],
+    [
+      'a file named like the real one',
+      {
+        [PORTABLE_ENV]: attackerDir,
+        [PORTABLE_FILE_ENV]: (() => {
+          const f = path.join(attackerDir, 'DockVault-0.1.0-win-x64-portable.exe');
+          fs.writeFileSync(f, 'x');
+          return f;
+        })(),
+      },
+    ],
+    [
+      'every variable the launcher sets',
+      {
+        [PORTABLE_ENV]: attackerDir,
+        [PORTABLE_FILE_ENV]: path.join(attackerDir, 'DockVault-0.1.0-win-x64-portable.exe'),
+        [PORTABLE_APP_ENV]: 'dockvault-desktop',
+      },
+    ],
   ];
   for (const [name, env] of forged) {
-    const r = portableLaunch({ env, fs, execPath: installedExe, platform: 'win32', appName: 'dockvault-desktop' });
+    const r = portableLaunch({
+      env,
+      fs,
+      execPath: installedExe,
+      platform: 'win32',
+      appName: 'dockvault-desktop',
+    });
     assert.equal(r.portable, false, `${name}: an installed app must stay installed`);
-    assert.match(r.why, /installed app/, `${name}: refused for BEING INSTALLED, not an earlier check it never got past`);
+    assert.match(
+      r.why,
+      /installed app/,
+      `${name}: refused for BEING INSTALLED, not an earlier check it never got past`,
+    );
   }
 });
 
@@ -76,17 +123,28 @@ test('an installed app cannot be talked into being portable by whoever set the v
 // is portable and could not isolate itself), so the portable build simply opened the installed app's
 // identity, session and database instead.
 test('a real portable launch is not demoted because of where it was downloaded to', () => {
-  const exe = unpackedApp();                    // <temp>\<id>\DockVault.exe, as the stub makes it
+  const exe = unpackedApp(); // <temp>\<id>\DockVault.exe, as the stub makes it
   const ancestors = [os.tmpdir(), path.dirname(os.tmpdir()), path.parse(os.tmpdir()).root];
   let checked = 0;
   for (const exeDir of ancestors) {
     const launcher = path.join(exeDir, 'DockVault-0.1.0-win-x64-portable.exe');
-    try { fs.writeFileSync(launcher, 'x'); } catch { continue; }   // skip anywhere unwritable
+    try {
+      fs.writeFileSync(launcher, 'x');
+    } catch {
+      continue;
+    } // skip anywhere unwritable
     tmps.push(launcher);
     checked += 1;
     const r = portableLaunch({
-      env: { [PORTABLE_ENV]: exeDir, [PORTABLE_FILE_ENV]: launcher, [PORTABLE_APP_ENV]: 'dockvault-desktop' },
-      fs, execPath: exe, platform: 'win32', appName: 'dockvault-desktop',
+      env: {
+        [PORTABLE_ENV]: exeDir,
+        [PORTABLE_FILE_ENV]: launcher,
+        [PORTABLE_APP_ENV]: 'dockvault-desktop',
+      },
+      fs,
+      execPath: exe,
+      platform: 'win32',
+      appName: 'dockvault-desktop',
     });
     assert.equal(r.portable, true, `launched from ${exeDir}: this is a genuine portable run`);
   }
@@ -101,10 +159,18 @@ test('a real portable launch is not demoted because of where it was downloaded t
 // makes one copy able to speak for another.
 test('the start-at-login switch writes nothing in a portable run', () => {
   const calls = [];
-  const app = { setLoginItemSettings: (o) => calls.push(o), getLoginItemSettings: () => ({ openAtLogin: false, executableWillLaunchAtLogin: false }) };
+  const app = {
+    setLoginItemSettings: (o) => calls.push(o),
+    getLoginItemSettings: () => ({ openAtLogin: false, executableWillLaunchAtLogin: false }),
+  };
   const item = createLoginItem({
-    app, platform: 'win32', fs, homeDir: mk('dv-home-'), env: {},
-    execPath: path.join(os.tmpdir(), 'dv-unpack-x', 'DockVault.exe'), isPortable: true,
+    app,
+    platform: 'win32',
+    fs,
+    homeDir: mk('dv-home-'),
+    env: {},
+    execPath: path.join(os.tmpdir(), 'dv-unpack-x', 'DockVault.exe'),
+    isPortable: true,
   });
   item.setEnabled(true);
   item.setEnabled(false);
@@ -118,7 +184,11 @@ test('the start-at-login switch writes nothing in a portable run', () => {
   // The same object without the portable flag still works, or the guard would have broken the feature
   // it guards rather than protecting it.
   const normal = createLoginItem({
-    app, platform: 'win32', fs, homeDir: mk('dv-home-'), env: {},
+    app,
+    platform: 'win32',
+    fs,
+    homeDir: mk('dv-home-'),
+    env: {},
     execPath: path.join('C:', 'Program Files', 'DockVault', 'DockVault.exe'),
   });
   normal.setEnabled(true);
@@ -134,8 +204,16 @@ test('the app actually hands the portable flag to the thing that writes the regi
   const start = main.indexOf('loginItemMod.createLoginItem({');
   assert.notEqual(start, -1, 'the login item is built in main');
   const body = main.slice(start, main.indexOf('})', start));
-  assert.match(body, /isPortable: appState\.isPortable/, 'and is told whether this run is portable');
-  assert.match(main, /appState\.isPortable = portableRun\.portable;/, 'which startup sets from the portable decision');
+  assert.match(
+    body,
+    /isPortable: appState\.isPortable/,
+    'and is told whether this run is portable',
+  );
+  assert.match(
+    main,
+    /appState\.isPortable = portableRun\.portable;/,
+    'which startup sets from the portable decision',
+  );
   // The tray switch goes through that same object, so there is one place to get this right.
   assert.match(main, /loginItem\(\)\.setEnabled\(/);
 
@@ -144,11 +222,17 @@ test('the app actually hands the portable flag to the thing that writes the regi
   // portable click left a stored start-at-login preference behind that nothing would ever honour.
   // Source text, because this wiring cannot be driven from here; the DECISION it consults is behaviour,
   // and is tested above.
-  const toggle = main.slice(main.indexOf('function toggleLoginItem('), main.indexOf('\n}', main.indexOf('function toggleLoginItem(')));
+  const toggle = main.slice(
+    main.indexOf('function toggleLoginItem('),
+    main.indexOf('\n}', main.indexOf('function toggleLoginItem(')),
+  );
   assert.ok(toggle.length > 0, 'the tray toggle exists');
   assert.match(toggle, /canChange\(\)/, 'the toggle asks whether this run may change the setting');
   // It has to ask BEFORE it records anything, or the guard is decoration.
-  assert.ok(toggle.indexOf('canChange()') < toggle.indexOf('write('), 'and asks before it writes the choice');
+  assert.ok(
+    toggle.indexOf('canChange()') < toggle.indexOf('write('),
+    'and asks before it writes the choice',
+  );
 });
 
 // The fallback folder was one fixed name for every copy. That reads like a settings-sharing wrinkle
@@ -157,10 +241,15 @@ test('the app actually hands the portable flag to the thing that writes the regi
 // The person would be looking at build A believing it was build B — which is the exact confusion a
 // portable build exists to remove, arriving by the back door.
 test('two portable copies that fall back do not end up in the same folder', () => {
-  const { fallbackDirName, chooseDataDir, FALLBACK_DIR_NAME } = require('../../../built/main/core/portable');
+  const {
+    fallbackDirName,
+    chooseDataDir,
+    FALLBACK_DIR_NAME,
+  } = require('../../../built/main/core/portable');
   const a = path.join(mk('dv-dl-'), 'DockVault-0.1.0-portable.exe');
   const b = path.join(mk('dv-dl-'), 'DockVault-0.2.0-portable.exe');
-  fs.writeFileSync(a, 'x'); fs.writeFileSync(b, 'x');
+  fs.writeFileSync(a, 'x');
+  fs.writeFileSync(b, 'x');
   assert.notEqual(fallbackDirName(a, fs), fallbackDirName(b, fs), 'two copies, two folders');
   // ...and the same copy keeps the same folder across runs, or it would forget itself every launch.
   assert.equal(fallbackDirName(a, fs), fallbackDirName(a, fs));
@@ -172,7 +261,14 @@ test('two portable copies that fall back do not end up in the same folder', () =
   const installed = path.join(mk('dv-roaming-'), 'dockvault-desktop');
   const local = mk('dv-local-');
   const beside = path.join(path.dirname(a), besideDirName(a));
-  const d = chooseDataDir({ exeDir: path.dirname(a), exeFile: a, installedDir: installed, localAppData: local, fs, canWrite: (p) => p !== beside });
+  const d = chooseDataDir({
+    exeDir: path.dirname(a),
+    exeFile: a,
+    installedDir: installed,
+    localAppData: local,
+    fs,
+    canWrite: (p) => p !== beside,
+  });
   assert.equal(d.where, 'fallback');
   assert.equal(d.dir, path.join(local, fallbackDirName(a, fs)));
   assert.notEqual(d.dir, path.join(local, FALLBACK_DIR_NAME), 'not the one shared name');
@@ -193,16 +289,29 @@ test('two portable builds in the SAME folder do not get the same data folder', (
   const downloads = mk('dv-dl-same-');
   const a = path.join(downloads, 'DockVault-0.1.0-portable.exe');
   const b = path.join(downloads, 'DockVault-0.2.0-portable.exe');
-  fs.writeFileSync(a, 'x'); fs.writeFileSync(b, 'x');
+  fs.writeFileSync(a, 'x');
+  fs.writeFileSync(b, 'x');
 
   const installed = path.join(mk('dv-roaming-'), 'dockvault-desktop');
   const local = mk('dv-local-');
-  const pick = (exe) => chooseDataDir({ exeDir: downloads, exeFile: exe, installedDir: installed, localAppData: local, fs });
+  const pick = (exe) =>
+    chooseDataDir({
+      exeDir: downloads,
+      exeFile: exe,
+      installedDir: installed,
+      localAppData: local,
+      fs,
+    });
 
-  const da = pick(a); const db = pick(b);
+  const da = pick(a);
+  const db = pick(b);
   assert.equal(da.where, 'beside-exe');
   assert.equal(db.where, 'beside-exe');
-  assert.notEqual(da.dir, db.dir, 'two builds in one folder, two data folders — or the second never opens');
+  assert.notEqual(
+    da.dir,
+    db.dir,
+    'two builds in one folder, two data folders — or the second never opens',
+  );
   // Each is named after the .exe that was launched, so the pairing is obvious in the folder listing.
   assert.equal(da.dir, path.join(downloads, besideDirName(a)));
   assert.equal(db.dir, path.join(downloads, besideDirName(b)));

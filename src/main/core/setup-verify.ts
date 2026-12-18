@@ -62,7 +62,9 @@ const API_GREEN = new Set(['ok', 'degraded']);
 // The SFTP outcomes that mean "nothing answered as SFTP here" — set aside on a server without sync.
 const SFTP_ABSENT = new Set(['empty', 'malformed', 'unreachable', 'not-ssh', 'ssh-unsupported']);
 
-function apiIsGreen(api: { kind?: string } | null | undefined): boolean { return !!(api && API_GREEN.has(api.kind ?? '')); }
+function apiIsGreen(api: { kind?: string } | null | undefined): boolean {
+  return !!(api && API_GREEN.has(api.kind ?? ''));
+}
 
 // What the screen needs of the API leg: the kind, the host, where a redirect came from, and the facts its
 // sentences turn on (the address is on this computer, with the plain-http address to suggest for it; plain
@@ -92,14 +94,24 @@ function sftpForScreen(raw: SftpProbe): SftpProbe {
   const out: SftpProbe = { kind: raw.kind, host, port: raw.port };
   if (typeof host === 'string' && host && !host.includes(':')) {
     const shown = toDisplayHost(host);
-    if (shown !== host) { out.host = shown; out.ascii = host; }
+    if (shown !== host) {
+      out.host = shown;
+      out.ascii = host;
+    }
   }
   return out;
 }
 
 /** The outcome for a verify that itself failed (a bug or an unexpected throw), fail-closed. */
 function failedVerify(): VerifyResult {
-  return { api: { kind: 'failed' }, sync: { kind: 'not-checked' }, sftp: { kind: 'failed', host: '', port: 0 }, proceed: false, endpoint: null, origin: null };
+  return {
+    api: { kind: 'failed' },
+    sync: { kind: 'not-checked' },
+    sftp: { kind: 'failed', host: '', port: 0 },
+    proceed: false,
+    endpoint: null,
+    origin: null,
+  };
 }
 
 /**
@@ -107,7 +119,15 @@ function failedVerify(): VerifyResult {
  */
 async function verifySetup(
   fields: { input?: unknown; sftp?: unknown } | null | undefined,
-  { httpJson, probeSftp = defaultSftpProbe, probeSyncCapability = defaultSyncProbe }: { httpJson: HttpJson; probeSftp?: typeof defaultSftpProbe; probeSyncCapability?: typeof defaultSyncProbe },
+  {
+    httpJson,
+    probeSftp = defaultSftpProbe,
+    probeSyncCapability = defaultSyncProbe,
+  }: {
+    httpJson: HttpJson;
+    probeSftp?: typeof defaultSftpProbe;
+    probeSyncCapability?: typeof defaultSyncProbe;
+  },
 ): Promise<VerifyResult> {
   const input = fields && typeof fields.input === 'string' ? fields.input : '';
   const sftpText = fields && typeof fields.sftp === 'string' ? fields.sftp : '';
@@ -119,16 +139,28 @@ async function verifySetup(
   // other's answer as soon as it is in.
   const apiLeg = (async () => {
     let api: ApiProbe;
-    try { api = await serverProbe.probeServer(input, { httpJson }); } catch { api = { kind: 'unreachable' }; }
+    try {
+      api = await serverProbe.probeServer(input, { httpJson });
+    } catch {
+      api = { kind: 'unreachable' };
+    }
     let sync: { kind: string } = { kind: 'not-checked' };
     if (apiIsGreen(api)) {
-      try { sync = await probeSyncCapability(api.origin as string, { httpJson }); } catch { sync = { kind: 'unknown' }; }
+      try {
+        sync = await probeSyncCapability(api.origin as string, { httpJson });
+      } catch {
+        sync = { kind: 'unknown' };
+      }
     }
     return { api, sync };
   })();
   const sftpLeg = (async (): Promise<SftpProbe> => {
     if (!endpoint) return { kind: parsed.kind, host: '', port: 0 }; // 'empty' | 'malformed'
-    try { return await probeSftp(endpoint); } catch { return { kind: 'unreachable', ...endpoint }; }
+    try {
+      return await probeSftp(endpoint);
+    } catch {
+      return { kind: 'unreachable', ...endpoint };
+    }
   })();
 
   const [{ api, sync }, sftpRaw] = await Promise.all([apiLeg, sftpLeg]);
@@ -141,7 +173,14 @@ async function verifySetup(
 
   const proceed = apiIsGreen(api) && (sftp.kind === 'ok' || syncUnsupported);
   // `origin` is the normalised landing origin for the caller that writes it; the screen gets the projection.
-  return { api: apiForScreen(api), sync, sftp, proceed, endpoint: sftp.kind === 'ok' ? endpoint : null, origin: apiIsGreen(api) ? api.origin : null };
+  return {
+    api: apiForScreen(api),
+    sync,
+    sftp,
+    proceed,
+    endpoint: sftp.kind === 'ok' ? endpoint : null,
+    origin: apiIsGreen(api) ? api.origin : null,
+  };
 }
 
 export { verifySetup, apiIsGreen, failedVerify };

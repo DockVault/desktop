@@ -144,7 +144,6 @@ const appState: AppState = {
   setupMode: null,
 };
 
-
 /** The page's answer to the crypto self-test. */
 export interface RendererProbe {
   ok: boolean;
@@ -162,6 +161,12 @@ interface StartStatus {
   keyMode: KeyMode | null;
 }
 
-export const status: StartStatus = { mainSelfTest: null, rendererProbe: null, shown: false, failCode: null, keyMode: null };
+export const status: StartStatus = {
+  mainSelfTest: null,
+  rendererProbe: null,
+  shown: false,
+  failCode: null,
+  keyMode: null,
+};
 
 export { appState };

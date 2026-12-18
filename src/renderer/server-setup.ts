@@ -48,13 +48,14 @@
 
   let busy = false;
   let needsConfirm = false;
-  let verified = false;       // the last check passed for the addresses as they stand now
+  let verified = false; // the last check passed for the addresses as they stand now
   let verifiedAt = 0;
-  let suggestedHost: string | null = null;   // the host the SFTP field was last filled with by the screen (not the person)
+  let suggestedHost: string | null = null; // the host the SFTP field was last filled with by the screen (not the person)
 
   function say(text: string, tone: 'ok' | 'note' | 'error' | null) {
     line.textContent = text || '';
-    if (tone) line.dataset.tone = tone; else delete line.dataset.tone;
+    if (tone) line.dataset.tone = tone;
+    else delete line.dataset.tone;
   }
 
   // Each field is marked invalid on its own leg's verdict, never on the other's.
@@ -81,14 +82,21 @@
   // spelling shown names the same host; a plain ASCII name is taken from the parser exactly as before.
   const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
   function typedHostOf(withScheme: string) {
-    const authority = (withScheme.replace(SCHEME, '').split(/[/?#\\]/)[0] || '').replace(/^.*@/, '');
+    const authority = (withScheme.replace(SCHEME, '').split(/[/?#\\]/)[0] || '').replace(
+      /^.*@/,
+      '',
+    );
     if (authority.startsWith('[')) return authority.slice(0, authority.indexOf(']') + 1);
     return authority.replace(/:\d*$/, '').trim();
   }
   function hostnameOf(typed: string) {
     const withScheme = SCHEME.test(typed) ? typed : `https://${typed}`;
     let ascii;
-    try { ascii = new URL(withScheme).hostname; } catch { return ''; }
+    try {
+      ascii = new URL(withScheme).hostname;
+    } catch {
+      return '';
+    }
     if (!ascii) return '';
     const asTyped = typedHostOf(withScheme);
     // eslint-disable-next-line no-control-regex
@@ -96,7 +104,11 @@
     // Lower-cased when that still names the same host (a few letters lower-case differently from the way host
     // names are folded); otherwise exactly as typed.
     for (const spelling of [asTyped.toLowerCase(), asTyped]) {
-      try { if (new URL(`https://${spelling}`).hostname === ascii) return spelling; } catch { /* the next spelling */ }
+      try {
+        if (new URL(`https://${spelling}`).hostname === ascii) return spelling;
+      } catch {
+        /* the next spelling */
+      }
     }
     return ascii;
   }
@@ -115,16 +127,30 @@
   function suggestSftp() {
     const typed = field.value.trim();
     const current = splitSftpField();
-    const followable = sftpField.value.trim() === '' || (suggestedHost !== null && current.host === suggestedHost);
+    const followable =
+      sftpField.value.trim() === '' || (suggestedHost !== null && current.host === suggestedHost);
     if (!followable) return;
-    if (!typed) { sftpField.value = ''; suggestedHost = null; return; }
+    if (!typed) {
+      sftpField.value = '';
+      suggestedHost = null;
+      return;
+    }
     const hostname = hostnameOf(typed);
-    if (!hostname) { sftpField.value = ''; suggestedHost = null; return; }
+    if (!hostname) {
+      sftpField.value = '';
+      suggestedHost = null;
+      return;
+    }
     sftpField.value = `${hostname}:${current.port || DEFAULT_SFTP_PORT}`;
     suggestedHost = hostname;
   }
 
-  function setLight(el: HTMLElement, whatEl: HTMLElement, state: 'ok' | 'bad' | 'skip' | 'checking', text: string) {
+  function setLight(
+    el: HTMLElement,
+    whatEl: HTMLElement,
+    state: 'ok' | 'bad' | 'skip' | 'checking',
+    text: string,
+  ) {
     el.dataset.state = state;
     whatEl.textContent = text;
   }
@@ -134,7 +160,10 @@
   function endpointText(leg: SftpCheck) {
     if (!leg || !leg.host) return 'that address';
     const h = leg.host.includes(':') ? `[${leg.host}]` : leg.host;
-    const ascii = typeof leg.ascii === 'string' && leg.ascii && leg.ascii !== leg.host ? ` (${leg.ascii}:${leg.port})` : '';
+    const ascii =
+      typeof leg.ascii === 'string' && leg.ascii && leg.ascii !== leg.host
+        ? ` (${leg.ascii}:${leg.port})`
+        : '';
     return `${h}:${leg.port}${ascii}`;
   }
 
@@ -144,75 +173,117 @@
     const host = (outcome && outcome.host) || '';
     // Said whenever plain http was used without the person asking for it (a server on this computer that
     // offers no https).
-    const plain = outcome && outcome.plainHttp ? " It doesn't offer HTTPS, so DockVault uses plain HTTP — allowed only for a server on this computer." : '';
+    const plain =
+      outcome && outcome.plainHttp
+        ? " It doesn't offer HTTPS, so DockVault uses plain HTTP — allowed only for a server on this computer."
+        : '';
     switch (outcome && outcome.kind) {
-      case 'ok': return (outcome.from && outcome.from !== host ? `${outcome.from} sent us to ${host} — that's a DockVault server.` : `${host} is a DockVault server.`) + plain;
-      case 'degraded': return `${host} is a DockVault server, but it reports a problem — signing in may still work.${plain}`;
-      case 'http-refused': return 'DockVault connects over https only. Change http:// to https://.';
-      case 'malformed': return "That doesn't look like a server address.";
-      case 'empty': return 'Enter your server address.';
-      case 'unreachable': return `Couldn't reach ${host}. Check the address and your connection.`;
-      case 'tls-untrusted': return "This server's certificate isn't trusted by this computer, so DockVault won't connect. Ask your administrator to install the certificate on this computer.";
+      case 'ok':
+        return (
+          (outcome.from && outcome.from !== host
+            ? `${outcome.from} sent us to ${host} — that's a DockVault server.`
+            : `${host} is a DockVault server.`) + plain
+        );
+      case 'degraded':
+        return `${host} is a DockVault server, but it reports a problem — signing in may still work.${plain}`;
+      case 'http-refused':
+        return 'DockVault connects over https only. Change http:// to https://.';
+      case 'malformed':
+        return "That doesn't look like a server address.";
+      case 'empty':
+        return 'Enter your server address.';
+      case 'unreachable':
+        return `Couldn't reach ${host}. Check the address and your connection.`;
+      case 'tls-untrusted':
+        return "This server's certificate isn't trusted by this computer, so DockVault won't connect. Ask your administrator to install the certificate on this computer.";
       // Something answered, but not over HTTPS: there is no certificate involved, so none is mentioned.
       // For a server on this computer, main hands over the plain-http address with its port written out
       // ("http://localhost:443"): the server that answered, never whatever listens on port 80.
-      case 'tls-not-offered': return outcome.loopback
-        ? `${host} answered, but not over HTTPS. If it's a test server on this computer that uses plain HTTP, ${typeof outcome.plainHttpAddress === 'string' && outcome.plainHttpAddress ? `enter ${outcome.plainHttpAddress}` : 'enter its address with http:// and the port'}.`
-        : `${host} answered, but not over HTTPS. A server on another computer must offer HTTPS — check the address and port with whoever runs it.`;
-      case 'not-dockvault': return "That address answers, but it isn't a DockVault server. Check the address with whoever runs it.";
-      case 'redirected': return 'That address redirects somewhere else. Enter the address it lands on.';
-      default: return "Couldn't check that server.";
+      case 'tls-not-offered':
+        return outcome.loopback
+          ? `${host} answered, but not over HTTPS. If it's a test server on this computer that uses plain HTTP, ${typeof outcome.plainHttpAddress === 'string' && outcome.plainHttpAddress ? `enter ${outcome.plainHttpAddress}` : 'enter its address with http:// and the port'}.`
+          : `${host} answered, but not over HTTPS. A server on another computer must offer HTTPS — check the address and port with whoever runs it.`;
+      case 'not-dockvault':
+        return "That address answers, but it isn't a DockVault server. Check the address with whoever runs it.";
+      case 'redirected':
+        return 'That address redirects somewhere else. Enter the address it lands on.';
+      default:
+        return "Couldn't check that server.";
     }
   }
 
   function sftpSentence(leg: SftpCheck) {
     const at = endpointText(leg);
     switch (leg && leg.kind) {
-      case 'ok': return `Reachable at ${at}, and it answered as an SFTP server.`;
-      case 'not-needed': return "Not needed — this server doesn't sync folders, so this address is set aside.";
-      case 'empty': return 'Enter the file transfer address (SFTP).';
-      case 'malformed': return 'Enter a host and port, for example vault.example.com:2322.';
-      case 'unreachable': return `Couldn't reach ${at}. Check the address and the port — ask whoever runs your server which port SFTP is on.`;
-      case 'not-ssh': return `${at} answers, but not as an SFTP server — usually the wrong port. Try the port whoever runs your server gave you (often 2322).`;
-      case 'ssh-unsupported': return `${at} is an SSH server, but not one DockVault can use. Check the port; if it's right, ask whoever runs your server.`;
-      case 'host-key-unverified': return `${at} presented a host key it couldn't prove it owns, so DockVault won't use it. Check the address; if it's right, ask whoever runs your server — something between you and the server may be interfering.`;
-      default: return `Couldn't check ${at}.`;
+      case 'ok':
+        return `Reachable at ${at}, and it answered as an SFTP server.`;
+      case 'not-needed':
+        return "Not needed — this server doesn't sync folders, so this address is set aside.";
+      case 'empty':
+        return 'Enter the file transfer address (SFTP).';
+      case 'malformed':
+        return 'Enter a host and port, for example vault.example.com:2322.';
+      case 'unreachable':
+        return `Couldn't reach ${at}. Check the address and the port — ask whoever runs your server which port SFTP is on.`;
+      case 'not-ssh':
+        return `${at} answers, but not as an SFTP server — usually the wrong port. Try the port whoever runs your server gave you (often 2322).`;
+      case 'ssh-unsupported':
+        return `${at} is an SSH server, but not one DockVault can use. Check the port; if it's right, ask whoever runs your server.`;
+      case 'host-key-unverified':
+        return `${at} presented a host key it couldn't prove it owns, so DockVault won't use it. Check the address; if it's right, ask whoever runs your server — something between you and the server may be interfering.`;
+      default:
+        return `Couldn't check ${at}.`;
     }
   }
 
   function syncSentence(kind: SyncSupport['kind']) {
     switch (kind) {
-      case 'supported': return 'This server can sync folders from this computer. Nothing is syncing yet — you can set that up later from the DockVault tray menu.';
-      case 'unsupported': return "This server doesn't support syncing folders from this computer. You can still sign in and use your files in the app.";
-      case 'unknown': return "Couldn't tell whether this server supports syncing folders from this computer, so the file transfer address must check out before you connect. If it can't, ask whoever runs your server.";
-      default: return '';
+      case 'supported':
+        return 'This server can sync folders from this computer. Nothing is syncing yet — you can set that up later from the DockVault tray menu.';
+      case 'unsupported':
+        return "This server doesn't support syncing folders from this computer. You can still sign in and use your files in the app.";
+      case 'unknown':
+        return "Couldn't tell whether this server supports syncing folders from this computer, so the file transfer address must check out before you connect. If it can't, ask whoever runs your server.";
+      default:
+        return '';
     }
   }
 
   function renderLights(verify: ServerCheck | null | undefined) {
-    if (!verify) { lights.hidden = true; markFields(false, false); return; }
+    if (!verify) {
+      lights.hidden = true;
+      markFields(false, false);
+      return;
+    }
     lights.hidden = false;
     const api = verify.api || {};
     const apiGreen = api.kind === 'ok' || api.kind === 'degraded';
     setLight(lightApi, apiWhat, apiGreen ? 'ok' : 'bad', apiSentence(api));
     const sftp = verify.sftp || {};
-    const sftpState = sftp.kind === 'ok' ? 'ok' : (sftp.kind === 'not-needed' ? 'skip' : 'bad');
+    const sftpState = sftp.kind === 'ok' ? 'ok' : sftp.kind === 'not-needed' ? 'skip' : 'bad';
     setLight(lightSftp, sftpWhat, sftpState, sftpSentence(sftp));
     markFields(!apiGreen, sftpState === 'bad');
-    if (sftp.kind === 'ok' && sftp.fingerprint) { sftpFp.textContent = `Host key fingerprint ${sftp.fingerprint}`; sftpFp.hidden = false; }
-    else { sftpFp.textContent = ''; sftpFp.hidden = true; }
+    if (sftp.kind === 'ok' && sftp.fingerprint) {
+      sftpFp.textContent = `Host key fingerprint ${sftp.fingerprint}`;
+      sftpFp.hidden = false;
+    } else {
+      sftpFp.textContent = '';
+      sftpFp.hidden = true;
+    }
     const sync = (verify.sync && verify.sync.kind) || 'not-checked';
     const sentence = syncSentence(sync);
     syncLine.textContent = sentence;
     syncLine.hidden = !sentence;
-    if (sync === 'supported') delete syncLine.dataset.tone; else syncLine.dataset.tone = 'no';
+    if (sync === 'supported') delete syncLine.dataset.tone;
+    else syncLine.dataset.tone = 'no';
   }
 
   function showChecking() {
     lights.hidden = false;
     setLight(lightApi, apiWhat, 'checking', 'Checking…');
     setLight(lightSftp, sftpWhat, 'checking', 'Checking…');
-    sftpFp.hidden = true; syncLine.hidden = true;
+    sftpFp.hidden = true;
+    syncLine.hidden = true;
   }
 
   // "Connected", and unmissably so when a redirect changed the server the person typed.
@@ -229,50 +300,68 @@
     switch (outcome.kind) {
       case 'http-refused':
         say('DockVault connects over https only. Change http:// to https://.', 'error');
-        setButton('Check', true); break;
+        setButton('Check', true);
+        break;
       case 'malformed':
         say("That doesn't look like a server address.", 'error');
-        setButton('Check', true); break;
+        setButton('Check', true);
+        break;
       case 'empty':
-        say('', null); setButton('Check', false); break;
+        say('', null);
+        setButton('Check', false);
+        break;
       case 'unreachable':
       case 'tls-untrusted':
       case 'tls-not-offered':
       case 'not-dockvault':
       case 'redirected':
         say('', null);
-        setButton('Check again', true); break;
+        setButton('Check again', true);
+        break;
       case 'not-verified':
         say("Not connected: the file transfer address didn't check out.", 'error');
-        setButton('Check again', true); break;
+        setButton('Check again', true);
+        break;
       case 'needs-confirm':
         // The check passed; only the confirmation is missing, so the button stays Connect.
         needsConfirm = true;
         confirmBox.hidden = false;
-        confirmText.textContent = "Your saved server setting couldn't be read. Connecting will replace it.";
-        say('', null); setButton('Connect', replace.checked); break;
+        confirmText.textContent =
+          "Your saved server setting couldn't be read. Connecting will replace it.";
+        say('', null);
+        setButton('Connect', replace.checked);
+        break;
       case 'degraded':
-        say(`${connectedLine(outcome)} Your server is running but reports a problem — signing in may still work.`, 'note');
-        setButton('Connected', false); break;
+        say(
+          `${connectedLine(outcome)} Your server is running but reports a problem — signing in may still work.`,
+          'note',
+        );
+        setButton('Connected', false);
+        break;
       case 'ok':
         say(connectedLine(outcome), 'ok');
-        setButton('Connected', false); break;
+        setButton('Connected', false);
+        break;
       case 'save-failed':
         // Likewise: verified, but the setting could not be written; Connect tries the write again.
         say("Couldn't save the server setting on this computer. Try again.", 'error');
-        setButton('Connect', true); break;
+        setButton('Connect', true);
+        break;
       case 'refused':
       case 'not-allowed':
         // A server is already saved and no change was asked for from the tray: nothing is written.
         say('This screen is unavailable.', 'error');
-        setButton('Check', false); break;
+        setButton('Check', false);
+        break;
       default:
         say("Couldn't check that server. Try again.", 'error');
         setButton('Check again', true);
     }
   }
 
-  function fieldsNow() { return `${field.value.trim()}\n${sftpField.value.trim()}`; }
+  function fieldsNow() {
+    return `${field.value.trim()}\n${sftpField.value.trim()}`;
+  }
 
   async function check() {
     if (busy || !api) return;
@@ -283,21 +372,45 @@
     showChecking();
     setButton('Checking…', false);
     let verify: ServerCheck | null;
-    try { verify = await api.check(field.value.trim(), sftpField.value.trim()); } catch { verify = null; }
+    try {
+      verify = await api.check(field.value.trim(), sftpField.value.trim());
+    } catch {
+      verify = null;
+    }
     busy = false;
     // Typed while the check ran: the verdict is for addresses no longer on screen, so it is dropped.
-    if (fieldsNow() !== checkedFields) { renderLights(null); setButton('Check', true); refreshButton(); return; }
-    if (!verify) { renderLights(null); say("Couldn't check that server. Try again.", 'error'); setButton('Check again', true); return; }
+    if (fieldsNow() !== checkedFields) {
+      renderLights(null);
+      setButton('Check', true);
+      refreshButton();
+      return;
+    }
+    if (!verify) {
+      renderLights(null);
+      say("Couldn't check that server. Try again.", 'error');
+      setButton('Check again', true);
+      return;
+    }
     renderLights(verify);
     verified = verify.proceed === true;
     verifiedAt = Date.now();
     if (verified) {
       const setAside = verify.sftp && verify.sftp.kind !== 'ok';
-      say(setAside ? 'Your server checks out. Connect to continue.' : 'Both addresses check out. Connect to continue.', 'ok');
+      say(
+        setAside
+          ? 'Your server checks out. Connect to continue.'
+          : 'Both addresses check out. Connect to continue.',
+        'ok',
+      );
       setButton('Connect', !needsConfirm || replace.checked);
     } else {
       const apiGreen = verify.api && (verify.api.kind === 'ok' || verify.api.kind === 'degraded');
-      say(apiGreen ? 'Fix the file transfer address, then check again.' : 'Fix the server address, then check again.', 'error');
+      say(
+        apiGreen
+          ? 'Fix the file transfer address, then check again.'
+          : 'Fix the server address, then check again.',
+        'error',
+      );
       setButton('Check again', true);
       (apiGreen ? sftpField : field).focus();
     }
@@ -309,8 +422,13 @@
     say('Connecting…', 'note');
     setButton('Connecting…', false);
     let outcome: ConnectOutcome;
-    try { outcome = await api.connect(field.value.trim(), sftpField.value.trim(), { replaceUnreadable: needsConfirm && replace.checked }); }
-    catch { outcome = { kind: 'failed' }; }
+    try {
+      outcome = await api.connect(field.value.trim(), sftpField.value.trim(), {
+        replaceUnreadable: needsConfirm && replace.checked,
+      });
+    } catch {
+      outcome = { kind: 'failed' };
+    }
     busy = false;
     if (outcome && (outcome.kind === 'ok' || outcome.kind === 'degraded')) {
       // Main is loading the sign-in page from the new server now; leave the confirmation on screen.
@@ -327,7 +445,8 @@
     if (busy || !api) return;
     if (!field.value.trim()) return;
     if (verified && Date.now() - verifiedAt < SETTLE_MS) return;
-    if (verified) void connect(); else void check();
+    if (verified) void connect();
+    else void check();
   }
 
   function edited() {
@@ -341,16 +460,27 @@
   }
 
   async function start() {
-    if (!api) { say('This screen is unavailable.', 'error'); return; }
+    if (!api) {
+      say('This screen is unavailable.', 'error');
+      return;
+    }
     let state: ServerState | null;
-    try { state = await api.state(); } catch { state = null; }
+    try {
+      state = await api.state();
+    } catch {
+      state = null;
+    }
     if (state && state.mode === 'change') {
       title.textContent = 'Change your DockVault server';
-      intro.textContent = 'Enter the addresses of the server to use from now on. Both are checked before anything changes.';
+      intro.textContent =
+        'Enter the addresses of the server to use from now on. Both are checked before anything changes.';
       if (state.host) field.value = state.host;
       // The previous server's SFTP address is a starting point, not a decision: it follows the server
       // host as soon as a different one is typed, exactly like a suggestion would.
-      if (state.sftp) { sftpField.value = state.sftp; suggestedHost = splitSftpField().host; }
+      if (state.sftp) {
+        sftpField.value = state.sftp;
+        suggestedHost = splitSftpField().host;
+      }
     }
     if (!sftpField.value) suggestSftp();
     if (state && state.status === 'unreadable') render({ kind: 'needs-confirm' });
@@ -359,7 +489,10 @@
     if (field.value) field.select();
   }
 
-  field.addEventListener('input', () => { suggestSftp(); edited(); });
+  field.addEventListener('input', () => {
+    suggestSftp();
+    edited();
+  });
   sftpField.addEventListener('input', () => {
     // A host the person typed themselves is theirs; a suggestion left in place still follows the server.
     if (splitSftpField().host !== suggestedHost) suggestedHost = null;

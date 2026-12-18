@@ -23,33 +23,67 @@ const { fetchStandardVaults } = require('../../../built/main/sync/sync-vaults');
 
 const dir = process.env.DV_TLS_DIR;
 const out = {};
-const watchdog = setTimeout(() => { out.fatal = 'watchdog-timeout'; finish(3); }, 60000);
-function finish(code) { clearTimeout(watchdog); process.stdout.write(`TLS TRUST CHECK ${JSON.stringify(out)}\n`); app.exit(code); }
+const watchdog = setTimeout(() => {
+  out.fatal = 'watchdog-timeout';
+  finish(3);
+}, 60000);
+function finish(code) {
+  clearTimeout(watchdog);
+  process.stdout.write(`TLS TRUST CHECK ${JSON.stringify(out)}\n`);
+  app.exit(code);
+}
 
-app.whenReady().then(async () => {
-  if (!dir) { out.fatal = 'DV_TLS_DIR not set'; return finish(2); }
-  const srv = https.createServer({ cert: fs.readFileSync(path.join(dir, 'leaf.crt')), key: fs.readFileSync(path.join(dir, 'leaf.key')) }, (req, res) => {
-    res.setHeader('Content-Type', 'application/json');
-    if (req.url === '/health') return res.end(JSON.stringify({ status: 'healthy', database: 'connected' }));
-    if (req.url === '/vaults') {
-      if (req.headers.authorization !== 'Bearer check-token') { res.statusCode = 401; return res.end('{}'); }
-      return res.end(JSON.stringify([{ id: 'v1', name: 'Docs', vault_type: 'standard' }]));
+app
+  .whenReady()
+  .then(async () => {
+    if (!dir) {
+      out.fatal = 'DV_TLS_DIR not set';
+      return finish(2);
     }
-    res.statusCode = 404; res.end('{}');
+    const srv = https.createServer(
+      {
+        cert: fs.readFileSync(path.join(dir, 'leaf.crt')),
+        key: fs.readFileSync(path.join(dir, 'leaf.key')),
+      },
+      (req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        if (req.url === '/health')
+          return res.end(JSON.stringify({ status: 'healthy', database: 'connected' }));
+        if (req.url === '/vaults') {
+          if (req.headers.authorization !== 'Bearer check-token') {
+            res.statusCode = 401;
+            return res.end('{}');
+          }
+          return res.end(JSON.stringify([{ id: 'v1', name: 'Docs', vault_type: 'standard' }]));
+        }
+        res.statusCode = 404;
+        res.end('{}');
+      },
+    );
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const origin = `https://127.0.0.1:${srv.address().port}`;
+    const httpJson = createHttpJson(net);
+    try {
+      out.probe = (await probeServer(origin, { httpJson })).kind;
+    } catch (e) {
+      out.probe = 'threw:' + String(e && e.message).slice(0, 80);
+    }
+    try {
+      const r = await fetchStandardVaults(
+        { serverOrigin: origin, sessionToken: 'check-token' },
+        httpJson,
+      );
+      out.vaults = Array.isArray(r && r.vaults)
+        ? r.vaults.length
+        : 'shape:' + JSON.stringify(r).slice(0, 60);
+    } catch (e) {
+      const m = String((e && e.message) || e);
+      out.vaults = /ERR_CERT|CERT_|ERR_SSL/.test(m) ? 'refused-cert' : 'failed:' + m.slice(0, 80);
+    }
+    srv.close();
+    finish(0);
+  })
+  .catch((e) => {
+    out.fatal = String((e && e.stack) || e).slice(0, 300);
+    finish(2);
   });
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const origin = `https://127.0.0.1:${srv.address().port}`;
-  const httpJson = createHttpJson(net);
-  try {
-    out.probe = (await probeServer(origin, { httpJson })).kind;
-  } catch (e) { out.probe = 'threw:' + String(e && e.message).slice(0, 80); }
-  try {
-    const r = await fetchStandardVaults({ serverOrigin: origin, sessionToken: 'check-token' }, httpJson);
-    out.vaults = Array.isArray(r && r.vaults) ? r.vaults.length : 'shape:' + JSON.stringify(r).slice(0, 60);
-  } catch (e) {
-    const m = String((e && e.message) || e);
-    out.vaults = /ERR_CERT|CERT_|ERR_SSL/.test(m) ? 'refused-cert' : 'failed:' + m.slice(0, 80);
-  }
-  srv.close();
-  finish(0);
-}).catch((e) => { out.fatal = String((e && e.stack) || e).slice(0, 300); finish(2); });

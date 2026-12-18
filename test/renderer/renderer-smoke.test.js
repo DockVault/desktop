@@ -32,19 +32,60 @@ function stubDom() {
   const makeNode = () => {
     const node = {
       children: [],
-      style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-      textContent: '', innerText: '', value: '', disabled: false, hidden: false, type: '',
-      appendChild(c) { this.children.push(c); this.firstChild = this.children[0]; return c; },
-      removeChild(c) { this.children = this.children.filter((x) => x !== c); this.firstChild = this.children[0]; return c; },
-      insertBefore(c) { this.children.unshift(c); this.firstChild = this.children[0]; return c; },
-      replaceChildren(...c) { this.children = c; this.firstChild = this.children[0] || null; },
-      append(...c) { this.children.push(...c); this.firstChild = this.children[0]; },
-      prepend(...c) { this.children.unshift(...c); this.firstChild = this.children[0]; },
-      setAttribute() {}, removeAttribute() {}, getAttribute: () => null, hasAttribute: () => false,
-      addEventListener() {}, removeEventListener() {}, focus() {}, blur() {}, click() {}, remove() {},
-      querySelector: () => makeNode(), querySelectorAll: () => [],
-      closest: () => null, contains: () => false, scrollIntoView() {},
-      get firstElementChild() { return this.children[0] || null; },
+      style: {},
+      dataset: {},
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      textContent: '',
+      innerText: '',
+      value: '',
+      disabled: false,
+      hidden: false,
+      type: '',
+      appendChild(c) {
+        this.children.push(c);
+        this.firstChild = this.children[0];
+        return c;
+      },
+      removeChild(c) {
+        this.children = this.children.filter((x) => x !== c);
+        this.firstChild = this.children[0];
+        return c;
+      },
+      insertBefore(c) {
+        this.children.unshift(c);
+        this.firstChild = this.children[0];
+        return c;
+      },
+      replaceChildren(...c) {
+        this.children = c;
+        this.firstChild = this.children[0] || null;
+      },
+      append(...c) {
+        this.children.push(...c);
+        this.firstChild = this.children[0];
+      },
+      prepend(...c) {
+        this.children.unshift(...c);
+        this.firstChild = this.children[0];
+      },
+      setAttribute() {},
+      removeAttribute() {},
+      getAttribute: () => null,
+      hasAttribute: () => false,
+      addEventListener() {},
+      removeEventListener() {},
+      focus() {},
+      blur() {},
+      click() {},
+      remove() {},
+      querySelector: () => makeNode(),
+      querySelectorAll: () => [],
+      closest: () => null,
+      contains: () => false,
+      scrollIntoView() {},
+      get firstElementChild() {
+        return this.children[0] || null;
+      },
     };
     node.firstChild = null;
     return node;
@@ -55,7 +96,8 @@ function stubDom() {
     createTextNode: () => makeNode(),
     querySelector: () => makeNode(),
     querySelectorAll: () => [],
-    addEventListener() {}, removeEventListener() {},
+    addEventListener() {},
+    removeEventListener() {},
     body: makeNode(),
     documentElement: makeNode(),
     activeElement: makeNode(),
@@ -68,25 +110,64 @@ function stubDom() {
 function stubApi() {
   const checks = [{ id: 'server-connection', title: 'Cannot connect to the server' }];
   const picture = {
-    id: 'server-connection', title: 'Cannot connect to the server', intro: 'x',
+    id: 'server-connection',
+    title: 'Cannot connect to the server',
+    intro: 'x',
     facts: [{ label: 'Server address', value: 'vault.example.com:443', mono: true }],
-    legs: [{ id: 'api', label: 'Server' }], canProbe: true, note: '',
+    legs: [{ id: 'api', label: 'Server' }],
+    canProbe: true,
+    note: '',
     action: { kind: 'change-server', label: 'Change server…' },
   };
   const probe = {
-    id: 'server-connection', ran: true,
+    id: 'server-connection',
+    ran: true,
     legs: [{ id: 'api', label: 'Server', state: 'ok', text: 'fine', detail: '' }],
-    notes: [], verdict: { state: 'ok', text: 'fine' }, at: Date.now(),
+    notes: [],
+    verdict: { state: 'ok', text: 'fine' },
+    at: Date.now(),
   };
   const noop = async () => null;
   return {
     app: { info: async () => ({ version: '0.1.0' }), onDeepLink: () => () => {} },
-    server: { state: async () => ({ status: 'ok', origin: 'https://vault.example.com' }), verify: noop, save: noop, close: noop },
-    sync: { status: async () => ({ state: 'up-to-date', label: 'Up to date', vaults: [] }), onStatus: () => () => {} },
-    wizard: { question: noop, answer: noop, cancel: noop, close: noop, openApp: noop, onQuestion: () => () => {} },
-    manage: { model: async () => ({ kind: 'ok', computers: [], me: null }), act: noop, openSetup: noop, openStatus: noop, close: noop, onChanged: () => () => {} },
-    troubleshoot: { checks: async () => checks, describe: async () => picture, probe: async () => probe, openServerSetup: noop, relocateFolder: noop, close: noop },
-    status: { model: async () => ({ headline: 'Up to date', state: 'up-to-date', items: [], empty: true }), onChanged: () => () => {} },
+    server: {
+      state: async () => ({ status: 'ok', origin: 'https://vault.example.com' }),
+      verify: noop,
+      save: noop,
+      close: noop,
+    },
+    sync: {
+      status: async () => ({ state: 'up-to-date', label: 'Up to date', vaults: [] }),
+      onStatus: () => () => {},
+    },
+    wizard: {
+      question: noop,
+      answer: noop,
+      cancel: noop,
+      close: noop,
+      openApp: noop,
+      onQuestion: () => () => {},
+    },
+    manage: {
+      model: async () => ({ kind: 'ok', computers: [], me: null }),
+      act: noop,
+      openSetup: noop,
+      openStatus: noop,
+      close: noop,
+      onChanged: () => () => {},
+    },
+    troubleshoot: {
+      checks: async () => checks,
+      describe: async () => picture,
+      probe: async () => probe,
+      openServerSetup: noop,
+      relocateFolder: noop,
+      close: noop,
+    },
+    status: {
+      model: async () => ({ headline: 'Up to date', state: 'up-to-date', items: [], empty: true }),
+      onChanged: () => () => {},
+    },
   };
 }
 
@@ -97,15 +178,49 @@ async function firstPaint(file) {
   const thrown = [];
   const sandbox = {
     document: stubDom(),
-    window: { dockvault: stubApi(), addEventListener() {}, removeEventListener() {}, close() {}, location: { href: '' } },
+    window: {
+      dockvault: stubApi(),
+      addEventListener() {},
+      removeEventListener() {},
+      close() {},
+      location: { href: '' },
+    },
     console: { log() {}, warn() {}, error() {} },
-    setTimeout: (fn, ms) => setTimeout(() => { try { fn(); } catch (e) { thrown.push(e); } }, Math.min(ms || 0, 1)),
+    setTimeout: (fn, ms) =>
+      setTimeout(
+        () => {
+          try {
+            fn();
+          } catch (e) {
+            thrown.push(e);
+          }
+        },
+        Math.min(ms || 0, 1),
+      ),
     clearTimeout,
-    setInterval: () => 0,     // a page's polling loop is not this test's business
+    setInterval: () => 0, // a page's polling loop is not this test's business
     clearInterval: () => {},
     queueMicrotask,
-    Promise, Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp, Error, Map, Set, Intl,
-    URL, encodeURIComponent, decodeURIComponent, isNaN, parseInt, parseFloat,
+    Promise,
+    Date,
+    Math,
+    JSON,
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    Map,
+    Set,
+    Intl,
+    URL,
+    encodeURIComponent,
+    decodeURIComponent,
+    isNaN,
+    parseInt,
+    parseFloat,
   };
   sandbox.globalThis = sandbox;
   sandbox.window.document = sandbox.document;
@@ -132,8 +247,11 @@ for (const page of PAGES) {
     const thrown = await firstPaint(page);
     const first = thrown[0];
     assert.equal(
-      thrown.length, 0,
-      first ? `${page} threw during its first paint: ${first && first.stack ? first.stack.split('\n').slice(0, 3).join(' | ') : first}` : '',
+      thrown.length,
+      0,
+      first
+        ? `${page} threw during its first paint: ${first && first.stack ? first.stack.split('\n').slice(0, 3).join(' | ') : first}`
+        : '',
     );
   });
 }

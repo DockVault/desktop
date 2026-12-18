@@ -32,7 +32,10 @@ function bodyOf(name) {
   let depth = 0;
   for (let i = main.indexOf('{', start); i < main.length; i += 1) {
     if (main[i] === '{') depth += 1;
-    else if (main[i] === '}') { depth -= 1; if (depth === 0) return main.slice(start, i + 1); }
+    else if (main[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return main.slice(start, i + 1);
+    }
   }
   throw new Error(`${name} is not closed`);
 }
@@ -40,11 +43,18 @@ function bodyOf(name) {
 test('signing in updates the snapshot, not only the file on disk', () => {
   const capture = bodyOf('captureSession');
   // The sign-in branch sets it...
-  assert.match(capture, /if \(signedIn\) \{[\s\S]*?sessionBundle = bundle;[\s\S]*?\} else \{/,
-    'the sign-in branch assigns the in-memory snapshot');
+  assert.match(
+    capture,
+    /if \(signedIn\) \{[\s\S]*?sessionBundle = bundle;[\s\S]*?\} else \{/,
+    'the sign-in branch assigns the in-memory snapshot',
+  );
   // ...and the sign-out branch still clears it. The pair is the property; one without the other is
   // how this went wrong in the first place.
-  assert.match(capture, /\} else \{[\s\S]*?sessionBundle = null;/, 'the sign-out branch still clears it');
+  assert.match(
+    capture,
+    /\} else \{[\s\S]*?sessionBundle = null;/,
+    'the sign-out branch still clears it',
+  );
   // Exactly one of each, so a later edit cannot leave two writers disagreeing.
   assert.equal((capture.match(/sessionBundle = bundle;/g) || []).length, 1);
   assert.equal((capture.match(/sessionBundle = null;/g) || []).length, 1);
@@ -69,11 +79,15 @@ test('a window that gates on the session asks for it before it opens, not up to 
   // to reach the page must leave the window opening on a stale answer rather than not opening.
   const helper = bodyOf('refreshSessionBeforeOpening');
   assert.match(helper, /await captureSession\(\)/);
-  assert.match(helper, /catch/, 'best-effort: a window must still open if the page cannot be asked');
+  assert.match(
+    helper,
+    /catch/,
+    'best-effort: a window must still open if the page cannot be asked',
+  );
 });
 
 test('the poll is still there, because this replaces nothing', () => {
   // The on-demand read is an addition. The background poll still has to run, or a session that
   // changes while no window is being opened would never be noticed at all.
-  assert.match(main, /setInterval\(\(\) => \{ void captureSession\(\); \}, 30000\)/);
+  assert.match(main, /setInterval\(\(\) => \{\s*void captureSession\(\);\s*\}, 30000\)/);
 });

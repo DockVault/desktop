@@ -51,8 +51,7 @@ export interface RefreshDeps {
 }
 
 export type RefreshResult =
-  | { ok: true; epoch: number; rotatedAt: string }
-  | { ok: false; reason: string; rotated?: boolean };
+  { ok: true; epoch: number; rotatedAt: string } | { ok: false; reason: string; rotated?: boolean };
 
 // How long a stored identity may stand before it is rotated. A proactive, online-only action: a
 // computer that is offline past this simply rotates on its next online tick.
@@ -63,8 +62,20 @@ const ROTATE_AFTER_MS = 24 * 60 * 60 * 1000;
 // timeout after connecting, an unrecognised code — is ambiguous (the request may have landed and the
 // answer been lost) and keeps the mark: a needless "set up again" beats a replay that suspends the device.
 const NEVER_SENT_CODES = new Set([
-  'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL', 'ENETUNREACH', 'EHOSTUNREACH', 'EADDRNOTAVAIL', 'ENETDOWN', // Node's transport
-  'ERR_CONNECTION_REFUSED', 'ERR_NAME_NOT_RESOLVED', 'ERR_NAME_RESOLUTION_FAILED', 'ERR_ADDRESS_UNREACHABLE', 'ERR_NETWORK_UNREACHABLE', 'ERR_INTERNET_DISCONNECTED', // Chromium's
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EAI_FAIL',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'EADDRNOTAVAIL',
+  'ENETDOWN', // Node's transport
+  'ERR_CONNECTION_REFUSED',
+  'ERR_NAME_NOT_RESOLVED',
+  'ERR_NAME_RESOLUTION_FAILED',
+  'ERR_ADDRESS_UNREACHABLE',
+  'ERR_NETWORK_UNREACHABLE',
+  'ERR_INTERNET_DISCONNECTED', // Chromium's
 ]);
 // Deliberately NOT above, from either layer: a reset, any timeout, an empty response, a closed connection — each can
 // happen after the request bytes left, so the server may have rotated. They keep the mark.
@@ -74,7 +85,11 @@ const NEVER_SENT_CODES = new Set([
  * 'ok' identity is ever due; one whose write time is unknown or unreadable is due (it is rotated onto a
  * known footing), otherwise due once ROTATE_AFTER_MS has passed since it was written.
  */
-function isRotationDue(read: { status?: string; rotatedAt?: unknown } | null | undefined, nowMs: number, afterMs = ROTATE_AFTER_MS): boolean {
+function isRotationDue(
+  read: { status?: string; rotatedAt?: unknown } | null | undefined,
+  nowMs: number,
+  afterMs = ROTATE_AFTER_MS,
+): boolean {
   if (!read || read.status !== 'ok') return false;
   const t = typeof read.rotatedAt === 'string' ? Date.parse(read.rotatedAt) : NaN;
   if (!Number.isFinite(t)) return true;
@@ -87,9 +102,15 @@ function isRotationDue(read: { status?: string; rotatedAt?: unknown } | null | u
  * store failed, or the answer carried no usable secret). Presenting the held secret past the grace window
  * would suspend the device, so the caller stops presenting it and routes to setting the computer up again.
  */
-function identityIsStaleAfter(result: { ok?: boolean; reason?: string } | null | undefined): boolean {
+function identityIsStaleAfter(
+  result: { ok?: boolean; reason?: string } | null | undefined,
+): boolean {
   if (!result || result.ok) return false;
-  return result.reason === 'device-secret-stale' || result.reason === 'store-failed' || result.reason === 'refresh-malformed';
+  return (
+    result.reason === 'device-secret-stale' ||
+    result.reason === 'store-failed' ||
+    result.reason === 'refresh-malformed'
+  );
 }
 
 /**
@@ -110,10 +131,19 @@ function identityIsStaleAfter(result: { ok?: boolean; reason?: string } | null |
  * @param {number} blobEpoch  the epoch stored in the local blob
  * @returns {'clear'|'stale'|'revoked'|'keep'}
  */
-function reconcileRotationMarker(row: { found?: boolean; isActive?: boolean; epoch?: unknown } | null | undefined, blobEpoch: unknown): 'revoked' | 'keep' | 'clear' | 'stale' {
+function reconcileRotationMarker(
+  row: { found?: boolean; isActive?: boolean; epoch?: unknown } | null | undefined,
+  blobEpoch: unknown,
+): 'revoked' | 'keep' | 'clear' | 'stale' {
   if (!row || row.found !== true) return 'revoked';
   if (row.isActive === false) return 'revoked';
-  if (typeof row.epoch !== 'number' || !Number.isInteger(row.epoch) || typeof blobEpoch !== 'number' || !Number.isInteger(blobEpoch)) return 'keep';
+  if (
+    typeof row.epoch !== 'number' ||
+    !Number.isInteger(row.epoch) ||
+    typeof blobEpoch !== 'number' ||
+    !Number.isInteger(blobEpoch)
+  )
+    return 'keep';
   if (row.epoch === blobEpoch) return 'clear';
   if (row.epoch > blobEpoch) return 'stale';
   return 'keep';
@@ -130,63 +160,123 @@ function reconcileRotationMarker(row: { found?: boolean; isActive?: boolean; epo
  *   2xx without a usable secret; 'store-failed' (with rotated:true) when the server rotated but the
  *   local store could not be written.
  */
-async function refreshDeviceSecret({ serverOrigin, dir, safeStorage, now }: { serverOrigin: string; dir: string; safeStorage?: SafeStorageLike | null | undefined; now?: (() => number) | undefined } = {} as { serverOrigin: string; dir: string }, deps: RefreshDeps = {} as RefreshDeps): Promise<RefreshResult> {
+async function refreshDeviceSecret(
+  {
+    serverOrigin,
+    dir,
+    safeStorage,
+    now,
+  }: {
+    serverOrigin: string;
+    dir: string;
+    safeStorage?: SafeStorageLike | null | undefined;
+    now?: (() => number) | undefined;
+  } = {} as { serverOrigin: string; dir: string },
+  deps: RefreshDeps = {} as RefreshDeps,
+): Promise<RefreshResult> {
   const store = deps.store || defaultStore;
   const clock = typeof now === 'function' ? now : () => Date.now();
   let read: Partial<DeviceSecretRead> & { status: DeviceSecretStatus };
-  try { read = store.readDeviceSecret(safeStorage, dir, serverOrigin); } catch { read = { status: 'unreadable' }; }
-  if (!read || read.status !== 'ok') return { ok: false, reason: (read && read.status) || 'unreadable' };
+  try {
+    read = store.readDeviceSecret(safeStorage, dir, serverOrigin);
+  } catch {
+    read = { status: 'unreadable' };
+  }
+  if (!read || read.status !== 'ok')
+    return { ok: false, reason: (read && read.status) || 'unreadable' };
   const boundOrigin = canonicalOrigin(read.serverOrigin); // the binding travels from the blob, never from the caller
   const deviceId = read.deviceId;
   // Everything the later store needs is checked BEFORE the irreversible request: a rotation whose answer
   // could not be stored would leave this side holding a retired secret.
-  if (boundOrigin === null || typeof deviceId !== 'string' || !deviceId) { if (read.secret) store.zeroizeSecret(read.secret); read.secret = null; return { ok: false, reason: 'unreadable' }; }
-  const epochBefore = typeof read.epoch === 'number' && Number.isInteger(read.epoch) ? read.epoch : 1;
-  let current: string | Buffer | null | undefined = read.secret; read.secret = null;
+  if (boundOrigin === null || typeof deviceId !== 'string' || !deviceId) {
+    if (read.secret) store.zeroizeSecret(read.secret);
+    read.secret = null;
+    return { ok: false, reason: 'unreadable' };
+  }
+  const epochBefore =
+    typeof read.epoch === 'number' && Number.isInteger(read.epoch) ? read.epoch : 1;
+  let current: string | Buffer | null | undefined = read.secret;
+  read.secret = null;
   // Cover the request-to-store window before anything irreversible happens. If the mark cannot be written the
   // window would be unprotected, so do not rotate now (the next look tries again).
-  if (typeof store.markDeviceSecretRotating === 'function' && !store.markDeviceSecretRotating(dir)) {
+  if (
+    typeof store.markDeviceSecretRotating === 'function' &&
+    !store.markDeviceSecretRotating(dir)
+  ) {
+    store.zeroizeSecret(current);
     // eslint-disable-next-line no-useless-assignment -- drops the reference to the secret on purpose
-    store.zeroizeSecret(current); current = null;
+    current = null;
     return { ok: false, reason: 'rotation-unprotected' };
   }
   let body: unknown;
   try {
-    body = await deviceRequest({ serverOrigin, deviceSecret: current, route: 'refresh' }, deps.fetchFn);
+    body = await deviceRequest(
+      { serverOrigin, deviceSecret: current, route: 'refresh' },
+      deps.fetchFn,
+    );
   } catch (e) {
     const err = e as { reason?: unknown; code?: unknown } | null | undefined;
-    const reason = (err && typeof err.reason === 'string' && err.reason) || 'device-request-refused';
+    const reason =
+      (err && typeof err.reason === 'string' && err.reason) || 'device-request-refused';
     // The in-flight mark can go when the server certainly did NOT rotate: a typed refusal (the server answered
     // without rotating), or a transport failure that never connected. A failing server, an unrecognised answer,
     // or a transport failure after connecting is ambiguous (the request may have landed): the mark stays, and
     // the identity reads stale until it is set up again — a replay past grace would be worse.
-    const neverSent = reason === 'network' && !!err && typeof err.code === 'string' && NEVER_SENT_CODES.has(err.code);
-    if (((KNOWN_REASONS as readonly string[]).includes(reason) || neverSent) && typeof store.clearDeviceSecretRotating === 'function') store.clearDeviceSecretRotating(dir);
+    const neverSent =
+      reason === 'network' &&
+      !!err &&
+      typeof err.code === 'string' &&
+      NEVER_SENT_CODES.has(err.code);
+    if (
+      ((KNOWN_REASONS as readonly string[]).includes(reason) || neverSent) &&
+      typeof store.clearDeviceSecretRotating === 'function'
+    )
+      store.clearDeviceSecretRotating(dir);
     return { ok: false, reason };
   } finally {
+    store.zeroizeSecret(current);
     // eslint-disable-next-line no-useless-assignment -- drops the reference to the secret on purpose
-    store.zeroizeSecret(current); current = null; // presented once; the store still holds it until the new one lands
+    current = null; // presented once; the store still holds it until the new one lands
   }
   const reply = body as { secret?: unknown; epoch?: unknown } | null | undefined;
   let next: unknown = reply && reply.secret;
   if (reply && typeof reply === 'object') reply.secret = null; // the only copy is the local alias below
   if (typeof next !== 'string' || !next) return { ok: false, reason: 'refresh-malformed' }; // a 2xx means the server rotated: the caller treats the held secret as stale
-  const epoch = typeof reply?.epoch === 'number' && Number.isInteger(reply.epoch) ? reply.epoch : epochBefore + 1;
+  const epoch =
+    typeof reply?.epoch === 'number' && Number.isInteger(reply.epoch)
+      ? reply.epoch
+      : epochBefore + 1;
   const rotatedAt = new Date(clock()).toISOString();
   let stored = false;
   try {
     for (let attempt = 0; attempt < 2 && !stored; attempt++) {
       try {
-        const r = store.storeDeviceSecret(safeStorage, dir, { deviceId, secret: next, epoch, serverOrigin: boundOrigin, rotatedAt });
+        const r = store.storeDeviceSecret(safeStorage, dir, {
+          deviceId,
+          secret: next,
+          epoch,
+          serverOrigin: boundOrigin,
+          rotatedAt,
+        });
         stored = !!(r && r.stored);
-      } catch { stored = false; }
+      } catch {
+        stored = false;
+      }
     }
   } finally {
+    store.zeroizeSecret(next);
     // eslint-disable-next-line no-useless-assignment -- drops the reference to the secret on purpose
-    store.zeroizeSecret(next); next = null;
+    next = null;
   }
   if (!stored) return { ok: false, reason: 'store-failed', rotated: true };
   return { ok: true, epoch, rotatedAt };
 }
 
-export { refreshDeviceSecret, isRotationDue, identityIsStaleAfter, reconcileRotationMarker, ROTATE_AFTER_MS, NEVER_SENT_CODES };
+export {
+  refreshDeviceSecret,
+  isRotationDue,
+  identityIsStaleAfter,
+  reconcileRotationMarker,
+  ROTATE_AFTER_MS,
+  NEVER_SENT_CODES,
+};

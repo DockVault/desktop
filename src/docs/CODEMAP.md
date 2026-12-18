@@ -109,39 +109,39 @@ The DockVault desktop client uses a **multi-context Electron architecture**:
 
 **Role**: Trusted Node.js environment, orchestration hub
 
-| Subdirectory | Responsibility | Files |
-|-------------|----------------|-------|
-| **Entry Point** | Boot sequence, IPC registration | `index.ts` |
-| **Core** | App identity, config, build metadata | `core/` (5 files) |
-| **Security** | Key management, CSP, lock state, secrets | `security/` (8 files) |
-| **Device** | Registration, grants, minting, rotation | `device/` (8 files) |
-| **Sync** | Scheduling, status, configuration, vaults | `sync/` (9 files) |
-| **Daemon** | Daemon supervision, scheduler I/O | `daemon/` (2 files) |
-| **Folder** | ACL enforcement, folder identity, watching | `folder/` (4 files) |
-| **Views** | Manage, status, troubleshoot, wizard views | `views/` (4 files) |
-| **Network** | Server config, probing, SFTP, HTTP | `network/` (6 files) |
-| **Utils** | Various helpers and utilities | `utils/` (13 files) |
+| Subdirectory    | Responsibility                             | Files                 |
+| --------------- | ------------------------------------------ | --------------------- |
+| **Entry Point** | Boot sequence, IPC registration            | `index.ts`            |
+| **Core**        | App identity, config, build metadata       | `core/` (5 files)     |
+| **Security**    | Key management, CSP, lock state, secrets   | `security/` (8 files) |
+| **Device**      | Registration, grants, minting, rotation    | `device/` (8 files)   |
+| **Sync**        | Scheduling, status, configuration, vaults  | `sync/` (9 files)     |
+| **Daemon**      | Daemon supervision, scheduler I/O          | `daemon/` (2 files)   |
+| **Folder**      | ACL enforcement, folder identity, watching | `folder/` (4 files)   |
+| **Views**       | Manage, status, troubleshoot, wizard views | `views/` (4 files)    |
+| **Network**     | Server config, probing, SFTP, HTTP         | `network/` (6 files)  |
+| **Utils**       | Various helpers and utilities              | `utils/` (13 files)   |
 
 ### 2. Preload Script (`src/preload/`)
 
 **Role**: Security boundary - exposes `window.dockvault` API to renderers
 
-| File | Purpose |
-|------|---------|
-| `index.ts` | ContextBridge API exposure |
+| File       | Purpose                              |
+| ---------- | ------------------------------------ |
+| `index.ts` | ContextBridge API exposure           |
 | `types.ts` | IPC types, event channel definitions |
 
 ### 3. Renderer Process (`src/renderer/`)
 
 **Role**: DOM rendering for main window - receives data via `window.dockvault`
 
-| File | Purpose |
-|------|---------|
-| `manage.ts` | Vault list, status bars, action buttons |
-| `status.ts` | Real-time sync progress |
-| `server-setup.ts` | Server/SFTP validation |
-| `sync-wizard.ts` | Setup wizard UI |
-| `troubleshoot.ts` | Diagnostic checks |
+| File              | Purpose                                 |
+| ----------------- | --------------------------------------- |
+| `manage.ts`       | Vault list, status bars, action buttons |
+| `status.ts`       | Real-time sync progress                 |
+| `server-setup.ts` | Server/SFTP validation                  |
+| `sync-wizard.ts`  | Setup wizard UI                         |
+| `troubleshoot.ts` | Diagnostic checks                       |
 
 ### 4. Web UI (`vendor/vault/static/`)
 
@@ -151,25 +151,25 @@ The DockVault desktop client uses a **multi-context Electron architecture**:
 
 **Role**: Background rclone sync execution
 
-| File | Purpose |
-|------|---------|
-| `index.ts` | Entry point, `runVaultSync()` dispatch |
-| `sync-engine.ts` | Core bidirectional sync |
-| `rclone-runner.ts` | Process execution, output bounding |
-| `resync-zeroloss.ts` | Zero-loss repair |
-| `bisync-outcome.ts` | Outcome classification |
-| `rclone-log.ts` | Log parsing |
-| `stats-parse.ts` | Progress parsing |
-| `ephemeral-config.ts` | Temp rclone config |
-| `resync-plan.ts` | Preservation planning |
-| `keepboth-name.ts` | Conflict naming |
+| File                  | Purpose                                |
+| --------------------- | -------------------------------------- |
+| `index.ts`            | Entry point, `runVaultSync()` dispatch |
+| `sync-engine.ts`      | Core bidirectional sync                |
+| `rclone-runner.ts`    | Process execution, output bounding     |
+| `resync-zeroloss.ts`  | Zero-loss repair                       |
+| `bisync-outcome.ts`   | Outcome classification                 |
+| `rclone-log.ts`       | Log parsing                            |
+| `stats-parse.ts`      | Progress parsing                       |
+| `ephemeral-config.ts` | Temp rclone config                     |
+| `resync-plan.ts`      | Preservation planning                  |
+| `keepboth-name.ts`    | Conflict naming                        |
 
 ### 6. Scripts (`src/scripts/`)
 
 **Role**: Utility scripts, cron jobs, helpers
 
-| File | Purpose |
-|------|---------|
+| File       | Purpose                 |
+| ---------- | ----------------------- |
 | `types.ts` | Script types with JSDoc |
 
 ---
@@ -178,15 +178,15 @@ The DockVault desktop client uses a **multi-context Electron architecture**:
 
 ### Channel Types
 
-| Channel | Direction | Purpose |
-|---------|-----------|---------|
-| `app:*` | Main → Renderer | App info, deep links |
-| `lockstate` | Main → Renderer | Lock/unlock state |
-| `server:*` | Main ↔ Renderer | Server configuration |
-| `status:*` | Main → Renderer | Sync status updates |
-| `wizard:*` | Main → Renderer | Setup wizard |
-| `manage:*` | Main → Renderer | Vault management |
-| `troubleshoot:*` | Main → Renderer | Diagnostics |
+| Channel          | Direction       | Purpose              |
+| ---------------- | --------------- | -------------------- |
+| `app:*`          | Main → Renderer | App info, deep links |
+| `lockstate`      | Main → Renderer | Lock/unlock state    |
+| `server:*`       | Main ↔ Renderer | Server configuration |
+| `status:*`       | Main → Renderer | Sync status updates  |
+| `wizard:*`       | Main → Renderer | Setup wizard         |
+| `manage:*`       | Main → Renderer | Vault management     |
+| `troubleshoot:*` | Main → Renderer | Diagnostics          |
 
 ---
 
@@ -194,16 +194,16 @@ The DockVault desktop client uses a **multi-context Electron architecture**:
 
 These modules are **shared utilities** used across multiple parts of the application:
 
-| Module | Purpose | Used By |
-|--------|---------|---------|
-| **`state-db.ts`** | Centralized state management | Main, Daemon, Web UI |
-| **`http-json.ts`** | HTTP/JSON helpers | Main, Daemon |
-| **`net-errors.ts`** | Network error classification | Main, Daemon |
-| **`csp.ts`** | Content Security Policy builder | Main, Renderer |
-| **`proxy.ts`** | Proxy configuration | Main |
-| **`folder-watch.ts`** | Filesystem watching | Main, Daemon |
-| **`run-state-snapshot.ts`** | Run state snapshots | Main |
-| **`device-http.ts`** | Device HTTP communication | Main (device operations) |
+| Module                      | Purpose                         | Used By                  |
+| --------------------------- | ------------------------------- | ------------------------ |
+| **`state-db.ts`**           | Centralized state management    | Main, Daemon, Web UI     |
+| **`http-json.ts`**          | HTTP/JSON helpers               | Main, Daemon             |
+| **`net-errors.ts`**         | Network error classification    | Main, Daemon             |
+| **`csp.ts`**                | Content Security Policy builder | Main, Renderer           |
+| **`proxy.ts`**              | Proxy configuration             | Main                     |
+| **`folder-watch.ts`**       | Filesystem watching             | Main, Daemon             |
+| **`run-state-snapshot.ts`** | Run state snapshots             | Main                     |
+| **`device-http.ts`**        | Device HTTP communication       | Main (device operations) |
 
 ---
 
@@ -332,15 +332,15 @@ src/
 
 ## Testing Strategy (With Proper Organization)
 
-| Layer | Test Approach | Test Location |
-|-------|---------------|---------------|
-| **Core** | Unit tests | `src/main/core/__tests__/` |
-| **Security** | Unit tests | `src/main/security/__tests__/` |
-| **Device** | Integration tests | `src/main/device/__tests__/` |
-| **Sync** | Integration tests | `src/main/sync/__tests__/` |
-| **Daemon** | E2E tests | `src/daemon/__tests__/` |
-| **Preload** | API tests | `src/preload/__tests__/` |
-| **Renderer** | Functional tests | `src/renderer/__tests__/` |
+| Layer        | Test Approach     | Test Location                  |
+| ------------ | ----------------- | ------------------------------ |
+| **Core**     | Unit tests        | `src/main/core/__tests__/`     |
+| **Security** | Unit tests        | `src/main/security/__tests__/` |
+| **Device**   | Integration tests | `src/main/device/__tests__/`   |
+| **Sync**     | Integration tests | `src/main/sync/__tests__/`     |
+| **Daemon**   | E2E tests         | `src/daemon/__tests__/`        |
+| **Preload**  | API tests         | `src/preload/__tests__/`       |
+| **Renderer** | Functional tests  | `src/renderer/__tests__/`      |
 
 ---
 

@@ -24,21 +24,39 @@ const out = {};
 app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
-const watchdog = setTimeout(() => { dump(); app.exit(3); }, 30000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
+const watchdog = setTimeout(() => {
+  dump();
+  app.exit(3);
+}, 30000);
+function dump() {
+  try {
+    fs.mkdirSync(path.dirname(RESULT), { recursive: true });
+    fs.writeFileSync(RESULT, JSON.stringify(out, null, 2));
+  } catch {
+    /* best-effort */
+  }
+}
 
-app.whenReady().then(async () => {
-  const ses = session.fromPartition(PARTITION);
-  // The same cancel the real hardenSession installs.
-  ses.webRequest.onBeforeRequest({ urls: ['ws://app/*', 'wss://app/*'] }, (_d, cb) => cb({ cancel: true }));
-  schemeMod.installHandler(STATIC_ROOT, buildCsp(), () => null, ses);
+app
+  .whenReady()
+  .then(async () => {
+    const ses = session.fromPartition(PARTITION);
+    // The same cancel the real hardenSession installs.
+    ses.webRequest.onBeforeRequest({ urls: ['ws://app/*', 'wss://app/*'] }, (_d, cb) =>
+      cb({ cancel: true }),
+    );
+    schemeMod.installHandler(STATIC_ROOT, buildCsp(), () => null, ses);
 
-  const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, contextIsolation: true, sandbox: true } });
-  await win.loadURL(`${APP_ORIGIN}${schemeMod.SEED_PATH}`); // minimal same-origin page (host 'app')
+    const win = new BrowserWindow({
+      show: false,
+      webPreferences: { partition: PARTITION, contextIsolation: true, sandbox: true },
+    });
+    await win.loadURL(`${APP_ORIGIN}${schemeMod.SEED_PATH}`); // minimal same-origin page (host 'app')
 
-  // Attempt the monitor WS exactly as the UI would; it must resolve to error/close fast, never open.
-  // Start the attempt and record the outcome on a global (avoids returning a Promise over IPC).
-  await win.webContents.executeJavaScript(`(() => {
+    // Attempt the monitor WS exactly as the UI would; it must resolve to error/close fast, never open.
+    // Start the attempt and record the outcome on a global (avoids returning a Promise over IPC).
+    await win.webContents.executeJavaScript(
+      `(() => {
     window.__ws = null; const t0 = Date.now();
     const set = (how) => { if (!window.__ws) window.__ws = { how, ms: Date.now() - t0 }; };
     try {
@@ -48,14 +66,21 @@ app.whenReady().then(async () => {
       ws.onclose = () => set('close');
     } catch (e) { set('throw:' + ((e && e.name) || 'err')); }
     return true;
-  })()`, true);
-  await new Promise((r) => setTimeout(r, 2000));
-  out.ws = await win.webContents.executeJavaScript(`window.__ws`, true);
+  })()`,
+      true,
+    );
+    await new Promise((r) => setTimeout(r, 2000));
+    out.ws = await win.webContents.executeJavaScript(`window.__ws`, true);
 
-  const how = out.ws && out.ws.how;
-  out.ok = !!(how && how !== 'open' && how !== 'timeout' && out.ws.ms < 3000);
-  win.destroy();
-  clearTimeout(watchdog);
-  dump();
-  app.quit();
-}).catch((e) => { out.fatal = String((e && e.stack) || e); dump(); app.exit(2); });
+    const how = out.ws && out.ws.how;
+    out.ok = !!(how && how !== 'open' && how !== 'timeout' && out.ws.ms < 3000);
+    win.destroy();
+    clearTimeout(watchdog);
+    dump();
+    app.quit();
+  })
+  .catch((e) => {
+    out.fatal = String((e && e.stack) || e);
+    dump();
+    app.exit(2);
+  });

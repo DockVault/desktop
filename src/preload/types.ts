@@ -105,13 +105,7 @@ export interface ServerCheck {
 }
 
 export interface ConnectOutcome extends Omit<ApiCheck, 'kind'> {
-  kind:
-    | ApiKind
-    | 'not-verified'
-    | 'needs-confirm'
-    | 'not-allowed'
-    | 'save-failed'
-    | 'refused';
+  kind: ApiKind | 'not-verified' | 'needs-confirm' | 'not-allowed' | 'save-failed' | 'refused';
   origin?: string;
   verify?: ServerCheck;
 }

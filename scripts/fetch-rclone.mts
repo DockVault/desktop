@@ -15,26 +15,26 @@
  * No dependencies: the release archives are plain zip files, read by the small reader below.
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { resolve, dirname, join, relative } from "node:path";
-import { createHash } from "node:crypto";
-import { inflateRawSync } from "node:zlib";
-import { get, type RequestOptions } from "node:https";
-import { URL } from "node:url";
-import type { IncomingMessage } from "node:http";
-import type { Manifest, TargetInfo, ZipEntry } from "./types.mts";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { resolve, dirname, join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
+import { get, type RequestOptions } from 'node:https';
+import { URL } from 'node:url';
+import type { IncomingMessage } from 'node:http';
+import type { Manifest, TargetInfo, ZipEntry } from './types.mts';
 
-export const MANIFEST_PATH = resolve(import.meta.dirname, "..", "build", "rclone.json");
-export const OUT_ROOT = resolve(import.meta.dirname, "..", "build", "rclone");
+export const MANIFEST_PATH = resolve(import.meta.dirname, '..', 'build', 'rclone.json');
+export const OUT_ROOT = resolve(import.meta.dirname, '..', 'build', 'rclone');
 const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 const HEX64 = /^[0-9a-f]{64}$/;
 
 function isSha256(value: unknown) {
-  return typeof value === "string" && HEX64.test(value);
+  return typeof value === 'string' && HEX64.test(value);
 }
 
 export function sha256(buf: Buffer) {
-  return createHash("sha256").update(buf).digest("hex");
+  return createHash('sha256').update(buf).digest('hex');
 }
 
 export function hostTarget() {
@@ -44,14 +44,13 @@ export function hostTarget() {
 // Reads and validates the manifest. A malformed manifest is a build error, never a silent default.
 export function loadManifest(file = MANIFEST_PATH): Manifest {
   // Partial, because nothing about the file is known until the checks below have passed.
-  const manifest = JSON.parse(readFileSync(file, "utf8")) as Partial<Manifest>;
+  const manifest = JSON.parse(readFileSync(file, 'utf8')) as Partial<Manifest>;
   const { version, baseUrl, targets } = manifest;
-  if (typeof version !== "string" || !/^[0-9]+[.][0-9]+[.][0-9]+$/.test(version))
-    throw new Error("rclone manifest: version must be x.y.z");
-  if (typeof baseUrl !== "string" || !baseUrl.startsWith("https://"))
-    throw new Error("rclone manifest: baseUrl must be https");
-  if (!targets || typeof targets !== "object")
-    throw new Error("rclone manifest: targets missing");
+  if (typeof version !== 'string' || !/^[0-9]+[.][0-9]+[.][0-9]+$/.test(version))
+    throw new Error('rclone manifest: version must be x.y.z');
+  if (typeof baseUrl !== 'string' || !baseUrl.startsWith('https://'))
+    throw new Error('rclone manifest: baseUrl must be https');
+  if (!targets || typeof targets !== 'object') throw new Error('rclone manifest: targets missing');
 
   const entries: [string, Partial<TargetInfo>][] = Object.entries(targets);
   for (const [target, info] of entries) {
@@ -59,23 +58,17 @@ export function loadManifest(file = MANIFEST_PATH): Manifest {
       throw new Error(`rclone manifest: unknown target ${target}`);
     }
     if (
-      typeof info.archive !== "string" ||
-      !info.archive.endsWith(".zip") ||
+      typeof info.archive !== 'string' ||
+      !info.archive.endsWith('.zip') ||
       !info.archive.includes(version)
     ) {
-      throw new Error(
-        `rclone manifest: ${target} archive must be a zip of version ${version}`,
-      );
+      throw new Error(`rclone manifest: ${target} archive must be a zip of version ${version}`);
     }
-    if (
-      info.binary !== (target.startsWith("win32") ? "rclone.exe" : "rclone")
-    ) {
+    if (info.binary !== (target.startsWith('win32') ? 'rclone.exe' : 'rclone')) {
       throw new Error(`rclone manifest: ${target} binary name`);
     }
     if (!isSha256(info.archiveSha256) || !isSha256(info.binarySha256)) {
-      throw new Error(
-        `rclone manifest: ${target} hashes must be 64 lowercase hex characters`,
-      );
+      throw new Error(`rclone manifest: ${target} hashes must be 64 lowercase hex characters`);
     }
   }
   return manifest as Manifest;
@@ -85,8 +78,7 @@ export function loadManifest(file = MANIFEST_PATH): Manifest {
 // path substitute the archive (the hash check would still catch it, but there is no reason to try).
 export function assertHttps(url: string | URL) {
   const u = new URL(url);
-  if (u.protocol !== "https:")
-    throw new Error(`refusing to fetch ${url}: only https is allowed`);
+  if (u.protocol !== 'https:') throw new Error(`refusing to fetch ${url}: only https is allowed`);
   return u.href;
 }
 
@@ -105,11 +97,8 @@ function download(url: string, redirects = 0): Promise<Buffer> {
 
       if (redirectionCodes.includes(statusCode) && res.headers.location) {
         res.resume();
-        if (redirects >= 5)
-          return reject(new Error(`too many redirects for ${url}`));
-        return resolve(
-          download(new URL(res.headers.location, target).href, redirects + 1),
-        );
+        if (redirects >= 5) return reject(new Error(`too many redirects for ${url}`));
+        return resolve(download(new URL(res.headers.location, target).href, redirects + 1));
       }
 
       if (statusCode !== 200) {
@@ -120,26 +109,22 @@ function download(url: string, redirects = 0): Promise<Buffer> {
       const chunks: Uint8Array<ArrayBufferLike>[] = [];
       let size: number = 0;
 
-      res.on("data", (chunk: Uint8Array) => {
+      res.on('data', (chunk: Uint8Array) => {
         size += chunk.length;
         if (size > MAX_ARCHIVE_BYTES) {
-          req.destroy(
-            new Error(`${url}: larger than ${MAX_ARCHIVE_BYTES} bytes`),
-          );
+          req.destroy(new Error(`${url}: larger than ${MAX_ARCHIVE_BYTES} bytes`));
           return;
         }
         chunks.push(chunk);
       });
 
-      res.on("end", () => resolve(Buffer.concat(chunks)));
-      res.on("error", reject);
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+      res.on('error', reject);
     });
 
     // A stalled connection fails the build rather than hanging it.
-    req.setTimeout(60000, () =>
-      req.destroy(new Error(`${url}: no data for 60 seconds`)),
-    );
-    req.on("error", reject);
+    req.setTimeout(60000, () => req.destroy(new Error(`${url}: no data for 60 seconds`)));
+    req.on('error', reject);
   });
 }
 
@@ -150,29 +135,25 @@ const SIG_LOCAL = 0x04034b50;
 
 export function zipEntries(buf: Buffer) {
   let eocd = -1;
-  for (
-    let i = buf.length - 22;
-    i >= Math.max(0, buf.length - 22 - 65535);
-    i--
-  ) {
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
     if (buf.readUInt32LE(i) === SIG_EOCD) {
       eocd = i;
       break;
     }
   }
 
-  if (eocd < 0) throw new Error("zip: end of central directory not found");
+  if (eocd < 0) throw new Error('zip: end of central directory not found');
   const count = buf.readUInt16LE(eocd + 10);
   const cdSize = buf.readUInt32LE(eocd + 12);
   const cdOffset = buf.readUInt32LE(eocd + 16);
   if (count === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff)
-    throw new Error("zip: zip64 archives are not supported");
+    throw new Error('zip: zip64 archives are not supported');
 
   const entries: ZipEntry[] = [];
   let p = cdOffset;
   for (let n = 0; n < count; n++) {
     if (p + 46 > buf.length || buf.readUInt32LE(p) !== SIG_CENTRAL)
-      throw new Error("zip: bad central directory entry");
+      throw new Error('zip: bad central directory entry');
     const method = buf.readUInt16LE(p + 10);
     const compressedSize = buf.readUInt32LE(p + 20);
     const size = buf.readUInt32LE(p + 24);
@@ -180,7 +161,7 @@ export function zipEntries(buf: Buffer) {
     const extraLen = buf.readUInt16LE(p + 30);
     const commentLen = buf.readUInt16LE(p + 32);
     const localOffset = buf.readUInt32LE(p + 42);
-    const name = buf.toString("utf8", p + 46, p + 46 + nameLen);
+    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
     entries.push({ name, method, compressedSize, size, localOffset });
     p += 46 + nameLen + extraLen + commentLen;
   }
@@ -191,7 +172,7 @@ export function zipEntries(buf: Buffer) {
 export function zipRead(buf: Buffer, entry: ZipEntry) {
   const p = entry.localOffset;
   if (p + 30 > buf.length || buf.readUInt32LE(p) !== SIG_LOCAL)
-    throw new Error("zip: bad local header");
+    throw new Error('zip: bad local header');
   const nameLen = buf.readUInt16LE(p + 26);
   const extraLen = buf.readUInt16LE(p + 28);
   const start = p + 30 + nameLen + extraLen;
@@ -215,20 +196,14 @@ export function zipRead(buf: Buffer, entry: ZipEntry) {
 // The one file named `binary` anywhere in the archive; none or more than one is refused.
 export function extractBinary(zipBuf: Buffer, binary: string) {
   const matches = zipEntries(zipBuf).filter(
-    (e) => !e.name.endsWith("/") && e.name.split("/").pop() === binary,
+    (e) => !e.name.endsWith('/') && e.name.split('/').pop() === binary,
   );
   if (matches.length !== 1 || matches[0] === undefined)
-    throw new Error(
-      `zip: expected exactly one ${binary}, found ${matches.length}`,
-    );
+    throw new Error(`zip: expected exactly one ${binary}, found ${matches.length}`);
   return zipRead(zipBuf, matches[0]);
 }
 
-export function binaryPath(
-  target: string,
-  manifest: Manifest,
-  outRoot = OUT_ROOT,
-) {
+export function binaryPath(target: string, manifest: Manifest, outRoot = OUT_ROOT) {
   const targetInfo = manifest.targets[target];
   if (!targetInfo) {
     throw new Error(`no rclone target found for ${target} in manifest`);
@@ -237,18 +212,11 @@ export function binaryPath(
 }
 
 // True only when the binary for `target` is on disk AND matches its pinned hash.
-export function installedBinaryOk(
-  target: string,
-  manifest: Manifest,
-  outRoot = OUT_ROOT,
-) {
+export function installedBinaryOk(target: string, manifest: Manifest, outRoot = OUT_ROOT) {
   const t = manifest.targets[target];
   if (!t) return false;
   try {
-    return (
-      sha256(readFileSync(binaryPath(target, manifest, outRoot))) ===
-      t.binarySha256
-    );
+    return sha256(readFileSync(binaryPath(target, manifest, outRoot))) === t.binarySha256;
   } catch {
     return false;
   }
@@ -267,15 +235,11 @@ export async function fetchTarget(
 
   const t = manifest.targets[target];
   if (!t)
-    throw new Error(
-      `no rclone ${manifest.version} is pinned for ${target} in build/rclone.json`,
-    );
+    throw new Error(`no rclone ${manifest.version} is pinned for ${target} in build/rclone.json`);
 
   const outFile = binaryPath(target, manifest, outRoot);
   if (installedBinaryOk(target, manifest, outRoot)) {
-    log(
-      `rclone ${manifest.version} for ${target}: already present and verified`,
-    );
+    log(`rclone ${manifest.version} for ${target}: already present and verified`);
     return outFile;
   }
 

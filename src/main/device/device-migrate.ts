@@ -75,13 +75,22 @@ function decideMigration(facts: MigrationFacts = {}) {
   // is already migrated; 'unreadable' is excluded (never offered → never granted on a locked keychain). The
   // list shrinks to empty as vaults are granted (each grant writes its record), so the door vanishes on its own.
   const vaults: MigrationVault[] = (configured as Array<Record<string, unknown> | null | undefined>)
-    .filter((v): v is Record<string, unknown> => !!v && typeof v.vaultId === 'string' && !!v.vaultId && v.record === 'first-setup')
-    .map((v) => ({ vaultId: v.vaultId as string, vaultName: typeof v.vaultName === 'string' ? v.vaultName : undefined, hasPassword: !!v.hasPassword }));
+    .filter(
+      (v): v is Record<string, unknown> =>
+        !!v && typeof v.vaultId === 'string' && !!v.vaultId && v.record === 'first-setup',
+    )
+    .map((v) => ({
+      vaultId: v.vaultId as string,
+      vaultName: typeof v.vaultName === 'string' ? v.vaultName : undefined,
+      hasPassword: !!v.hasPassword,
+    }));
   const supported = support === 'ok';
   const migratable = deviceStatus === 'absent' || deviceStatus === 'ok';
   const doorShow = supported && migratable && vaults.length >= 1;
-  const currentOrigin = typeof facts.currentOrigin === 'string' && facts.currentOrigin ? facts.currentOrigin : null;
-  const offeredOrigin = typeof facts.offeredOrigin === 'string' && facts.offeredOrigin ? facts.offeredOrigin : null;
+  const currentOrigin =
+    typeof facts.currentOrigin === 'string' && facts.currentOrigin ? facts.currentOrigin : null;
+  const offeredOrigin =
+    typeof facts.offeredOrigin === 'string' && facts.offeredOrigin ? facts.offeredOrigin : null;
   // The one-time nudge fires only when the door applies AND support is known here AND there is a current
   // origin we have not already nudged for. A server switch (a new origin) re-offers; a decline (the origin is
   // recorded as offered) stays quiet; adding another account-path vault on the SAME origin does NOT re-nudge —
@@ -93,7 +102,8 @@ function decideMigration(facts: MigrationFacts = {}) {
   // "Set up sync…" (the new-vault flow) is not a route a person with already-configured vaults would open. So
   // the door is replaced by an honest switch line — true precisely when the door is hidden for this reason —
   // whose click hands off to the existing switch consent (forget the other server's identity, register here).
-  const otherServerNote = supported && deviceStatus === 'absent-for-this-server' && vaults.length >= 1;
+  const otherServerNote =
+    supported && deviceStatus === 'absent-for-this-server' && vaults.length >= 1;
   return { doorShow, vaults, notify, tooOldNote, otherServerNote };
 }
 
@@ -124,8 +134,15 @@ function groupMigrationOutcomes(outcomes: unknown): MigrationGroup[] {
       // `switched` (from the first outcome of the group) is carried so the caller's register-failed copy can be
       // honest that a switch already removed this computer from the other server; it applies only to the shared
       // identity step, so the group's first value holds for the group.
-      const g = { outcome: o, reason, names: [], idLevel: IDENTITY_MIGRATION_OUTCOMES.has(o), switched: !!(entry.outcome && entry.outcome.switched) };
-      byKey.set(key, g); order.push(g);
+      const g = {
+        outcome: o,
+        reason,
+        names: [],
+        idLevel: IDENTITY_MIGRATION_OUTCOMES.has(o),
+        switched: !!(entry.outcome && entry.outcome.switched),
+      };
+      byKey.set(key, g);
+      order.push(g);
     }
     byKey.get(key)?.names.push((entry.vault && entry.vault.vaultName) || 'this vault');
   }

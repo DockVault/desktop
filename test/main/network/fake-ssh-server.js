@@ -8,7 +8,16 @@
 const net = require('node:net');
 const crypto = require('node:crypto');
 
-const { exchangeHash, packet, sshString, nameList, parseKexInit, MSG_KEXINIT, MSG_KEX_ECDH_INIT, MSG_KEX_ECDH_REPLY } = require('../../../built/main/network/sftp-probe');
+const {
+  exchangeHash,
+  packet,
+  sshString,
+  nameList,
+  parseKexInit,
+  MSG_KEXINIT,
+  MSG_KEX_ECDH_INIT,
+  MSG_KEX_ECDH_REPLY,
+} = require('../../../built/main/network/sftp-probe');
 
 const SERVER_VERSION = 'SSH-2.0-FakeVault';
 
@@ -33,8 +42,14 @@ function hostKeyFor(algorithm) {
     const pair = crypto.generateKeyPairSync('ed25519');
     const pubRaw = Buffer.from(pair.publicKey.export({ format: 'jwk' }).x, 'base64url');
     return {
-      pair, pubRaw, blob: Buffer.concat([sshString(Buffer.from('ssh-ed25519')), sshString(pubRaw)]),
-      sign: (h, priv = pair.privateKey) => Buffer.concat([sshString(Buffer.from('ssh-ed25519')), sshString(crypto.sign(null, h, priv))]),
+      pair,
+      pubRaw,
+      blob: Buffer.concat([sshString(Buffer.from('ssh-ed25519')), sshString(pubRaw)]),
+      sign: (h, priv = pair.privateKey) =>
+        Buffer.concat([
+          sshString(Buffer.from('ssh-ed25519')),
+          sshString(crypto.sign(null, h, priv)),
+        ]),
       fresh: () => crypto.generateKeyPairSync('ed25519').privateKey,
     };
   }
@@ -43,23 +58,53 @@ function hostKeyFor(algorithm) {
     const jwk = pair.publicKey.export({ format: 'jwk' });
     const hash = algorithm === 'rsa-sha2-256' ? 'sha256' : 'sha512';
     return {
-      pair, blob: Buffer.concat([sshString(Buffer.from('ssh-rsa')), mpintOf(jwk.e), mpintOf(jwk.n)]),
-      sign: (h, priv = pair.privateKey) => Buffer.concat([sshString(Buffer.from(algorithm)), sshString(crypto.sign(hash, h, { key: priv, padding: crypto.constants.RSA_PKCS1_PADDING }))]),
+      pair,
+      blob: Buffer.concat([sshString(Buffer.from('ssh-rsa')), mpintOf(jwk.e), mpintOf(jwk.n)]),
+      sign: (h, priv = pair.privateKey) =>
+        Buffer.concat([
+          sshString(Buffer.from(algorithm)),
+          sshString(
+            crypto.sign(hash, h, { key: priv, padding: crypto.constants.RSA_PKCS1_PADDING }),
+          ),
+        ]),
       fresh: () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey,
     };
   }
   const curveName = algorithm.slice('ecdsa-sha2-'.length);
-  const curves = { nistp256: ['prime256v1', 'sha256', 32], nistp384: ['secp384r1', 'sha384', 48], nistp521: ['secp521r1', 'sha512', 66] };
+  const curves = {
+    nistp256: ['prime256v1', 'sha256', 32],
+    nistp384: ['secp384r1', 'sha384', 48],
+    nistp521: ['secp521r1', 'sha512', 66],
+  };
   const [named, hash, size] = curves[curveName];
   const pair = crypto.generateKeyPairSync('ec', { namedCurve: named });
   const jwk = pair.publicKey.export({ format: 'jwk' });
-  const point = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]);
-  const mpintFixed = (buf) => { let i = 0; while (i < buf.length - 1 && buf[i] === 0) i++; const m = buf.subarray(i); return sshString(m[0] & 0x80 ? Buffer.concat([Buffer.from([0]), m]) : m); };
+  const point = Buffer.concat([
+    Buffer.from([4]),
+    Buffer.from(jwk.x, 'base64url'),
+    Buffer.from(jwk.y, 'base64url'),
+  ]);
+  const mpintFixed = (buf) => {
+    let i = 0;
+    while (i < buf.length - 1 && buf[i] === 0) i++;
+    const m = buf.subarray(i);
+    return sshString(m[0] & 0x80 ? Buffer.concat([Buffer.from([0]), m]) : m);
+  };
   return {
-    pair, blob: Buffer.concat([sshString(Buffer.from(algorithm)), sshString(Buffer.from(curveName)), sshString(point)]),
+    pair,
+    blob: Buffer.concat([
+      sshString(Buffer.from(algorithm)),
+      sshString(Buffer.from(curveName)),
+      sshString(point),
+    ]),
     sign: (h, priv = pair.privateKey) => {
       const raw = crypto.sign(hash, h, { key: priv, dsaEncoding: 'ieee-p1363' });
-      return Buffer.concat([sshString(Buffer.from(algorithm)), sshString(Buffer.concat([mpintFixed(raw.subarray(0, size)), mpintFixed(raw.subarray(size))]))]);
+      return Buffer.concat([
+        sshString(Buffer.from(algorithm)),
+        sshString(
+          Buffer.concat([mpintFixed(raw.subarray(0, size)), mpintFixed(raw.subarray(size))]),
+        ),
+      ]);
     },
     fresh: () => crypto.generateKeyPairSync('ec', { namedCurve: named }).privateKey,
   };
@@ -76,13 +121,23 @@ function fakeSshServer({ algorithm = 'ssh-ed25519', tweak = {} } = {}) {
     let phase = 'banner';
     let clientKexInit = null;
     const serverKexInit = Buffer.concat([
-      Buffer.from([MSG_KEXINIT]), crypto.randomBytes(16),
+      Buffer.from([MSG_KEXINIT]),
+      crypto.randomBytes(16),
       nameList(tweak.kex || ['curve25519-sha256@libssh.org', 'ecdh-sha2-nistp256']),
       nameList(tweak.hostKeyAlgs || [algorithm]),
-      nameList(['aes128-ctr']), nameList(['aes128-ctr']), nameList(['hmac-sha2-256']), nameList(['hmac-sha2-256']),
-      nameList(['none']), nameList(['none']), nameList([]), nameList([]), Buffer.from([0]), Buffer.alloc(4),
+      nameList(['aes128-ctr']),
+      nameList(['aes128-ctr']),
+      nameList(['hmac-sha2-256']),
+      nameList(['hmac-sha2-256']),
+      nameList(['none']),
+      nameList(['none']),
+      nameList([]),
+      nameList([]),
+      Buffer.from([0]),
+      Buffer.alloc(4),
     ]);
-    if (tweak.banner !== undefined) sock.write(tweak.banner); else sock.write(`${SERVER_VERSION}\r\n`);
+    if (tweak.banner !== undefined) sock.write(tweak.banner);
+    else sock.write(`${SERVER_VERSION}\r\n`);
     if (tweak.banner === undefined) sock.write(packet(serverKexInit));
     sock.on('data', (chunk) => {
       inbound = Buffer.concat([inbound, chunk]);
@@ -97,20 +152,49 @@ function fakeSshServer({ algorithm = 'ssh-ed25519', tweak = {} } = {}) {
         }
         const t = takePacket(inbound);
         if (!t) return;
-        const [payload, rest] = t; inbound = rest;
-        if (payload[0] === MSG_KEXINIT) { clientKexInit = Buffer.from(payload); seen.kexInit = parseKexInit(payload); continue; }
+        const [payload, rest] = t;
+        inbound = rest;
+        if (payload[0] === MSG_KEXINIT) {
+          clientKexInit = Buffer.from(payload);
+          seen.kexInit = parseKexInit(payload);
+          continue;
+        }
         if (payload[0] === MSG_KEX_ECDH_INIT) {
           seen.ecdhInit = true;
           if (tweak.stallAfterInit) return;
           const clientPublic = payload.subarray(5, 5 + payload.readUInt32BE(1));
           const eph = crypto.generateKeyPairSync('x25519');
           const serverPublic = Buffer.from(eph.publicKey.export({ format: 'jwk' }).x, 'base64url');
-          const secret = crypto.diffieHellman({ privateKey: eph.privateKey, publicKey: crypto.createPublicKey({ key: { kty: 'OKP', crv: 'X25519', x: clientPublic.toString('base64url') }, format: 'jwk' }) });
-          const h = exchangeHash({ clientVersion: seen.clientVersion, serverVersion: SERVER_VERSION, clientKexInit, serverKexInit, hostKeyBlob, clientPublic, serverPublic, secret });
+          const secret = crypto.diffieHellman({
+            privateKey: eph.privateKey,
+            publicKey: crypto.createPublicKey({
+              key: { kty: 'OKP', crv: 'X25519', x: clientPublic.toString('base64url') },
+              format: 'jwk',
+            }),
+          });
+          const h = exchangeHash({
+            clientVersion: seen.clientVersion,
+            serverVersion: SERVER_VERSION,
+            clientKexInit,
+            serverKexInit,
+            hostKeyBlob,
+            clientPublic,
+            serverPublic,
+            secret,
+          });
           let sigBlob = material.sign(h);
           if (tweak.forgeSignature) sigBlob = material.sign(h, material.fresh()); // a key that is not the one presented
           if (tweak.corruptSignature) sigBlob[sigBlob.length - 3] ^= 0xff;
-          sock.write(packet(Buffer.concat([Buffer.from([MSG_KEX_ECDH_REPLY]), sshString(hostKeyBlob), sshString(serverPublic), sshString(sigBlob)])));
+          sock.write(
+            packet(
+              Buffer.concat([
+                Buffer.from([MSG_KEX_ECDH_REPLY]),
+                sshString(hostKeyBlob),
+                sshString(serverPublic),
+                sshString(sigBlob),
+              ]),
+            ),
+          );
           continue;
         }
         // A DISCONNECT (or anything else) ends the exchange.
@@ -127,7 +211,9 @@ function fakeSshServer({ algorithm = 'ssh-ed25519', tweak = {} } = {}) {
 function listenFake(handler) {
   return new Promise((resolve) => {
     const srv = net.createServer(handler);
-    srv.listen(0, '127.0.0.1', () => resolve({ srv, port: srv.address().port, close: () => new Promise((r) => srv.close(r)) }));
+    srv.listen(0, '127.0.0.1', () =>
+      resolve({ srv, port: srv.address().port, close: () => new Promise((r) => srv.close(r)) }),
+    );
   });
 }
 

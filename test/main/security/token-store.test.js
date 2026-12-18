@@ -5,7 +5,12 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { isSecureBackend, persistSession, loadSession, clearSession } = require('../../../built/main/utils/token-store');
+const {
+  isSecureBackend,
+  persistSession,
+  loadSession,
+  clearSession,
+} = require('../../../built/main/utils/token-store');
 
 // A stand-in for Electron safeStorage. encryptString/decryptString round-trip through base64 (so the
 // "not plaintext on disk" assertion is meaningful — the literal token must not appear in the encoded
@@ -16,10 +21,13 @@ function mockSafe(backend, available = true) {
     isEncryptionAvailable: () => available,
     getSelectedStorageBackend: () => backend,
     encryptString: (s) => Buffer.from(Buffer.from(s, 'utf8').toString('base64'), 'utf8'),
-    decryptString: (buf) => Buffer.from(Buffer.from(buf).toString('utf8'), 'base64').toString('utf8'),
+    decryptString: (buf) =>
+      Buffer.from(Buffer.from(buf).toString('utf8'), 'base64').toString('utf8'),
   };
 }
-function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dv-tok-')); }
+function tmp() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'dv-tok-'));
+}
 
 test('a real keychain backend is secure; basic_text and unavailable are not', () => {
   assert.strictEqual(isSecureBackend(mockSafe('gnome_libsecret')), true);
@@ -49,7 +57,10 @@ test('fail-closed under basic_text: nothing is written and load returns null', (
   const r = persistSession(safe, dir, { authToken: 'x' });
   assert.strictEqual(r.persisted, false);
   assert.strictEqual(r.backend, 'basic_text');
-  assert.ok(!fs.existsSync(path.join(dir, 'session.bin')), 'no token file under a non-secure backend');
+  assert.ok(
+    !fs.existsSync(path.join(dir, 'session.bin')),
+    'no token file under a non-secure backend',
+  );
   assert.strictEqual(loadSession(safe, dir), null);
   fs.rmSync(dir, { recursive: true, force: true });
 });

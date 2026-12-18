@@ -30,10 +30,15 @@ import type { ProgressCounts } from './stats-parse';
 type StateDb = Parameters<typeof getRunState>[0];
 
 /** The failing file's detail as it leaves the engine: the classifier's pair, plus the file's own size when it could be read. */
-interface RunDetail extends OutcomeDetail { bytes?: number }
+interface RunDetail extends OutcomeDetail {
+  bytes?: number;
+}
 
 /** What a per-step credential provider answers: ok, or the typed reason it could not supply one. */
-interface PrepareResult { ok: boolean; reason?: string | null | undefined }
+interface PrepareResult {
+  ok: boolean;
+  reason?: string | null | undefined;
+}
 
 /** One vault run, as the engine and its router are asked for it. Optional members may be left out or undefined. */
 interface SyncRequest {
@@ -96,7 +101,13 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 // work). 5s is a deliberate UX choice — responsive enough that an everyday few-files transfer is visible,
 // tunable up to 10s if a rendered pass shows flicker — and it is DECOUPLED from the inactivity window below
 // (a shorter period only widens the margin). The flags are fixed here — never caller/renderer-supplied.
-const SYNC_LOG_ARGS = Object.freeze([...JSON_LOG_ARGS, '--stats', '5s', '--stats-log-level', 'NOTICE']);
+const SYNC_LOG_ARGS = Object.freeze([
+  ...JSON_LOG_ARGS,
+  '--stats',
+  '5s',
+  '--stats-log-level',
+  'NOTICE',
+]);
 // Bound the CONNECTION itself so a door that won't talk fails FAST with a definitive, classifiable error rather
 // than hanging the run. rclone's defaults are generous (a 5-minute IO idle timeout, ten low-level retries), so a
 // server that completes the SSH transport but then refuses or stalls the SFTP channel — exactly what the server's
@@ -105,7 +116,14 @@ const SYNC_LOG_ARGS = Object.freeze([...JSON_LOG_ARGS, '--stats', '5s', '--stats
 // output even while nothing moves). These make rclone give up in bounded time so the failure is caught and named
 // (unreachable / can't-verify / connect-failed) instead of reading as an endless "syncing". A healthy transfer
 // never idles 90s (data is flowing), so this never false-trips real work.
-const CONNECT_BOUND_ARGS = Object.freeze(['--contimeout', '20s', '--timeout', '90s', '--low-level-retries', '3']);
+const CONNECT_BOUND_ARGS = Object.freeze([
+  '--contimeout',
+  '20s',
+  '--timeout',
+  '90s',
+  '--low-level-retries',
+  '3',
+]);
 // ONE SSH connection per rclone process, ever — and every transfer a single stream. The server issues SINGLE-USE
 // credentials: the first SSH connection spends the credential, and any second connection the same process opens
 // is refused at the door. rclone's SFTP backend keeps a connection POOL that grows on demand, and its default
@@ -127,15 +145,30 @@ const CONNECT_BOUND_ARGS = Object.freeze(['--contimeout', '20s', '--timeout', '9
 // local scan between remote calls is enough) and dials a fresh one for the next call — with the spent credential.
 // A stall on the one connection is still bounded: the daemon's inactivity watchdog kills a run that produces no
 // output for SYNC_INACTIVITY_MS, and rclone's own --timeout ends an IO that stops moving (CONNECT_BOUND_ARGS).
-const SINGLE_CONNECTION_ARGS = Object.freeze(['--sftp-connections', '1', '--sftp-idle-timeout', '0', '--multi-thread-streams', '0', '--sftp-shell-type', 'none', '--sftp-disable-hashcheck']);
+const SINGLE_CONNECTION_ARGS = Object.freeze([
+  '--sftp-connections',
+  '1',
+  '--sftp-idle-timeout',
+  '0',
+  '--multi-thread-streams',
+  '0',
+  '--sftp-shell-type',
+  'none',
+  '--sftp-disable-hashcheck',
+]);
 // The folder's identity marker (main/folder-marker.js) lives in the synced folder's root and is LOCAL ONLY: it
 // is excluded from every transfer, listing, and compare, so it is never uploaded to the vault, never deleted
 // from the folder by a sync, and never counted as a difference. The name is fixed here, not caller-supplied.
 const MARKER_NAME = '.dockvault-sync';
-const MARKER_FILTER_ARGS = Object.freeze(['--exclude', `/${MARKER_NAME}`, '--exclude', `/${MARKER_NAME}.*.tmp`]);
+const MARKER_FILTER_ARGS = Object.freeze([
+  '--exclude',
+  `/${MARKER_NAME}`,
+  '--exclude',
+  `/${MARKER_NAME}.*.tmp`,
+]);
 // bisync's stdout is normally EMPTY (its log is stderr); this is the bounded retention for whatever does appear.
 const BISYNC_MAX_STDOUT_BYTES = 256 * 1024;
-const SYNC_INACTIVITY_MS = 120 * 1000;          // 24x the 5s stats period — ample margin against a false idle-trip
+const SYNC_INACTIVITY_MS = 120 * 1000; // 24x the 5s stats period — ample margin against a false idle-trip
 const SYNC_HARD_CEILING_MS = 6 * 60 * 60 * 1000; // absolute backstop, even if stats never stop
 
 /**
@@ -153,15 +186,31 @@ function bisyncWorkdir(runDir: string, vault: unknown) {
  * `--force`/`--ignore-errors` are intentionally absent and cannot be added downstream (runner-refused);
  * the delete guard is the fixed MAX_DELETE_PERCENT, with no caller override to weaken or disable it.
  */
-function buildBisyncArgs({ local, remote, workdir, resync = false }: { local: string; remote: string; workdir: string; resync?: boolean }) {
+function buildBisyncArgs({
+  local,
+  remote,
+  workdir,
+  resync = false,
+}: {
+  local: string;
+  remote: string;
+  workdir: string;
+  resync?: boolean;
+}) {
   if (!local || !remote || !workdir) throw new Error('bisync needs local, remote, and workdir');
-  const args = ['bisync', String(local), String(remote),
-    '--workdir', String(workdir),
-    '--max-delete', String(MAX_DELETE_PERCENT),
+  const args = [
+    'bisync',
+    String(local),
+    String(remote),
+    '--workdir',
+    String(workdir),
+    '--max-delete',
+    String(MAX_DELETE_PERCENT),
     // bisync locks the pair while it runs, and by default that lock never expires: a run that was killed (the app
     // closed, a crash, a power cut) would leave the vault refusing every later run. With a limit, a running bisync
     // keeps renewing its lock and an abandoned one lapses. Two minutes is the shortest rclone accepts.
-    '--max-lock', '2m',
+    '--max-lock',
+    '2m',
     // Compare by SIZE, not modtime. This server cannot store a client mtime (SETSTAT is unsupported; every file's
     // mtime is the server's own upload timestamp), so a modtime compare re-reads a different mtime than the
     // baseline recorded and reports EVERY file "changed" — tripping the all-changed safety abort on every run so
@@ -171,17 +220,23 @@ function buildBisyncArgs({ local, remote, workdir, resync = false }: { local: st
     // it — it is reconciled only by a DELIBERATE Repair (the zero-loss resync's byte-true `check --download`),
     // which runs on the first baseline or a user-initiated Repair, never automatically/periodically. Closing it
     // in routine sync needs a server that preserves a client mtime or exposes a hash (tracked cross-repo follow-up).
-    '--compare', 'size',
-    '--transfers', String(SFTP_CONNECTIONS), '--checkers', String(SFTP_CONNECTIONS),
+    '--compare',
+    'size',
+    '--transfers',
+    String(SFTP_CONNECTIONS),
+    '--checkers',
+    String(SFTP_CONNECTIONS),
     // Attempt the run ONCE. Each single-use credential authenticates one connection, so retrying the whole
     // operation would re-authenticate with a spent credential and, on a genuine auth failure, hammer the
     // server's per-source login limiter. It also means a safety abort (excessive delete) is never
     // re-attempted. A transient failure simply re-ticks on the next scheduled sweep.
-    '--retries', '1',
+    '--retries',
+    '1',
     ...CONNECT_BOUND_ARGS, // a door that won't talk fails fast, never hangs the run
     ...SINGLE_CONNECTION_ARGS, // one SSH connection, single-stream transfers: a single-use credential is never re-presented
     ...MARKER_FILTER_ARGS, // the folder's own identity marker stays home
-    ...SYNC_LOG_ARGS]; // periodic progress so the inactivity timeout can tell a long run from a hung one, in the format the classifier reads
+    ...SYNC_LOG_ARGS,
+  ]; // periodic progress so the inactivity timeout can tell a long run from a hung one, in the format the classifier reads
   if (resync) args.push('--resync'); // a deliberate resync, or the one automatic empty-baseline refresh (see runBisync)
   return args;
 }
@@ -200,31 +255,53 @@ function buildBisyncArgs({ local, remote, workdir, resync = false }: { local: st
 // not-empty (fail closed); no listing at all is the scheduler's never-run branch, not this rule.
 function localHasNoFiles(local: string): boolean {
   let entries: fs.Dirent[];
-  try { entries = fs.readdirSync(local, { withFileTypes: true }); } catch { return false; }
+  try {
+    entries = fs.readdirSync(local, { withFileTypes: true });
+  } catch {
+    return false;
+  }
   for (const e of entries) {
-    if (e.name === MARKER_NAME || (e.name.startsWith(`${MARKER_NAME}.`) && e.name.endsWith('.tmp'))) continue;
-    if (e.isDirectory()) { if (!localHasNoFiles(path.join(local, e.name))) return false; continue; }
+    if (e.name === MARKER_NAME || (e.name.startsWith(`${MARKER_NAME}.`) && e.name.endsWith('.tmp')))
+      continue;
+    if (e.isDirectory()) {
+      if (!localHasNoFiles(path.join(local, e.name))) return false;
+      continue;
+    }
     return false;
   }
   return true;
 }
 function priorListingEmpty(workdir: string, local: string, remote: string) {
   let names: string[];
-  try { names = fs.readdirSync(workdir); } catch { return false; }
+  try {
+    names = fs.readdirSync(workdir);
+  } catch {
+    return false;
+  }
   // Only the listings of the pair this run is about (bisync keys them by both paths): a stale listing from
   // an earlier pairing in the same vault's workdir must not decide anything.
   const key = local ? `${canonicalPath(local)}..${remote ? canonicalPath(remote) : ''}` : '';
-  const lists = names.filter((n) => n.startsWith(key) && (n.endsWith('.path1.lst') || n.endsWith('.path2.lst')));
+  const lists = names.filter(
+    (n) => n.startsWith(key) && (n.endsWith('.path1.lst') || n.endsWith('.path2.lst')),
+  );
   if (!lists.length) return false; // never baselined here: that is the scheduler's never-run branch, not this
   for (const n of lists) {
     let text: string;
-    try { text = fs.readFileSync(path.join(workdir, n), 'utf8'); } catch { return false; }
+    try {
+      text = fs.readFileSync(path.join(workdir, n), 'utf8');
+    } catch {
+      return false;
+    }
     if (!text.split(/\r?\n/).some((line) => line.trim() && !line.startsWith('#'))) return true; // one empty side is enough
   }
   return false;
 }
 /** A fresh baseline is due (a prior listing is empty) and the local side holds files: the zero-loss path. */
-interface Pair { local: string; remote: string; workdir: string }
+interface Pair {
+  local: string;
+  remote: string;
+  workdir: string;
+}
 
 function needsZeroLossBaseline({ local, remote, workdir }: Pair) {
   return priorListingEmpty(workdir, local, remote) && !localHasNoFiles(local);
@@ -246,14 +323,17 @@ function emptyPairBaseline({ local, remote, workdir }: Pair) {
 // simply leaves bisync to ask for its repair.
 const NON_CANONICAL = /[\s\\/:?*]/g;
 function canonicalPath(p: unknown) {
-  return String(p).replace(/^[\\/]+|[\\/]+$/g, '').replace(NON_CANONICAL, '_');
+  return String(p)
+    .replace(/^[\\/]+|[\\/]+$/g, '')
+    .replace(NON_CANONICAL, '_');
 }
 // The listing-file prefix of one pair. A bare string is the local side alone (every remote of that local); a
 // { local, remote } names one exact pair.
 type PairSide = string | { local: string; remote?: string | null };
 
 function pairKey(side: PairSide) {
-  if (side && typeof side === 'object') return `${canonicalPath(side.local)}..${side.remote != null ? canonicalPath(side.remote) : ''}`;
+  if (side && typeof side === 'object')
+    return `${canonicalPath(side.local)}..${side.remote != null ? canonicalPath(side.remote) : ''}`;
   return `${canonicalPath(side)}..`;
 }
 function carryListings(workdir: string, { from, to }: { from: PairSide; to: PairSide }) {
@@ -262,15 +342,22 @@ function carryListings(workdir: string, { from, to }: { from: PairSide; to: Pair
   const named = (s: PairSide) => (s && typeof s === 'object' ? !!s.local : !!s);
   if (!named(from) || !named(to) || oldKey === newKey) return 0;
   let names: string[];
-  try { names = fs.readdirSync(workdir); } catch { return 0; }
+  try {
+    names = fs.readdirSync(workdir);
+  } catch {
+    return 0;
+  }
   let moved = 0;
   for (const n of names) {
     if (!n.startsWith(oldKey)) continue;
     const target = path.join(workdir, newKey + n.slice(oldKey.length));
     try {
       if (fs.existsSync(target)) fs.renameSync(target, `${target}.stale-${Date.now()}`); // the stale one is set aside, not read again
-      fs.renameSync(path.join(workdir, n), target); moved += 1;
-    } catch { /* leave it; bisync will ask for a repair */ }
+      fs.renameSync(path.join(workdir, n), target);
+      moved += 1;
+    } catch {
+      /* leave it; bisync will ask for a repair */
+    }
   }
   return moved;
 }
@@ -315,11 +402,22 @@ const CRED_REASON_TRANSIENT = new Set(['paused-locked', 'waiting-to-reconnect'])
 // same NOT-RUN shape so the caller surfaces THAT reason rather than a generic error. It is not transient (the
 // cap frees only as credentials expire), so it is kept apart from CRED_REASON_TRANSIENT in name and intent.
 const CRED_REASON_NAMED = new Set(['device-cred-cap']);
-function credPrepareOutcome(reason: string | null | undefined, resyncRequired: unknown): SyncOutcome {
+function credPrepareOutcome(
+  reason: string | null | undefined,
+  resyncRequired: unknown,
+): SyncOutcome {
   if (reason != null && (CRED_REASON_TRANSIENT.has(reason) || CRED_REASON_NAMED.has(reason))) {
-    return { ran: false, result: null, reason, resyncRequired: !!resyncRequired, needsAttention: false, preserved: 0 };
+    return {
+      ran: false,
+      result: null,
+      reason,
+      resyncRequired: !!resyncRequired,
+      needsAttention: false,
+      preserved: 0,
+    };
   }
-  const result = (reason != null && CRED_REASON_RESULT[reason as keyof typeof CRED_REASON_RESULT]) || 'error';
+  const result =
+    (reason != null && CRED_REASON_RESULT[reason as keyof typeof CRED_REASON_RESULT]) || 'error';
   const needsAttention = result === 'host-key-mismatch' || result === 'auth-failed';
   return { ran: false, result, resyncRequired: !!resyncRequired, needsAttention, preserved: 0 };
 }
@@ -336,7 +434,11 @@ function credPrepareOutcome(reason: string | null | undefined, resyncRequired: u
  * the folder, and is discarded: only { file, maxBytes, bytes } goes on. Best-effort by design — a file moved
  * or renamed since the run simply yields no size, and every sentence downstream works without one.
  */
-function withLocalSize(detail: OutcomeDetail | null | undefined, relPath: string | null | undefined, localRoot: unknown): RunDetail | null {
+function withLocalSize(
+  detail: OutcomeDetail | null | undefined,
+  relPath: string | null | undefined,
+  localRoot: unknown,
+): RunDetail | null {
   if (!detail || !relPath || typeof localRoot !== 'string' || !localRoot) return detail || null;
   const full = path.resolve(localRoot, relPath);
   // Belt and braces over failedRelPath's own checks: whatever the join produced must still be INSIDE the
@@ -351,18 +453,29 @@ function withLocalSize(detail: OutcomeDetail | null | undefined, relPath: string
     // would have proved nothing. A link is not the file that failed to upload, so it simply yields no size.
     const st = fs.lstatSync(full);
     if (st.isFile() && Number.isSafeInteger(st.size) && st.size > 0) bytes = st.size;
-  } catch { /* gone, unreadable, or never local — the copy works without a size */ }
+  } catch {
+    /* gone, unreadable, or never local — the copy works without a size */
+  }
   return bytes == null ? detail : { ...detail, bytes };
 }
 
 async function runBisync(o: SyncRequest): Promise<SyncOutcome> {
   const now = o.now || (() => Date.now());
-  const state: { resyncRequired: boolean } = o.db ? getRunState(o.db, o.vault) : { resyncRequired: true };
+  const state: { resyncRequired: boolean } = o.db
+    ? getRunState(o.db, o.vault)
+    : { resyncRequired: true };
 
   // Fail-closed gate: never run a normal, delete-capable bisync while a resync is required. The caller
   // must surface this and let the user initiate the resync deliberately (nothing auto-resyncs here).
   if (state.resyncRequired && !o.resync) {
-    return { ran: false, result: 'blocked-needs-resync', resyncRequired: true, needsAttention: true, stdout: '', stderr: '' };
+    return {
+      ran: false,
+      result: 'blocked-needs-resync',
+      resyncRequired: true,
+      needsAttention: true,
+      stdout: '',
+      stderr: '',
+    };
   }
 
   // A fresh single-use credential for THIS rclone process, when a per-step provider is wired (the resync path,
@@ -376,7 +489,9 @@ async function runBisync(o: SyncRequest): Promise<SyncOutcome> {
 
   fs.mkdirSync(o.workdir, { recursive: true });
   // The one automatic re-baseline: an empty pair (see emptyPairBaseline). Nothing local can be lost by it.
-  const resync = !!o.resync || (!o.resync && emptyPairBaseline({ local: o.local, remote: o.remote, workdir: o.workdir }));
+  const resync =
+    !!o.resync ||
+    (!o.resync && emptyPairBaseline({ local: o.local, remote: o.remote, workdir: o.workdir }));
   const args = buildBisyncArgs({ local: o.local, remote: o.remote, workdir: o.workdir, resync });
   const { code, stdout, stderr, logRecords } = await o.runner.run(args, {
     config: o.config,
@@ -396,15 +511,48 @@ async function runBisync(o: SyncRequest): Promise<SyncOutcome> {
   // here auto-forces, and nothing auto-clears a latched abort — the one automatic resync above runs only
   // for an empty baseline with an empty local side, where nothing can be lost.
   const outcome = classifyBisyncOutcome({ code, stdout, stderr, records: logRecords, resync });
-  const resyncRequired = outcome.resyncRequired === null ? state.resyncRequired : outcome.resyncRequired;
+  const resyncRequired =
+    outcome.resyncRequired === null ? state.resyncRequired : outcome.resyncRequired;
   if (o.db) recordRun(o.db, o.vault, { result: outcome.result, resyncRequired, atUtc: now() });
   // `detail` is the bounded pair the classifier built (a checked base file name, a stated maximum in bytes) and
   // NOTHING else from the run's output — it is what lets the status layer name the file and the limit instead of
   // a generic "couldn't sync". Absent for every outcome that has nothing to add.
   // The detail travels; the path its size was read from does NOT (see withLocalSize).
   const detail = withLocalSize(outcome.detail, outcome.failedPath, o.local);
-  return { ran: true, code, result: outcome.result, resyncRequired, needsAttention: outcome.needsAttention, detail: detail || null, stdout, stderr };
+  return {
+    ran: true,
+    code,
+    result: outcome.result,
+    resyncRequired,
+    needsAttention: outcome.needsAttention,
+    detail: detail || null,
+    stdout,
+    stderr,
+  };
 }
 
 export type { SyncRequest, SyncOutcome, PrepareResult, RunDetail, PairSide };
-export { CONNECT_BOUND_ARGS, SINGLE_CONNECTION_ARGS, BISYNC_MAX_STDOUT_BYTES, buildBisyncArgs, runBisync, credPrepareOutcome, bisyncWorkdir, emptyPairBaseline, needsZeroLossBaseline, localHasNoFiles, priorListingEmpty, canonicalPath, carryListings, pairKey, MAX_DELETE_PERCENT, DEFAULT_TIMEOUT_MS, SYNC_LOG_ARGS, JSON_LOG_ARGS, SYNC_INACTIVITY_MS, SYNC_HARD_CEILING_MS, MARKER_NAME, MARKER_FILTER_ARGS };
+export {
+  CONNECT_BOUND_ARGS,
+  SINGLE_CONNECTION_ARGS,
+  BISYNC_MAX_STDOUT_BYTES,
+  buildBisyncArgs,
+  runBisync,
+  credPrepareOutcome,
+  bisyncWorkdir,
+  emptyPairBaseline,
+  needsZeroLossBaseline,
+  localHasNoFiles,
+  priorListingEmpty,
+  canonicalPath,
+  carryListings,
+  pairKey,
+  MAX_DELETE_PERCENT,
+  DEFAULT_TIMEOUT_MS,
+  SYNC_LOG_ARGS,
+  JSON_LOG_ARGS,
+  SYNC_INACTIVITY_MS,
+  SYNC_HARD_CEILING_MS,
+  MARKER_NAME,
+  MARKER_FILTER_ARGS,
+};

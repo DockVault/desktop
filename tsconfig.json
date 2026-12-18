@@ -27,14 +27,6 @@
     "exactOptionalPropertyTypes": true,
     "noEmit": true
   },
-  "include": [
-    "src/**/*",
-    "scripts/**/*"
-  ],
-  "exclude": [
-    "node_modules",
-    "built",
-    "dist",
-    "src/renderer"
-  ]
+  "include": ["src/**/*", "scripts/**/*"],
+  "exclude": ["node_modules", "built", "dist", "src/renderer"]
 }

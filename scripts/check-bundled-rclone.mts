@@ -5,12 +5,12 @@
  * sync helper in it, which the app could only report as a damaged installation.
  */
 
-import { Arch, type AfterPackContext } from "electron-builder";
-import { loadManifest, installedBinaryOk } from "./fetch-rclone.mts";
+import { Arch, type AfterPackContext } from 'electron-builder';
+import { loadManifest, installedBinaryOk } from './fetch-rclone.mts';
 
 // electron-builder passes beforePack and afterPack the same context, and exports only the latter's type.
 export default async function checkBundledRclone(
-  context: Pick<AfterPackContext, "electronPlatformName" | "arch">,
+  context: Pick<AfterPackContext, 'electronPlatformName' | 'arch'>,
 ) {
   const target = `${context.electronPlatformName}-${Arch[context.arch]}`;
   const manifest = loadManifest();

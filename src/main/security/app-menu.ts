@@ -46,9 +46,22 @@ export interface MenuOptions {
   appName?: string;
 }
 
-function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'DockVault' }: MenuOptions): MenuItemConstructorOptions[] {
+function buildMenuTemplate({
+  isPackaged,
+  platform,
+  actions = {},
+  appName = 'DockVault',
+}: MenuOptions): MenuItemConstructorOptions[] {
   const mac = platform === 'darwin';
-  const item = (label: string, fn: (() => void) | undefined, extra: MenuItemConstructorOptions = {}): MenuItemConstructorOptions => ({ label, click: typeof fn === 'function' ? fn : () => {}, ...extra });
+  const item = (
+    label: string,
+    fn: (() => void) | undefined,
+    extra: MenuItemConstructorOptions = {},
+  ): MenuItemConstructorOptions => ({
+    label,
+    click: typeof fn === 'function' ? fn : () => {},
+    ...extra,
+  });
 
   // The things this app can actually do, in the order someone would look for them. These are the same
   // affordances the tray offers: one place to change them, and no menu entry that leads somewhere the tray
@@ -71,7 +84,9 @@ function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'Dock
         { type: 'separator' },
         ...doors,
         { type: 'separator' },
-        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
         { type: 'separator' },
         { role: 'quit' },
       ],
@@ -97,9 +112,12 @@ function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'Dock
   template.push({
     label: '&Edit',
     submenu: [
-      { role: 'undo' }, { role: 'redo' },
+      { role: 'undo' },
+      { role: 'redo' },
       { type: 'separator' },
-      { role: 'cut' }, { role: 'copy' }, { role: 'paste' },
+      { role: 'cut' },
+      { role: 'copy' },
+      { role: 'paste' },
       ...(mac ? [{ role: 'pasteAndMatchStyle' } as const] : []),
       { role: 'delete' },
       { type: 'separator' },
@@ -113,9 +131,13 @@ function buildMenuTemplate({ isPackaged, platform, actions = {}, appName = 'Dock
     template.push({
       label: '&View',
       submenu: [
-        { role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' },
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
         { type: 'separator' },
-        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
       ],
     });
   }

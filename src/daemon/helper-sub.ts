@@ -7,7 +7,9 @@
 function deriveCredSub(err: { subReason?: unknown; message?: unknown } | null | undefined): string {
   if (err && typeof err.subReason === 'string') return err.subReason;
   const msg = String((err && err.message) || '');
-  return /invalid sftp config value|invalid remote name/i.test(msg) ? 'config-format-failed' : 'prepare-failed';
+  return /invalid sftp config value|invalid remote name/i.test(msg)
+    ? 'config-format-failed'
+    : 'prepare-failed';
 }
 
 export { deriveCredSub };

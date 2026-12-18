@@ -12,7 +12,10 @@ import type { FolderSecureIo } from './folder-secure';
 function runIcacls(args: string[]): Promise<{ code: number; stdout: string }> {
   return new Promise((resolve) => {
     execFile('icacls', args, { windowsHide: true }, (err, stdout) => {
-      resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '' });
+      resolve({
+        code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
+        stdout: stdout || '',
+      });
     });
   });
 }
@@ -30,7 +33,9 @@ function resolveUserSid(): void {
       const m = String(stdout || '').match(/S-1-[0-9-]+/); // the account SID in the CSV row
       if (m) currentUserSid = m[0];
     });
-  } catch { /* best-effort; name matching remains the fallback */ }
+  } catch {
+    /* best-effort; name matching remains the fallback */
+  }
 }
 
 // The injected io the folder-secure module needs to apply/verify an owner-only ACL and to run the
@@ -54,7 +59,8 @@ function qualifiedUserName(): string {
   // COMPUTERNAME (the NetBIOS machine name) is what an ACL lists for a LOCAL account, and it equals USERDOMAIN
   // for one — so it is the right fallback when USERDOMAIN is somehow unset, avoiding a bare-name qualifier that
   // (with no SID) would make every folder read acl-non-owner forever. The SID stays the robust primary key.
-  const domain = process.platform === 'win32' ? (process.env.USERDOMAIN || process.env.COMPUTERNAME || '') : '';
+  const domain =
+    process.platform === 'win32' ? process.env.USERDOMAIN || process.env.COMPUTERNAME || '' : '';
   return domain && name ? `${domain}\\${name}` : name;
 }
 

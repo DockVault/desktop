@@ -74,7 +74,8 @@ import { isSecureBackend, backendName } from '../utils/token-store';
 import type { SafeStorageLike } from '../utils/token-store';
 
 /** Why a read of the device secret did or did not give a secret. */
-export type DeviceSecretStatus = 'ok' | 'absent' | 'absent-for-this-server' | 'no-secure-store' | 'stale' | 'unreadable';
+export type DeviceSecretStatus =
+  'ok' | 'absent' | 'absent-for-this-server' | 'no-secure-store' | 'stale' | 'unreadable';
 
 export interface DeviceSecretRead {
   status: DeviceSecretStatus;
@@ -96,18 +97,32 @@ export interface DeviceSecretPayload {
 
 type Safe = SafeStorageLike | null | undefined;
 
-const BLOB = 'device-secret.bin';   // encrypted source of truth
-const SIDECAR = 'device-id.json';   // advisory plaintext { v, deviceId }
+const BLOB = 'device-secret.bin'; // encrypted source of truth
+const SIDECAR = 'device-id.json'; // advisory plaintext { v, deviceId }
 const STALE = 'device-secret.stale'; // non-secret marker { v, markedAt }: the stored secret is retired on the server
 const ROTATING = 'device-secret.rotating'; // non-secret marker { v, startedAt }: a rotation request is in flight or was cut off
-const FILE_MODE = 0o600;            // POSIX defence-in-depth only; safeStorage is the confidentiality anchor
+const FILE_MODE = 0o600; // POSIX defence-in-depth only; safeStorage is the confidentiality anchor
 const FORMAT_V = 1;
 
-function blobPath(dir: string): string { return path.join(dir, BLOB); }
-function sidecarPath(dir: string): string { return path.join(dir, SIDECAR); }
-function stalePath(dir: string): string { return path.join(dir, STALE); }
-function rotatingPath(dir: string): string { return path.join(dir, ROTATING); }
-function isMarkedStale(dir: string): boolean { try { return fs.existsSync(stalePath(dir)) || fs.existsSync(rotatingPath(dir)); } catch { return false; } }
+function blobPath(dir: string): string {
+  return path.join(dir, BLOB);
+}
+function sidecarPath(dir: string): string {
+  return path.join(dir, SIDECAR);
+}
+function stalePath(dir: string): string {
+  return path.join(dir, STALE);
+}
+function rotatingPath(dir: string): string {
+  return path.join(dir, ROTATING);
+}
+function isMarkedStale(dir: string): boolean {
+  try {
+    return fs.existsSync(stalePath(dir)) || fs.existsSync(rotatingPath(dir));
+  } catch {
+    return false;
+  }
+}
 
 // The canonical form of a server origin for binding + comparison, or null when it is not a usable
 // http(s) origin. URL.origin lower-cases the scheme and host and drops the default port, the path, the
@@ -119,11 +134,14 @@ function canonicalOrigin(origin: unknown): string | null {
     const u = new URL(origin);
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
     return u.origin === 'null' ? null : u.origin;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 // True only when BOTH parse to a usable origin and those origins are identical. Fails closed.
 function sameOrigin(a: unknown, b: unknown): boolean {
-  const ca = canonicalOrigin(a); const cb = canonicalOrigin(b);
+  const ca = canonicalOrigin(a);
+  const cb = canonicalOrigin(b);
   return ca !== null && cb !== null && ca === cb;
 }
 
@@ -154,20 +172,39 @@ function atomicWrite(target: string, data: string | Buffer): void {
   const tmp = `${target}.${process.pid}.${nodeCrypto.randomBytes(6).toString('hex')}.tmp`;
   let fd: number | undefined = fs.openSync(tmp, 'wx', FILE_MODE); // wx: never clobber an existing name (the suffix is random)
   try {
-    if (typeof data === 'string') fs.writeSync(fd, data); else fs.writeSync(fd, data);
-    fs.fsyncSync(fd);        // the bytes are on disk before the rename publishes them
+    if (typeof data === 'string') fs.writeSync(fd, data);
+    else fs.writeSync(fd, data);
+    fs.fsyncSync(fd); // the bytes are on disk before the rename publishes them
     fs.closeSync(fd);
     fd = undefined;
     fs.renameSync(tmp, target); // atomic publish: a reader sees complete-old or complete-new, never torn
   } catch (e) {
-    if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* ignore */ } }
-    try { fs.rmSync(tmp, { force: true }); } catch { /* best effort */ }
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      /* best effort */
+    }
     throw e;
   }
   // Best-effort durability of the rename itself (POSIX; swallowed where a directory fsync is
   // unsupported, e.g. Windows). The write already succeeded, so this must never fail the store.
-  try { const dfd = fs.openSync(dir, 'r'); try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); } }
-  catch { /* best effort */ }
+  try {
+    const dfd = fs.openSync(dir, 'r');
+    try {
+      fs.fsyncSync(dfd);
+    } finally {
+      fs.closeSync(dfd);
+    }
+  } catch {
+    /* best effort */
+  }
 }
 
 /**
@@ -190,14 +227,30 @@ function atomicWrite(target: string, data: string | Buffer): void {
  * source of truth.
  * @returns {{stored: boolean, backend: string}}
  */
-function storeDeviceSecret(safeStorage: Safe, dir: string, payload: { deviceId?: unknown; secret?: unknown; epoch?: unknown; serverOrigin?: unknown; rotatedAt?: unknown } | null | undefined): { stored: boolean; backend: string } {
+function storeDeviceSecret(
+  safeStorage: Safe,
+  dir: string,
+  payload:
+    | {
+        deviceId?: unknown;
+        secret?: unknown;
+        epoch?: unknown;
+        serverOrigin?: unknown;
+        rotatedAt?: unknown;
+      }
+    | null
+    | undefined,
+): { stored: boolean; backend: string } {
   const { deviceId, secret, epoch, serverOrigin, rotatedAt } = payload || {};
-  if (!secret || !isNonEmptySecret(secret)) throw new TypeError('device secret must be a non-empty string or Buffer');
-  if (typeof deviceId !== 'string' || deviceId.length === 0) throw new TypeError('deviceId must be a non-empty string');
+  if (!secret || !isNonEmptySecret(secret))
+    throw new TypeError('device secret must be a non-empty string or Buffer');
+  if (typeof deviceId !== 'string' || deviceId.length === 0)
+    throw new TypeError('deviceId must be a non-empty string');
   // The issuing server is bound into the blob at registration (the exact origin the register request
   // went to) and carried forward unchanged by a rotation. Stored in canonical form; anything else refuses.
   const boundOrigin = canonicalOrigin(serverOrigin);
-  if (boundOrigin === null) throw new TypeError('serverOrigin must be the http(s) origin the device was registered with');
+  if (boundOrigin === null)
+    throw new TypeError('serverOrigin must be the http(s) origin the device was registered with');
   const backend = backendName(safeStorage);
   if (!safeStorage || !isSecureBackend(safeStorage)) return { stored: false, backend };
   const blob = {
@@ -208,17 +261,31 @@ function storeDeviceSecret(safeStorage: Safe, dir: string, payload: { deviceId?:
     serverOrigin: boundOrigin,
     // When this identity was written (registration or the latest rotation), so the rotation schedule has
     // a footing. Informational: an unusable value reads back as unknown, never as a malformed blob.
-    rotatedAt: typeof rotatedAt === 'string' && Number.isFinite(Date.parse(rotatedAt)) ? rotatedAt : new Date().toISOString(),
+    rotatedAt:
+      typeof rotatedAt === 'string' && Number.isFinite(Date.parse(rotatedAt))
+        ? rotatedAt
+        : new Date().toISOString(),
   };
   const enc = safeStorage.encryptString(JSON.stringify(blob)); // encrypt failure throws before any write
-  atomicWrite(blobPath(dir), enc);                             // I/O failure throws; live blob intact
+  atomicWrite(blobPath(dir), enc); // I/O failure throws; live blob intact
   // A freshly stored secret is by definition current: drop any stale mark left by a lost rotation answer,
   // and the in-flight mark of the rotation that produced it (the write above is the point of no return).
-  try { fs.rmSync(stalePath(dir), { force: true }); } catch { /* best effort */ }
-  try { fs.rmSync(rotatingPath(dir), { force: true }); } catch { /* best effort */ }
+  try {
+    fs.rmSync(stalePath(dir), { force: true });
+  } catch {
+    /* best effort */
+  }
+  try {
+    fs.rmSync(rotatingPath(dir), { force: true });
+  } catch {
+    /* best effort */
+  }
   // Advisory sidecar — best-effort, never fails the store (the encrypted blob is authoritative).
-  try { atomicWrite(sidecarPath(dir), JSON.stringify({ v: FORMAT_V, deviceId })); }
-  catch { /* a missing sidecar only weakens the reset self-revoke hint; the blob still governs */ }
+  try {
+    atomicWrite(sidecarPath(dir), JSON.stringify({ v: FORMAT_V, deviceId }));
+  } catch {
+    /* a missing sidecar only weakens the reset self-revoke hint; the blob still governs */
+  }
   return { stored: true, backend };
 }
 
@@ -239,7 +306,12 @@ function storeDeviceSecret(safeStorage: Safe, dir: string, payload: { deviceId?:
  * @returns {{status:'no-secure-store'|'absent'|'unreadable'|'absent-for-this-server'|'stale'|'ok', deviceId:(string|null), secret:(string|null), epoch:(number|null), otherOrigin?:string, serverOrigin?:string, rotatedAt?:(string|null)}}
  */
 function readDeviceSecret(safeStorage: Safe, dir: string, serverOrigin: unknown): DeviceSecretRead {
-  const miss = (status: DeviceSecretStatus): DeviceSecretRead => ({ status, deviceId: null, secret: null, epoch: null });
+  const miss = (status: DeviceSecretStatus): DeviceSecretRead => ({
+    status,
+    deviceId: null,
+    secret: null,
+    epoch: null,
+  });
   if (!safeStorage || !isSecureBackend(safeStorage)) return miss('no-secure-store');
   let enc: Buffer;
   try {
@@ -247,28 +319,40 @@ function readDeviceSecret(safeStorage: Safe, dir: string, serverOrigin: unknown)
   } catch (e) {
     // ENOENT on a secure backend = genuinely not registered. Any other read error is an
     // existing-but-unreadable file (I/O) — TRANSIENT, and must not be mistaken for "absent".
-    return miss((e && (e as NodeJS.ErrnoException).code === 'ENOENT') ? 'absent' : 'unreadable');
+    return miss(e && (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'absent' : 'unreadable');
   }
   try {
     const obj = JSON.parse(safeStorage.decryptString(enc)) as Record<string, unknown> | null;
     // Shape + content check INSIDE this try, so a blob that decrypts to malformed JSON, the wrong
     // shape, or an empty secret yields 'unreadable' — never a spurious 'ok' and never 'absent'.
-    if (!obj || typeof obj !== 'object'
-        || typeof obj.deviceId !== 'string' || obj.deviceId.length === 0
-        || typeof obj.secret !== 'string' || obj.secret.length === 0
-        || canonicalOrigin(obj.serverOrigin) === null) {
+    if (
+      !obj ||
+      typeof obj !== 'object' ||
+      typeof obj.deviceId !== 'string' ||
+      obj.deviceId.length === 0 ||
+      typeof obj.secret !== 'string' ||
+      obj.secret.length === 0 ||
+      canonicalOrigin(obj.serverOrigin) === null
+    ) {
       return miss('unreadable');
     }
     // Bound to a different server than the one configured now (or the configured value is unusable):
     // the identity is real but is not for THIS server. Withhold the secret; name the other server.
-    if (!sameOrigin(obj.serverOrigin, serverOrigin)) return { ...miss('absent-for-this-server'), otherOrigin: canonicalOrigin(obj.serverOrigin) };
+    if (!sameOrigin(obj.serverOrigin, serverOrigin))
+      return { ...miss('absent-for-this-server'), otherOrigin: canonicalOrigin(obj.serverOrigin) };
     // Marked stale (the secret is retired on the server), or a rotation was cut off between the request and
     // the store (the secret on disk may be retired): withhold it — presenting it would be a replay.
     if (isMarkedStale(dir)) return miss('stale');
     return {
-      status: 'ok', deviceId: obj.deviceId, secret: obj.secret, epoch: typeof obj.epoch === 'number' && Number.isInteger(obj.epoch) ? obj.epoch : 1,
+      status: 'ok',
+      deviceId: obj.deviceId,
+      secret: obj.secret,
+      epoch: typeof obj.epoch === 'number' && Number.isInteger(obj.epoch) ? obj.epoch : 1,
       serverOrigin: canonicalOrigin(obj.serverOrigin),
-      rotatedAt: typeof obj.rotatedAt === 'string' && Number.isFinite(Date.parse(obj.rotatedAt)) ? obj.rotatedAt : null,
+      rotatedAt:
+        typeof obj.rotatedAt === 'string' && Number.isFinite(Date.parse(obj.rotatedAt))
+          ? obj.rotatedAt
+          : null,
     };
   } catch {
     // The blob exists but could not be decrypted/parsed this moment (locked/rotated keychain, or a
@@ -286,20 +370,39 @@ function readDeviceSecret(safeStorage: Safe, dir: string, serverOrigin: unknown)
  * there is no readable, well-formed blob.
  * @returns {{deviceId:string, epoch:number, serverOrigin:string} | null}
  */
-function readIdentityMeta(safeStorage: Safe, dir: string): { deviceId: string; epoch: number | null; serverOrigin: string } | null {
+function readIdentityMeta(
+  safeStorage: Safe,
+  dir: string,
+): { deviceId: string; epoch: number | null; serverOrigin: string } | null {
   if (!safeStorage || !isSecureBackend(safeStorage)) return null;
   let enc: Buffer;
-  try { enc = fs.readFileSync(blobPath(dir)); } catch { return null; }
+  try {
+    enc = fs.readFileSync(blobPath(dir));
+  } catch {
+    return null;
+  }
   try {
     const obj = JSON.parse(safeStorage.decryptString(enc)) as Record<string, unknown> | null;
-    if (!obj || typeof obj !== 'object' || typeof obj.deviceId !== 'string' || obj.deviceId.length === 0) return null;
+    if (
+      !obj ||
+      typeof obj !== 'object' ||
+      typeof obj.deviceId !== 'string' ||
+      obj.deviceId.length === 0
+    )
+      return null;
     const origin = canonicalOrigin(obj.serverOrigin);
     if (origin === null) return null;
     // A MISSING/non-integer epoch is passed through as null, NOT invented as 1: the rotation reconcile treats a
     // null epoch as doubt and KEEPS the marker rather than risking a wrong 'clear' against a server that also
     // reads 1. (The full readDeviceSecret keeps its own epoch:1 default for the mint; this reader is stricter.)
-    return { deviceId: obj.deviceId, epoch: typeof obj.epoch === 'number' && Number.isInteger(obj.epoch) ? obj.epoch : null, serverOrigin: origin }; // NB: obj.secret is deliberately never read or returned
-  } catch { return null; }
+    return {
+      deviceId: obj.deviceId,
+      epoch: typeof obj.epoch === 'number' && Number.isInteger(obj.epoch) ? obj.epoch : null,
+      serverOrigin: origin,
+    }; // NB: obj.secret is deliberately never read or returned
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -307,7 +410,13 @@ function readIdentityMeta(safeStorage: Safe, dir: string): { deviceId: string; e
  * between the request and the store. The rotation recovery uses this to tell a CRASH-SURVIVOR (reconcile it
  * against the server) from a durable STALE mark (already known retired). Non-secret; never throws.
  */
-function hasRotatingMarker(dir: string): boolean { try { return fs.existsSync(rotatingPath(dir)); } catch { return false; } }
+function hasRotatingMarker(dir: string): boolean {
+  try {
+    return fs.existsSync(rotatingPath(dir));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Record that the stored secret is RETIRED on the server (a rotation's answer was lost), so every later read
@@ -316,8 +425,15 @@ function hasRotatingMarker(dir: string): boolean { try { return fs.existsSync(ro
  * sidecar). Best-effort: returns whether the mark is on disk; the caller keeps its own in-memory mark too.
  */
 function markDeviceSecretStale(dir: string): boolean {
-  try { atomicWrite(stalePath(dir), JSON.stringify({ v: FORMAT_V, markedAt: new Date().toISOString() })); return true; }
-  catch { return isMarkedStale(dir); }
+  try {
+    atomicWrite(
+      stalePath(dir),
+      JSON.stringify({ v: FORMAT_V, markedAt: new Date().toISOString() }),
+    );
+    return true;
+  } catch {
+    return isMarkedStale(dir);
+  }
 }
 
 /**
@@ -329,13 +445,24 @@ function markDeviceSecretStale(dir: string): boolean {
  * then not rotate (the window would be unprotected).
  */
 function markDeviceSecretRotating(dir: string): boolean {
-  try { atomicWrite(rotatingPath(dir), JSON.stringify({ v: FORMAT_V, startedAt: new Date().toISOString() })); return fs.existsSync(rotatingPath(dir)); }
-  catch { return false; }
+  try {
+    atomicWrite(
+      rotatingPath(dir),
+      JSON.stringify({ v: FORMAT_V, startedAt: new Date().toISOString() }),
+    );
+    return fs.existsSync(rotatingPath(dir));
+  } catch {
+    return false;
+  }
 }
 
 /** The server definitely answered without rotating: the in-flight mark is no longer needed. */
 function clearDeviceSecretRotating(dir: string): boolean {
-  try { fs.rmSync(rotatingPath(dir), { force: true }); } catch { /* best effort */ }
+  try {
+    fs.rmSync(rotatingPath(dir), { force: true });
+  } catch {
+    /* best effort */
+  }
   return !fs.existsSync(rotatingPath(dir));
 }
 
@@ -348,9 +475,13 @@ function clearDeviceSecretRotating(dir: string): boolean {
  */
 function readDeviceIdHint(dir: string): string | null {
   try {
-    const obj = JSON.parse(fs.readFileSync(sidecarPath(dir), 'utf8')) as { deviceId?: unknown } | null;
-    return (obj && typeof obj.deviceId === 'string' && obj.deviceId.length > 0) ? obj.deviceId : null;
-  } catch { return null; }
+    const obj = JSON.parse(fs.readFileSync(sidecarPath(dir), 'utf8')) as {
+      deviceId?: unknown;
+    } | null;
+    return obj && typeof obj.deviceId === 'string' && obj.deviceId.length > 0 ? obj.deviceId : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -361,7 +492,8 @@ function readDeviceIdHint(dir: string): string | null {
  * storeDeviceSecret writes on the happy path; throws only on a bad deviceId or a hard I/O failure.
  */
 function writeDeviceIdHint(dir: string, deviceId: unknown): void {
-  if (typeof deviceId !== 'string' || deviceId.length === 0) throw new TypeError('deviceId must be a non-empty string');
+  if (typeof deviceId !== 'string' || deviceId.length === 0)
+    throw new TypeError('deviceId must be a non-empty string');
   atomicWrite(sidecarPath(dir), JSON.stringify({ v: FORMAT_V, deviceId }));
 }
 
@@ -380,11 +512,31 @@ function writeDeviceIdHint(dir: string, deviceId: unknown): void {
  * @returns {{removed: boolean}}
  */
 function clearDeviceSecret(dir: string): { removed: boolean } {
-  try { fs.rmSync(blobPath(dir), { force: true }); } catch { /* best effort */ }
-  try { fs.rmSync(sidecarPath(dir), { force: true }); } catch { /* best effort */ }
-  try { fs.rmSync(stalePath(dir), { force: true }); } catch { /* best effort */ }
-  try { fs.rmSync(rotatingPath(dir), { force: true }); } catch { /* best effort */ }
-  const removed = !fs.existsSync(blobPath(dir)) && !fs.existsSync(sidecarPath(dir)) && !fs.existsSync(stalePath(dir)) && !fs.existsSync(rotatingPath(dir));
+  try {
+    fs.rmSync(blobPath(dir), { force: true });
+  } catch {
+    /* best effort */
+  }
+  try {
+    fs.rmSync(sidecarPath(dir), { force: true });
+  } catch {
+    /* best effort */
+  }
+  try {
+    fs.rmSync(stalePath(dir), { force: true });
+  } catch {
+    /* best effort */
+  }
+  try {
+    fs.rmSync(rotatingPath(dir), { force: true });
+  } catch {
+    /* best effort */
+  }
+  const removed =
+    !fs.existsSync(blobPath(dir)) &&
+    !fs.existsSync(sidecarPath(dir)) &&
+    !fs.existsSync(stalePath(dir)) &&
+    !fs.existsSync(rotatingPath(dir));
   return { removed };
 }
 
@@ -398,4 +550,19 @@ function zeroizeSecret(secret: unknown): void {
   if (Buffer.isBuffer(secret)) secret.fill(0);
 }
 
-export { storeDeviceSecret, readDeviceSecret, readIdentityMeta, hasRotatingMarker, isMarkedStale, readDeviceIdHint, writeDeviceIdHint, clearDeviceSecret, markDeviceSecretStale, markDeviceSecretRotating, clearDeviceSecretRotating, zeroizeSecret, canonicalOrigin, sameOrigin };
+export {
+  storeDeviceSecret,
+  readDeviceSecret,
+  readIdentityMeta,
+  hasRotatingMarker,
+  isMarkedStale,
+  readDeviceIdHint,
+  writeDeviceIdHint,
+  clearDeviceSecret,
+  markDeviceSecretStale,
+  markDeviceSecretRotating,
+  clearDeviceSecretRotating,
+  zeroizeSecret,
+  canonicalOrigin,
+  sameOrigin,
+};

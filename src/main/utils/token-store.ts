@@ -31,7 +31,9 @@ function backendName(safeStorage: SafeStorageLike | null | undefined): string {
     if (safeStorage && typeof safeStorage.getSelectedStorageBackend === 'function') {
       return safeStorage.getSelectedStorageBackend();
     }
-  } catch { /* fall through */ }
+  } catch {
+    /* fall through */
+  }
   return 'unknown';
 }
 
@@ -42,16 +44,24 @@ function isSecureBackend(safeStorage: SafeStorageLike | null | undefined): boole
     if (!safeStorage.isEncryptionAvailable()) return false;
     if (backendName(safeStorage) === 'basic_text') return false; // hardcoded key — treated as insecure
     return true;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
-function storePath(dir: string): string { return path.join(dir, FILE); }
+function storePath(dir: string): string {
+  return path.join(dir, FILE);
+}
 
 /**
  * Persist the session bundle, encrypted, only if the backend is secure. Never throws for a
  * non-secure backend — it reports { persisted:false } so the caller can fall back to session-only.
  */
-function persistSession(safeStorage: SafeStorageLike, dir: string, bundle: unknown): { persisted: boolean; backend: string } {
+function persistSession(
+  safeStorage: SafeStorageLike,
+  dir: string,
+  bundle: unknown,
+): { persisted: boolean; backend: string } {
   const backend = backendName(safeStorage);
   if (!isSecureBackend(safeStorage)) return { persisted: false, backend };
   const enc = safeStorage.encryptString(JSON.stringify(bundle));
@@ -66,12 +76,18 @@ function loadSession(safeStorage: SafeStorageLike, dir: string): SessionBundle |
     if (!isSecureBackend(safeStorage)) return null;
     const enc = fs.readFileSync(storePath(dir));
     return JSON.parse(safeStorage.decryptString(enc)) as SessionBundle | null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /** Remove the stored session (sign-out / OS-lock / uninstall). Best-effort. */
 function clearSession(dir: string): void {
-  try { fs.rmSync(storePath(dir), { force: true }); } catch { /* best effort */ }
+  try {
+    fs.rmSync(storePath(dir), { force: true });
+  } catch {
+    /* best effort */
+  }
 }
 
 export { isSecureBackend, persistSession, loadSession, clearSession, backendName };

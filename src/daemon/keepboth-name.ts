@@ -31,7 +31,8 @@ function friendlyDate(at: number | Date) {
   const d = at instanceof Date ? at : new Date(at);
   let h = d.getHours();
   const ampm = h < 12 ? 'am' : 'pm';
-  h %= 12; if (h === 0) h = 12;
+  h %= 12;
+  if (h === 0) h = 12;
   const min = String(d.getMinutes()).padStart(2, '0');
   return `${MONTHS[d.getMonth()] ?? ''} ${d.getDate()} ${d.getFullYear()} ${h}.${min}${ampm}`;
 }
@@ -44,7 +45,9 @@ function splitExt(name: string): [string, string] {
   return [name.slice(0, dot), name.slice(dot)];
 }
 
-function sanitize(s: unknown) { return String(s).replace(FORBIDDEN, ' ').replace(/\s+/g, ' ').trim(); }
+function sanitize(s: unknown) {
+  return String(s).replace(FORBIDDEN, ' ').replace(/\s+/g, ' ').trim();
+}
 
 /**
  * @param {string} originalName  the file's current (canonical) name, e.g. "Q3 Budget.xlsx"
@@ -55,7 +58,10 @@ function sanitize(s: unknown) { return String(s).replace(FORBIDDEN, ' ').replace
  * @param {number} [o.maxLen]    max filename length (default 255); only the base is truncated to fit
  * @returns {string} the keep-both name
  */
-function keepBothName(originalName: string, o: { source: string; at: number | Date; counter?: number; maxLen?: number }) {
+function keepBothName(
+  originalName: string,
+  o: { source: string; at: number | Date; counter?: number; maxLen?: number },
+) {
   const [base, ext] = splitExt(String(originalName));
   const src = sanitize(o.source);
   const n = Number(o.counter) > 1 ? ` (${Number(o.counter)})` : '';

@@ -41,7 +41,8 @@ const DEVICE_MINT_VALIDITY_MINUTES = 15;
 
 const OPENSSH_KEY_LINE = /^(ssh-|ecdsa-|sk-)\S+\s+\S/;
 // A hostname or IPv4 literal (letters, digits, dots, hyphens), or a bracket-free IPv6 literal.
-const HOST_SHAPE = /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$|^(?=.*:)[0-9A-Fa-f:]{2,45}$/;
+const HOST_SHAPE =
+  /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$|^(?=.*:)[0-9A-Fa-f:]{2,45}$/;
 
 function refused(reason: string): Error & { reason: string } {
   const e = new Error(`device mint refused: ${reason}`) as Error & { reason: string }; // fixed literal only — never the body or a header
@@ -56,18 +57,21 @@ function bundleFromMintResponse(response: unknown, apiHost: string | undefined):
   const data = response as Record<string, unknown>;
   const user = data.temp_username;
   const password = data.credential;
-  if (typeof user !== 'string' || !user || typeof password !== 'string' || !password) throw refused(UNKNOWN_REFUSAL);
+  if (typeof user !== 'string' || !user || typeof password !== 'string' || !password)
+    throw refused(UNKNOWN_REFUSAL);
   // The host key must be a full OpenSSH public-key line; a fingerprint, an empty string, or a non-string
   // cannot pin the connection, so the credential is unusable — fail closed as "cannot verify yet".
   const key = typeof data.host_public_key === 'string' ? data.host_public_key.trim() : '';
   if (!key || !OPENSSH_KEY_LINE.test(key)) throw refused('host-key-unavailable');
   const port = data.port;
-  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) throw refused(UNKNOWN_REFUSAL);
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw refused(UNKNOWN_REFUSAL);
   let host: unknown = apiHost;
   if (data.host != null) {
     // An advertised host must look like a host. Anything else is a server misconfiguration, refused here
     // rather than silently replaced (a silent fallback would hide the misconfiguration behind a working sync).
-    if (typeof data.host !== 'string' || !HOST_SHAPE.test(data.host.trim())) throw refused(UNKNOWN_REFUSAL);
+    if (typeof data.host !== 'string' || !HOST_SHAPE.test(data.host.trim()))
+      throw refused(UNKNOWN_REFUSAL);
     host = data.host.trim();
   }
   if (typeof host !== 'string' || !host) throw refused(UNKNOWN_REFUSAL);
@@ -89,11 +93,31 @@ function bundleFromMintResponse(response: unknown, apiHost: string | undefined):
  * @param {{serverOrigin:string, deviceSecret:string, vaultId:string, validityMinutes?:number}} args
  * @param {(url:string, init:object)=>Promise<{ok:boolean,status:number,json:()=>Promise<any>}>} [fetchFn]
  */
-async function mintDeviceSftpAccess({ serverOrigin, deviceSecret, vaultId, validityMinutes }: { serverOrigin?: string | null; deviceSecret?: unknown; vaultId?: unknown; validityMinutes?: unknown } = {}, fetchFn: FetchFn): Promise<SftpBundle> {
+async function mintDeviceSftpAccess(
+  {
+    serverOrigin,
+    deviceSecret,
+    vaultId,
+    validityMinutes,
+  }: {
+    serverOrigin?: string | null;
+    deviceSecret?: unknown;
+    vaultId?: unknown;
+    validityMinutes?: unknown;
+  } = {},
+  fetchFn: FetchFn,
+): Promise<SftpBundle> {
   if (typeof vaultId !== 'string' || !vaultId) throw refused(UNKNOWN_REFUSAL);
   let apiHost: string;
-  try { apiHost = new URL(serverOrigin as string).hostname; } catch { throw refused(UNKNOWN_REFUSAL); }
-  const minutes = typeof validityMinutes === 'number' && Number.isInteger(validityMinutes) && validityMinutes > 0 ? validityMinutes : DEVICE_MINT_VALIDITY_MINUTES;
+  try {
+    apiHost = new URL(serverOrigin as string).hostname;
+  } catch {
+    throw refused(UNKNOWN_REFUSAL);
+  }
+  const minutes =
+    typeof validityMinutes === 'number' && Number.isInteger(validityMinutes) && validityMinutes > 0
+      ? validityMinutes
+      : DEVICE_MINT_VALIDITY_MINUTES;
   const body = { vault_id: vaultId, validity_minutes: minutes }; // exactly these two fields, nothing else
   const data = await deviceRequest({ serverOrigin, deviceSecret, route: 'mint', body }, fetchFn);
   return bundleFromMintResponse(data, apiHost);

@@ -58,8 +58,12 @@ const DB_FILE = 'state.db';
 // AES-256 is the faster whole-DB choice here (a WASM build would have leaned toward ChaCha20).
 const CIPHER = Object.freeze({ name: 'sqlcipher', legacy: 4, pageSize: 4096, kdfIter: 0 });
 
-function dbkPath(dir: string): string { return path.join(dir, DBK_FILE); }
-function dbPath(dir: string): string { return path.join(dir, DB_FILE); }
+function dbkPath(dir: string): string {
+  return path.join(dir, DBK_FILE);
+}
+function dbPath(dir: string): string {
+  return path.join(dir, DB_FILE);
+}
 
 /**
  * Load the wrapped DBK, or mint one on first use. Three outcomes, kept strictly distinct because they
@@ -74,13 +78,19 @@ function dbPath(dir: string): string { return path.join(dir, DB_FILE); }
  *     silently destroy the sync run-state. The caller surfaces an honest, non-retrying problem; recovery
  *     is a deliberate, user-initiated reset — never an automatic re-mint.
  */
-function loadOrMintDBK(safeStorage: SafeStorageLike | null | undefined, dir: string): Buffer | null {
+function loadOrMintDBK(
+  safeStorage: SafeStorageLike | null | undefined,
+  dir: string,
+): Buffer | null {
   if (!safeStorage || !isSecureBackend(safeStorage)) return null;
   const p = dbkPath(dir);
   if (fs.existsSync(p)) {
     let dbk: Buffer;
-    try { dbk = Buffer.from(safeStorage.decryptString(fs.readFileSync(p)), 'base64'); }
-    catch { throw keyUnreadableError(); }
+    try {
+      dbk = Buffer.from(safeStorage.decryptString(fs.readFileSync(p)), 'base64');
+    } catch {
+      throw keyUnreadableError();
+    }
     if (dbk.length !== 32) throw keyUnreadableError();
     return dbk;
   }
@@ -95,7 +105,9 @@ function loadOrMintDBK(safeStorage: SafeStorageLike | null | undefined, dir: str
 // could carry a path); the caller maps `reason` to an honest, non-retrying status and NEVER overwrites
 // the existing key on this path.
 function keyUnreadableError(): Error & { reason: string } {
-  const e = new Error('state-db: the wrapped DBK exists but could not be unwrapped to 32 bytes') as Error & { reason: string };
+  const e = new Error(
+    'state-db: the wrapped DBK exists but could not be unwrapped to 32 bytes',
+  ) as Error & { reason: string };
   e.reason = 'db-key-unreadable';
   return e;
 }
@@ -121,31 +133,43 @@ function openStateDb(dir: string, dbk: Buffer): StateDb {
     db.pragma(`legacy=${CIPHER.legacy}`);
     db.pragma(`legacy_page_size=${CIPHER.pageSize}`);
     db.pragma(`kdf_iter=${CIPHER.kdfIter}`);
-    db.pragma('cipher_memory_security=ON');          // wipe cipher-sensitive memory
-    db.pragma(`key="x'${dbk.toString('hex')}'"`);    // the 32-byte DBK as the raw page key
-    db.pragma('temp_store=MEMORY');                  // keep temp material off disk in plaintext
-    db.pragma('journal_mode=WAL');                   // the WAL pages are covered by the whole-database cipher
+    db.pragma('cipher_memory_security=ON'); // wipe cipher-sensitive memory
+    db.pragma(`key="x'${dbk.toString('hex')}'"`); // the 32-byte DBK as the raw page key
+    db.pragma('temp_store=MEMORY'); // keep temp material off disk in plaintext
+    db.pragma('journal_mode=WAL'); // the WAL pages are covered by the whole-database cipher
     // Touching the DB validates the key now (a wrong key throws here, not later).
     db.prepare('CREATE TABLE IF NOT EXISTS schema_meta(k TEXT PRIMARY KEY, v TEXT)').run();
-    db.prepare('CREATE TABLE IF NOT EXISTS sync_state('
-      + 'vault TEXT NOT NULL, rel_path TEXT NOT NULL, name_bi TEXT, blob_id TEXT,'
-      + ' zk_key_version INTEGER, updated_utc INTEGER, PRIMARY KEY(vault, rel_path))').run();
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS sync_state(' +
+        'vault TEXT NOT NULL, rel_path TEXT NOT NULL, name_bi TEXT, blob_id TEXT,' +
+        ' zk_key_version INTEGER, updated_utc INTEGER, PRIMARY KEY(vault, rel_path))',
+    ).run();
     // Per-vault standard-sync run-state: when the last run happened, its result, and whether a safe
     // bisync is currently blocked on an explicit resync. `resync_required` defaults to 1 so a vault we
     // have never completed a run for — and one whose last run aborted — is fail-closed to requiring a
     // deliberate, user-initiated resync before a normal (delete-capable) bisync is allowed to run.
-    db.prepare('CREATE TABLE IF NOT EXISTS sync_run('
-      + 'vault TEXT PRIMARY KEY, last_run_utc INTEGER, last_result TEXT,'
-      + ' resync_required INTEGER NOT NULL DEFAULT 1)').run();
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS sync_run(' +
+        'vault TEXT PRIMARY KEY, last_run_utc INTEGER, last_result TEXT,' +
+        ' resync_required INTEGER NOT NULL DEFAULT 1)',
+    ).run();
     // Restrict the DB and its sidecars to the owner (a no-op on Windows, correct on macOS/Linux).
     for (const f of [dbPath(dir), dbPath(dir) + '-wal', dbPath(dir) + '-shm']) {
-      try { if (fs.existsSync(f)) fs.chmodSync(f, 0o600); } catch { /* best effort */ }
+      try {
+        if (fs.existsSync(f)) fs.chmodSync(f, 0o600);
+      } catch {
+        /* best effort */
+      }
     }
     return db;
   } catch (e) {
     // Do not leak the file handle on a failed open (e.g. a wrong key) — a leaked handle keeps the
     // file locked (notably on Windows), which would block a later wipe.
-    try { db.close(); } catch { /* ignore */ }
+    try {
+      db.close();
+    } catch {
+      /* ignore */
+    }
     throw e;
   }
 }
@@ -155,9 +179,15 @@ function openStateDb(dir: string, dbk: Buffer): StateDb {
  * resyncRequired=true (a first run must be a deliberate resync, never a silent delete-capable bisync).
  */
 function getRunState(db: StateDb, vault: string): RunState {
-  const row = db.prepare('SELECT last_run_utc, last_result, resync_required FROM sync_run WHERE vault=?').get(vault) as RunStateRow | undefined;
+  const row = db
+    .prepare('SELECT last_run_utc, last_result, resync_required FROM sync_run WHERE vault=?')
+    .get(vault) as RunStateRow | undefined;
   if (!row) return { lastRunUtc: null, lastResult: null, resyncRequired: true };
-  return { lastRunUtc: row.last_run_utc, lastResult: row.last_result, resyncRequired: !!row.resync_required };
+  return {
+    lastRunUtc: row.last_run_utc,
+    lastResult: row.last_result,
+    resyncRequired: !!row.resync_required,
+  };
 }
 
 /**
@@ -166,11 +196,20 @@ function getRunState(db: StateDb, vault: string): RunState {
  * run can clear that block. `atUtc` is supplied by the caller (the daemon) so this stays free of a wall
  * clock and is deterministic under test.
  */
-function recordRun(db: StateDb, vault: string, { result, resyncRequired, atUtc }: { result: unknown; resyncRequired: boolean | null; atUtc: number }): void {
-  db.prepare('INSERT INTO sync_run(vault, last_run_utc, last_result, resync_required) VALUES(?,?,?,?)'
-    + ' ON CONFLICT(vault) DO UPDATE SET last_run_utc=excluded.last_run_utc,'
-    + ' last_result=excluded.last_result, resync_required=excluded.resync_required')
-    .run(vault, atUtc, String(result), resyncRequired ? 1 : 0);
+function recordRun(
+  db: StateDb,
+  vault: string,
+  {
+    result,
+    resyncRequired,
+    atUtc,
+  }: { result: unknown; resyncRequired: boolean | null; atUtc: number },
+): void {
+  db.prepare(
+    'INSERT INTO sync_run(vault, last_run_utc, last_result, resync_required) VALUES(?,?,?,?)' +
+      ' ON CONFLICT(vault) DO UPDATE SET last_run_utc=excluded.last_run_utc,' +
+      ' last_result=excluded.last_result, resync_required=excluded.resync_required',
+  ).run(vault, atUtc, String(result), resyncRequired ? 1 : 0);
 }
 
 /** Forget one vault's run history (a sync stopped here): its next set-up starts with a fresh baseline. */
@@ -181,8 +220,22 @@ function forgetRunState(db: StateDb, vault: string): void {
 /** Remove the database and its wrapped key. Relationship-ends only — never on an idle-lock. */
 function wipe(dir: string): void {
   for (const f of [dbkPath(dir), dbPath(dir), dbPath(dir) + '-wal', dbPath(dir) + '-shm']) {
-    try { fs.rmSync(f, { force: true }); } catch { /* best effort */ }
+    try {
+      fs.rmSync(f, { force: true });
+    } catch {
+      /* best effort */
+    }
   }
 }
 
-export { loadOrMintDBK, openStateDb, wipe, getRunState, recordRun, forgetRunState, CIPHER, dbkPath, dbPath };
+export {
+  loadOrMintDBK,
+  openStateDb,
+  wipe,
+  getRunState,
+  recordRun,
+  forgetRunState,
+  CIPHER,
+  dbkPath,
+  dbPath,
+};

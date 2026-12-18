@@ -22,16 +22,31 @@ import { APP_SCHEME } from '../core/config';
 import * as proxy from './proxy';
 
 const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp',
-  '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
-  '.map': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.map': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
 };
-function contentType(p: string): string { return MIME[path.extname(p).toLowerCase()] || 'application/octet-stream'; }
+function contentType(p: string): string {
+  return MIME[path.extname(p).toLowerCase()] || 'application/octet-stream';
+}
 
-function isAssetPath(p: string): boolean { return p === '/' || p === '/index.html' || p.startsWith('/static/'); }
+function isAssetPath(p: string): boolean {
+  return p === '/' || p === '/index.html' || p.startsWith('/static/');
+}
 
 // The streaming-download worker of the bundled interface, at the address the interface registers it
 // under (the server serves it from its root for the same reason: a worker's scope cannot be wider
@@ -43,7 +58,11 @@ function isAssetPath(p: string): boolean { return p === '/' || p === '/index.htm
 const DOWNLOAD_WORKER_PATH = '/download-sw.js';
 // Chromium marks the fetch of a service worker's script (and of every update check) with this header.
 function isWorkerScriptRequest(request: Request): boolean {
-  try { return request.headers.has('service-worker'); } catch { return false; }
+  try {
+    return request.headers.has('service-worker');
+  } catch {
+    return false;
+  }
 }
 
 // Reserved same-origin path serving a minimal blank page, used by the main process to pre-seed the
@@ -56,13 +75,19 @@ const SEED_PATH = '/__dv_session_seed__';
 // because the same origin gives them the same policy header and the same typed preload.
 const SHELL_PATH = '/__dv_shell__/';
 const SHELL_ROOT = path.resolve(__dirname, '..', '..', 'renderer');
-function shellPageUrl(origin: string, name: string): string { return origin + SHELL_PATH + name; }
+function shellPageUrl(origin: string, name: string): string {
+  return origin + SHELL_PATH + name;
+}
 
 // The file for a shell page path, or null: one flat directory, no traversal, no dotfiles.
 function resolveShellFile(pathname: string, root = SHELL_ROOT): string | null {
   if (!pathname.startsWith(SHELL_PATH)) return null;
   let name: string;
-  try { name = decodeURIComponent(pathname.slice(SHELL_PATH.length).split('?')[0] ?? ''); } catch { return null; }
+  try {
+    name = decodeURIComponent(pathname.slice(SHELL_PATH.length).split('?')[0] ?? '');
+  } catch {
+    return null;
+  }
   if (!/^[a-z0-9-]+\.(html|js)$/i.test(name)) return null;
   const file = path.normalize(path.join(root, name));
   if (!file.startsWith(path.resolve(root) + path.sep)) return null;
@@ -70,17 +95,19 @@ function resolveShellFile(pathname: string, root = SHELL_ROOT): string | null {
 }
 
 function registerPrivileged(): void {
-  protocol.registerSchemesAsPrivileged([{
-    scheme: APP_SCHEME,
-    privileges: {
-      standard: true,        // real origin semantics (needed for same-origin and module scripts)
-      secure: true,          // treated as a secure context, so crypto.subtle is defined
-      supportFetchAPI: true, // the UI's fetch() resolves against this scheme
-      corsEnabled: true,
-      stream: true,
-      allowServiceWorkers: true, // the interface's download worker; only the bundled script is served as one
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: APP_SCHEME,
+      privileges: {
+        standard: true, // real origin semantics (needed for same-origin and module scripts)
+        secure: true, // treated as a secure context, so crypto.subtle is defined
+        supportFetchAPI: true, // the UI's fetch() resolves against this scheme
+        corsEnabled: true,
+        stream: true,
+        allowServiceWorkers: true, // the interface's download worker; only the bundled script is served as one
+      },
     },
-  }]);
+  ]);
 }
 
 /**
@@ -90,8 +117,13 @@ function registerPrivileged(): void {
  * @param {Electron.Session} [ses] register on this session's protocol (e.g. the in-memory UI
  *   partition); defaults to the app-level protocol (the default session)
  */
-function installHandler(staticRoot: string, cspHeader: string, resolveServerOrigin?: (() => string | null) | null, ses?: { protocol?: Protocol } | null): void {
-  const target = (ses && ses.protocol) ? ses.protocol : protocol;
+function installHandler(
+  staticRoot: string,
+  cspHeader: string,
+  resolveServerOrigin?: (() => string | null) | null,
+  ses?: { protocol?: Protocol } | null,
+): void {
+  const target = ses && ses.protocol ? ses.protocol : protocol;
   const ROOT = path.resolve(staticRoot);
 
   function resolveFile(urlPath: string): string | null {
@@ -106,7 +138,10 @@ function installHandler(staticRoot: string, cspHeader: string, resolveServerOrig
   function serveAsset(pathname: string): Response {
     const file = resolveFile(pathname);
     if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-      return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      return new Response('not found', {
+        status: 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
     }
     const type = contentType(file);
     const headers: Record<string, string> = { 'content-type': type };
@@ -118,7 +153,10 @@ function installHandler(staticRoot: string, cspHeader: string, resolveServerOrig
   function serveDownloadWorker(): Response {
     const file = path.join(ROOT, 'js', 'download-sw.js');
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
-      return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      return new Response('not found', {
+        status: 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
     }
     return new Response(fs.readFileSync(file), {
       headers: {
@@ -141,20 +179,30 @@ function installHandler(staticRoot: string, cspHeader: string, resolveServerOrig
     if (pathname === DOWNLOAD_WORKER_PATH) return serveDownloadWorker();
     // No other script may become a service worker of this origin, whoever asks for it.
     if (isWorkerScriptRequest(request)) {
-      return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      return new Response('not found', {
+        status: 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
     }
     // A minimal, script-free page on the app origin. The main process loads this first when it has a
     // stored session, seeds the session into the origin's storage, then loads the real UI — so the
     // storage is populated before the UI's own boot script reads it (same origin, so it carries over).
     if (pathname === SEED_PATH) {
-      return new Response('<!doctype html><meta charset="utf-8"><title>DockVault</title>',
-        { headers: { 'content-type': 'text/html; charset=utf-8', 'Content-Security-Policy': cspHeader } });
+      return new Response('<!doctype html><meta charset="utf-8"><title>DockVault</title>', {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': cspHeader,
+        },
+      });
     }
     if (isAssetPath(pathname)) return serveAsset(pathname);
     if (pathname.startsWith(SHELL_PATH)) {
       const file = resolveShellFile(pathname);
       if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-        return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+        return new Response('not found', {
+          status: 404,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        });
       }
       const type = contentType(file);
       const headers: Record<string, string> = { 'content-type': type };
@@ -164,8 +212,21 @@ function installHandler(staticRoot: string, cspHeader: string, resolveServerOrig
 
     const origin = resolveServerOrigin ? resolveServerOrigin() : null;
     if (origin) return proxy.proxyRequest(request, origin, net);
-    return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    return new Response('not found', {
+      status: 404,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
   });
 }
 
-export { registerPrivileged, installHandler, contentType, isAssetPath, resolveShellFile, shellPageUrl, SEED_PATH, SHELL_PATH, DOWNLOAD_WORKER_PATH };
+export {
+  registerPrivileged,
+  installHandler,
+  contentType,
+  isAssetPath,
+  resolveShellFile,
+  shellPageUrl,
+  SEED_PATH,
+  SHELL_PATH,
+  DOWNLOAD_WORKER_PATH,
+};

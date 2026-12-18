@@ -16,7 +16,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const PINNED = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static', 'js', 'download-sw.js');
+const PINNED = path.resolve(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  'vendor',
+  'vault',
+  'static',
+  'js',
+  'download-sw.js',
+);
 
 // A service worker global, enough to run the worker script: its listeners are captured, its timers are
 // held so a test can run them, and Response, ReadableStream and MessageChannel are Node's own.
@@ -29,18 +39,37 @@ function loadWorker(file) {
     location: { origin: 'https://app.example' },
     clients: { claim: () => Promise.resolve() },
     skipWaiting: () => Promise.resolve(),
-    addEventListener: (type, fn) => { listeners[type] = fn; },
+    addEventListener: (type, fn) => {
+      listeners[type] = fn;
+    },
   };
   const context = vm.createContext({
-    self, URL, Response, ReadableStream, Uint8Array, Map, Date, Number, String, Error,
-    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    self,
+    URL,
+    Response,
+    ReadableStream,
+    Uint8Array,
+    Map,
+    Date,
+    Number,
+    String,
+    Error,
+    setTimeout: (fn, ms) => {
+      timers.push({ fn, ms });
+      return timers.length;
+    },
   });
   vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
 
   async function open(id, size) {
     const channel = new MessageChannel();
-    const ready = new Promise((resolve) => { channel.port1.onmessage = (e) => resolve(e.data); });
-    listeners.message({ data: { type: 'dv-sink-open', id, filename: 'f.bin', size, mime: 'application/octet-stream' }, ports: [channel.port2] });
+    const ready = new Promise((resolve) => {
+      channel.port1.onmessage = (e) => resolve(e.data);
+    });
+    listeners.message({
+      data: { type: 'dv-sink-open', id, filename: 'f.bin', size, mime: 'application/octet-stream' },
+      ports: [channel.port2],
+    });
     const reply = await ready;
     const port = channel.port1;
     openPorts.push(port);
@@ -48,14 +77,29 @@ function loadWorker(file) {
     const settle = () => new Promise((r) => setTimeout(r, 20));
     return {
       url: reply.url,
-      async write(bytes) { const copy = new Uint8Array(bytes); port.postMessage({ type: 'chunk', bytes: copy.buffer }, [copy.buffer]); await settle(); },
-      async done() { port.postMessage({ type: 'done' }); await settle(); },
-      async abort() { port.postMessage({ type: 'abort', reason: 'failed' }); await settle(); },
+      async write(bytes) {
+        const copy = new Uint8Array(bytes);
+        port.postMessage({ type: 'chunk', bytes: copy.buffer }, [copy.buffer]);
+        await settle();
+      },
+      async done() {
+        port.postMessage({ type: 'done' });
+        await settle();
+      },
+      async abort() {
+        port.postMessage({ type: 'abort', reason: 'failed' });
+        await settle();
+      },
     };
   }
   function request(url) {
     let answer = null;
-    listeners.fetch({ request: { url: `https://app.example${url}` }, respondWith: (r) => { answer = r; } });
+    listeners.fetch({
+      request: { url: `https://app.example${url}` },
+      respondWith: (r) => {
+        answer = r;
+      },
+    });
     return answer;
   }
   return { open, request, timers };
@@ -63,7 +107,9 @@ function loadWorker(file) {
 
 // A test that fails part-way must not leave a port open, or the run never ends.
 const openPorts = [];
-test.afterEach(() => { for (const port of openPorts.splice(0)) port.close(); });
+test.afterEach(() => {
+  for (const port of openPorts.splice(0)) port.close();
+});
 
 const bytesOf = (n) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) & 0xff);
 
@@ -74,7 +120,7 @@ for (const size of [10, 1000, 30000]) {
     const data = bytesOf(size);
     await sink.write(data);
     await sink.done();
-    const res = w.request(sink.url);           // the hidden frame's request, arriving after 'done'
+    const res = w.request(sink.url); // the hidden frame's request, arriving after 'done'
     assert.ok(res, 'the worker answered');
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-disposition'), /^attachment; filename="f\.bin"$/);

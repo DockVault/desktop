@@ -30,7 +30,14 @@ import type { SyncStatus, TransferProgress, VaultStatus } from '../sync/sync-sta
 
 /** The local facts the window is built from. */
 export interface StatusViewIo {
-  configured(): { vaultId: string; vaultName?: string | null; localFolder?: string | null; enabled?: boolean }[] | null;
+  configured():
+    | {
+        vaultId: string;
+        vaultName?: string | null;
+        localFolder?: string | null;
+        enabled?: boolean;
+      }[]
+    | null;
   liveStatus(): (Pick<SyncStatus, 'vaults'> & Partial<Pick<SyncStatus, 'state' | 'label'>>) | null;
   reasonText(live: VaultStatus, name: string): string | null;
   lastSyncedLabel(lastSyncedAt: number): string | null;
@@ -55,10 +62,14 @@ function createStatusView(io: StatusViewIo): { model: () => StatusModel } {
 // The transfer, as numbers only — never a path or a file name. A percentage is shown only when the helper
 // stated one; the rest is what has moved of what is queued. Anything malformed is dropped rather than shown,
 // because a progress bar that lies is worse than one that is absent.
-function transferOf(progress: { [K in keyof TransferProgress]?: unknown } | null | undefined): StatusTransfer | null {
+function transferOf(
+  progress: { [K in keyof TransferProgress]?: unknown } | null | undefined,
+): StatusTransfer | null {
   if (!progress || typeof progress !== 'object') return null;
-  const int = (v: unknown, lo: number, hi: number | null): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= lo && (hi == null || v <= hi) ? v : null);
-  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+  const int = (v: unknown, lo: number, hi: number | null): number | null =>
+    typeof v === 'number' && Number.isInteger(v) && v >= lo && (hi == null || v <= hi) ? v : null;
+  const num = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
   const percent = int(progress.percent, 0, 100);
   const bytes = num(progress.bytes);
   const bytesTotal = num(progress.bytesTotal);
@@ -68,8 +79,10 @@ function transferOf(progress: { [K in keyof TransferProgress]?: unknown } | null
   // the total is a real total, so a "3 of 0 files" can never produce a bar.
   let fraction: number | null = null;
   if (percent != null) fraction = percent / 100;
-  else if (bytes != null && bytesTotal != null && bytesTotal > 0) fraction = Math.min(1, bytes / bytesTotal);
-  else if (files != null && filesTotal != null && filesTotal > 0) fraction = Math.min(1, files / filesTotal);
+  else if (bytes != null && bytesTotal != null && bytesTotal > 0)
+    fraction = Math.min(1, bytes / bytesTotal);
+  else if (files != null && filesTotal != null && filesTotal > 0)
+    fraction = Math.min(1, files / filesTotal);
   if (percent == null && bytes == null && files == null) return null;
   return { percent, bytes, bytesTotal, files, filesTotal, fraction };
 }
@@ -77,7 +90,7 @@ function transferOf(progress: { [K in keyof TransferProgress]?: unknown } | null
 function buildModel(io: StatusViewIo): StatusModel {
   const configured = safe(() => io.configured(), []) || [];
   const live = safe(() => io.liveStatus(), null);
-  const liveVaults = (live && Array.isArray(live.vaults)) ? live.vaults : [];
+  const liveVaults = live && Array.isArray(live.vaults) ? live.vaults : [];
   const byId = new Map<string, VaultStatus>();
   for (const v of liveVaults) if (v && v.vault) byId.set(String(v.vault).toLowerCase(), v);
 
@@ -88,7 +101,9 @@ function buildModel(io: StatusViewIo): StatusModel {
   try {
     const ids = typeof io.watchedLive === 'function' ? io.watchedLive() : null;
     watched = Array.isArray(ids) ? new Set(ids.map((v) => String(v).toLowerCase())) : null;
-  } catch { watched = null; }
+  } catch {
+    watched = null;
+  }
 
   const items = configured.map((cfg): StatusItem => {
     const id = String(cfg.vaultId || '').toLowerCase();
@@ -112,7 +127,7 @@ function buildModel(io: StatusViewIo): StatusModel {
       running: !!(l && l.running),
       // The honest sentence, from the one source the Computers card uses. Null when the state explains
       // itself — a bare "Up to date" needs no paragraph under it.
-      note: enabled && l ? (safe(() => io.reasonText(l, name), null) || null) : null,
+      note: enabled && l ? safe(() => io.reasonText(l, name), null) || null : null,
       lastSynced: lastSyncedAt ? safe(() => io.lastSyncedLabel(lastSyncedAt), null) : null,
       transfer: enabled && l && l.running ? transferOf(l.progress) : null,
     };
@@ -120,7 +135,7 @@ function buildModel(io: StatusViewIo): StatusModel {
 
   return {
     // The one-line answer for the window's own title area, from the same model the tray glances at.
-    headline: (live && typeof live.label === 'string') ? live.label : null,
+    headline: live && typeof live.label === 'string' ? live.label : null,
     state: live?.state ?? null,
     items,
     // Said explicitly rather than left as an empty list, so the page never renders a blank panel with no
@@ -129,6 +144,13 @@ function buildModel(io: StatusViewIo): StatusModel {
   };
 }
 
-function safe<T, F>(fn: () => T, fallback: F): NonNullable<T> | F { try { const v = fn(); return v == null ? fallback : v; } catch { return fallback; } }
+function safe<T, F>(fn: () => T, fallback: F): NonNullable<T> | F {
+  try {
+    const v = fn();
+    return v == null ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
 
 export { createStatusView, transferOf };

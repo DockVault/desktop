@@ -6,7 +6,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  readPending, isUnreadable, addPending, clearPending, clearAllPending, isPending, listPending,
+  readPending,
+  isUnreadable,
+  addPending,
+  clearPending,
+  clearAllPending,
+  isPending,
+  listPending,
 } = require('../../../built/main/device/device-pending-grant');
 
 function mockSafe(available, backend) {
@@ -17,7 +23,9 @@ function mockSafe(available, backend) {
     decryptString: (b) => Buffer.from(Buffer.from(b).toString('utf8'), 'base64').toString('utf8'),
   };
 }
-function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dv-pend-')); }
+function tmp() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'dv-pend-'));
+}
 const storeFile = (dir) => path.join(dir, 'device-pending-grants.json');
 
 test('add + isPending + listPending round-trip, wrapped, with no plaintext id on disk', () => {
@@ -29,7 +37,10 @@ test('add + isPending + listPending round-trip, wrapped, with no plaintext id on
   assert.deepStrictEqual(listPending(safe, dir), ['vault-abc']);
   const env = JSON.parse(fs.readFileSync(storeFile(dir), 'utf8'));
   assert.strictEqual(env.enc, true);
-  assert.ok(!fs.readFileSync(storeFile(dir), 'utf8').includes('vault-abc'), 'a wrapped store does not expose the vault id in plaintext');
+  assert.ok(
+    !fs.readFileSync(storeFile(dir), 'utf8').includes('vault-abc'),
+    'a wrapped store does not expose the vault id in plaintext',
+  );
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -37,11 +48,19 @@ test('add is idempotent; clear removes; clearing an absent marker is a no-op', (
   const dir = tmp();
   const safe = mockSafe(true);
   addPending(safe, dir, 'v1');
-  assert.deepStrictEqual(addPending(safe, dir, 'v1'), { added: false }, 'a second add does not duplicate');
+  assert.deepStrictEqual(
+    addPending(safe, dir, 'v1'),
+    { added: false },
+    'a second add does not duplicate',
+  );
   addPending(safe, dir, 'v2');
   assert.deepStrictEqual(listPending(safe, dir).sort(), ['v1', 'v2']);
   assert.deepStrictEqual(clearPending(safe, dir, 'v1'), { removed: true });
-  assert.deepStrictEqual(clearPending(safe, dir, 'v1'), { removed: false }, 'clearing again is a no-op');
+  assert.deepStrictEqual(
+    clearPending(safe, dir, 'v1'),
+    { removed: false },
+    'clearing again is a no-op',
+  );
   assert.deepStrictEqual(listPending(safe, dir), ['v2']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -49,7 +68,10 @@ test('add is idempotent; clear removes; clearing an absent marker is a no-op', (
 test('without a secure store a write is REFUSED (typed) and nothing is written — never a plaintext file', () => {
   for (const safe of [mockSafe(false), mockSafe(true, 'basic_text'), null, {}]) {
     const dir = tmp();
-    assert.throws(() => addPending(safe, dir, 'v1'), (e) => e && e.code === 'PENDING_GRANT_NO_SECURE_STORE');
+    assert.throws(
+      () => addPending(safe, dir, 'v1'),
+      (e) => e && e.code === 'PENDING_GRANT_NO_SECURE_STORE',
+    );
     assert.ok(!fs.existsSync(storeFile(dir)), 'no file written without a secure backend');
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -70,17 +92,35 @@ test('an unreadable store never reads as "not pending": mutators/isPending throw
   addPending(mockSafe(true), dir, 'v1');
   const noStore = mockSafe(false);
   assert.strictEqual(isUnreadable(readPending(noStore, dir).status), true);
-  assert.throws(() => isPending(noStore, dir, 'v1'), (e) => e && e.code === 'PENDING_GRANT_UNREADABLE');
-  assert.throws(() => addPending(noStore, dir, 'v2'), (e) => e && e.code === 'PENDING_GRANT_UNREADABLE', 'refuses to clobber an unreadable file');
-  assert.throws(() => clearPending(noStore, dir, 'v1'), (e) => e && e.code === 'PENDING_GRANT_UNREADABLE');
-  assert.deepStrictEqual(listPending(noStore, dir), [], 'the resume sweep fails safe to empty, never throws');
+  assert.throws(
+    () => isPending(noStore, dir, 'v1'),
+    (e) => e && e.code === 'PENDING_GRANT_UNREADABLE',
+  );
+  assert.throws(
+    () => addPending(noStore, dir, 'v2'),
+    (e) => e && e.code === 'PENDING_GRANT_UNREADABLE',
+    'refuses to clobber an unreadable file',
+  );
+  assert.throws(
+    () => clearPending(noStore, dir, 'v1'),
+    (e) => e && e.code === 'PENDING_GRANT_UNREADABLE',
+  );
+  assert.deepStrictEqual(
+    listPending(noStore, dir),
+    [],
+    'the resume sweep fails safe to empty, never throws',
+  );
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('clearAllPending drops every marker at once (identity ended), and is a no-op when empty', () => {
   const dir = tmp();
   const safe = mockSafe(true);
-  assert.deepStrictEqual(clearAllPending(safe, dir), { removed: 0 }, 'absent store → nothing removed');
+  assert.deepStrictEqual(
+    clearAllPending(safe, dir),
+    { removed: 0 },
+    'absent store → nothing removed',
+  );
   addPending(safe, dir, 'v1');
   addPending(safe, dir, 'v2');
   assert.deepStrictEqual(clearAllPending(safe, dir), { removed: 2 });
@@ -92,7 +132,10 @@ test('clearAllPending drops every marker at once (identity ended), and is a no-o
 test('clearAllPending refuses to clobber an unreadable store', () => {
   const dir = tmp();
   addPending(mockSafe(true), dir, 'v1');
-  assert.throws(() => clearAllPending(mockSafe(false), dir), (e) => e && e.code === 'PENDING_GRANT_UNREADABLE');
+  assert.throws(
+    () => clearAllPending(mockSafe(false), dir),
+    (e) => e && e.code === 'PENDING_GRANT_UNREADABLE',
+  );
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -112,7 +155,11 @@ test('a vault id spelling an Object.prototype member is an ordinary own key', ()
   addPending(safe, dir, 'constructor');
   assert.strictEqual(isPending(safe, dir, '__proto__'), true);
   assert.strictEqual(isPending(safe, dir, 'constructor'), true);
-  assert.strictEqual(isPending(safe, dir, 'toString'), false, 'an unset prototype-member id is not pending');
+  assert.strictEqual(
+    isPending(safe, dir, 'toString'),
+    false,
+    'an unset prototype-member id is not pending',
+  );
   assert.deepStrictEqual(listPending(safe, dir).sort(), ['__proto__', 'constructor'].sort());
   assert.deepStrictEqual(clearPending(safe, dir, '__proto__'), { removed: true });
   assert.strictEqual(isPending(safe, dir, '__proto__'), false);

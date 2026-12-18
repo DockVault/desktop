@@ -51,14 +51,25 @@ export interface EnableFlowIo {
   classifyCtx(vaultId: string): ClassifyContext;
   confirmCloud(folder: string): Promise<boolean>;
   inspectFolderSharing?: ((folder: string) => Promise<FolderSharing | null>) | undefined;
-  confirmMakePrivate(info: { folder: string } & FolderSharing): Promise<'make-private' | 'choose-different' | 'cancel'>;
+  confirmMakePrivate(
+    info: { folder: string } & FolderSharing,
+  ): Promise<'make-private' | 'choose-different' | 'cancel'>;
   makePrivate?: ((folder: string) => Promise<{ ok: boolean; reason?: string }>) | undefined;
   isNonEmptyDir?: ((folder: string) => boolean) | undefined;
-  confirmConsent(info: { vaultId: string; vaultName: string; folder: string; nonEmpty: boolean }): Promise<boolean | 'choose-different'>;
+  confirmConsent(info: {
+    vaultId: string;
+    vaultName: string;
+    folder: string;
+    nonEmpty: boolean;
+  }): Promise<boolean | 'choose-different'>;
   readMarker?: ((folder: string) => PickedMarker) | undefined;
   knownFolderFor?: ((vaultId: string) => string | null) | undefined;
   vaultNameFor?: ((vaultId: string) => string | null) | undefined;
-  confirmReuse?: ((info: PickMessage & { reuse: PickVerdict; folder: string }) => Promise<boolean | 'choose-different'>) | undefined;
+  confirmReuse?:
+    | ((
+        info: PickMessage & { reuse: PickVerdict; folder: string },
+      ) => Promise<boolean | 'choose-different'>)
+    | undefined;
   ensureFolder(folder: string): void;
   markFolder?: ((folder: string, vaultId: string) => FolderMark | string | null) | undefined;
   onRefuse(reason: string): void | Promise<void>;
@@ -92,7 +103,8 @@ export type EnableFlowResult =
  */
 async function runEnableFlow(io: EnableFlowIo): Promise<EnableFlowResult> {
   const vaults = await io.listVaults();
-  if (!Array.isArray(vaults) || vaults.length === 0) return { enabled: false, reason: 'no-standard-vaults' };
+  if (!Array.isArray(vaults) || vaults.length === 0)
+    return { enabled: false, reason: 'no-standard-vaults' };
 
   const vault = await io.pickVault(vaults);
   if (!vault) return { enabled: false, cancelled: true };
@@ -100,14 +112,18 @@ async function runEnableFlow(io: EnableFlowIo): Promise<EnableFlowResult> {
   // server-authoritative and excludes zero-knowledge vaults; enforcing membership here means a
   // substituted or non-eligible vault id can never be persisted (which would later route the wrong
   // vault through the server-decrypt sync). Server-authoritative list AND server-honoured selection.
-  if (!vaults.some((v) => v.vaultId === vault.vaultId)) return { enabled: false, reason: 'vault-not-eligible' };
+  if (!vaults.some((v) => v.vaultId === vault.vaultId))
+    return { enabled: false, reason: 'vault-not-eligible' };
 
   // Derive + validate the remote from the chosen vault BEFORE any folder pick or consent. A name that
   // cannot be a safe single path segment ('/'|'\'|control char) then fails SPECIFICALLY and early,
   // never with a generic dead-end after the person has already consented.
   let remotePath: string;
-  try { remotePath = remotePathForVault(vault.vaultName); }
-  catch { return { enabled: false, reason: 'bad-vault-name', vaultName: vault.vaultName }; }
+  try {
+    remotePath = remotePathForVault(vault.vaultName);
+  } catch {
+    return { enabled: false, reason: 'bad-vault-name', vaultName: vault.vaultName };
+  }
 
   // Re-pick until a folder is accepted, or the person cancels.
   for (;;) {
@@ -118,7 +134,10 @@ async function runEnableFlow(io: EnableFlowIo): Promise<EnableFlowResult> {
     // Pass the vault being (re)configured so its OWN current folder is not counted as an overlap
     // (re-running setup and re-picking the same folder must not be refused as "another vault syncs here").
     const verdict = classifyLocalTarget(resolved, io.classifyCtx(vault.vaultId));
-    if (!verdict.ok) { await io.onRefuse(verdict.reason); continue; }
+    if (!verdict.ok) {
+      await io.onRefuse(verdict.reason);
+      continue;
+    }
     if (verdict.warn === 'inside-cloud-sync') {
       const useAnyway = await io.confirmCloud(resolved);
       if (!useAnyway) continue; // "choose another folder"
@@ -128,15 +147,22 @@ async function runEnableFlow(io: EnableFlowIo): Promise<EnableFlowResult> {
     // carry a deny. Syncing needs it owner-only, but that access is NEVER stripped silently: if the folder
     // is shared, a consent gate is shown, and only its explicit "make it private" makes the folder
     // owner-only. Declining strips nothing — the person either picks a different folder or abandons setup.
-    const sharing = io.inspectFolderSharing ? await io.inspectFolderSharing(resolved) : { shares: [], denies: [] };
+    const sharing = io.inspectFolderSharing
+      ? await io.inspectFolderSharing(resolved)
+      : { shares: [], denies: [] };
     const shares = (sharing && sharing.shares) || [];
     const denies = (sharing && sharing.denies) || [];
     if (shares.length || denies.length) {
       const decision = await io.confirmMakePrivate({ folder: resolved, shares, denies });
-      if (decision === 'choose-different') continue;               // re-pick, nothing stripped
+      if (decision === 'choose-different') continue; // re-pick, nothing stripped
       if (decision !== 'make-private') return { enabled: false, cancelled: true }; // declined -> no strip, nothing saved
-      const made = io.makePrivate ? await io.makePrivate(resolved) : { ok: false, reason: 'folder-problem' };
-      if (!made.ok) { await io.onRefuse(made.reason || 'folder-problem'); continue; } // couldn't secure -> re-pick, never a dead-end
+      const made = io.makePrivate
+        ? await io.makePrivate(resolved)
+        : { ok: false, reason: 'folder-problem' };
+      if (!made.ok) {
+        await io.onRefuse(made.reason || 'folder-problem');
+        continue;
+      } // couldn't secure -> re-pick, never a dead-end
     }
 
     // WHAT THIS FOLDER HAS ALREADY BEEN USED FOR, said before anything is written to it.
@@ -154,16 +180,20 @@ async function runEnableFlow(io: EnableFlowIo): Promise<EnableFlowResult> {
         marker: io.readMarker(resolved),
         vaultId: vault.vaultId,
         folder: resolved,
-        knownFolder: typeof io.knownFolderFor === 'function' ? io.knownFolderFor(vault.vaultId) : null,
+        knownFolder:
+          typeof io.knownFolderFor === 'function' ? io.knownFolderFor(vault.vaultId) : null,
       });
       const say = relink.pickMessage(reuse, {
         vaultName: vault.vaultName,
-        otherVaultName: reuse.otherVaultId && typeof io.vaultNameFor === 'function' ? io.vaultNameFor(reuse.otherVaultId) : null,
+        otherVaultName:
+          reuse.otherVaultId && typeof io.vaultNameFor === 'function'
+            ? io.vaultNameFor(reuse.otherVaultId)
+            : null,
       });
       // 'fresh' says nothing — a first setup should not be interrupted to be told it is one.
       if (say && typeof io.confirmReuse === 'function') {
         const go = await io.confirmReuse({ ...say, reuse, folder: resolved });
-        if (go === 'choose-different') continue;   // re-pick, nothing written, no marker taken over
+        if (go === 'choose-different') continue; // re-pick, nothing written, no marker taken over
         if (go !== true) return { enabled: false, cancelled: true };
       }
     }
@@ -171,7 +201,12 @@ async function runEnableFlow(io: EnableFlowIo): Promise<EnableFlowResult> {
     // Consent is two-way and folder-aware: a bisync uploads the folder's existing (and future)
     // contents into the server-readable vault, so the consent must know whether the folder is non-empty.
     const nonEmpty = typeof io.isNonEmptyDir === 'function' ? !!io.isNonEmptyDir(resolved) : false;
-    const consented = await io.confirmConsent({ vaultId: vault.vaultId, vaultName: vault.vaultName, folder: resolved, nonEmpty });
+    const consented = await io.confirmConsent({
+      vaultId: vault.vaultId,
+      vaultName: vault.vaultName,
+      folder: resolved,
+      nonEmpty,
+    });
     if (consented === 'choose-different') continue; // back to the folder pick, nothing written
     if (consented !== true) return { enabled: false, cancelled: true };
 
@@ -182,13 +217,30 @@ async function runEnableFlow(io: EnableFlowIo): Promise<EnableFlowResult> {
     // for this same vault (the folder was synced before) is kept, so its identity stays stable across set-ups.
     let mark: FolderMark | string | null = null;
     if (typeof io.markFolder === 'function') {
-      try { mark = io.markFolder(resolved, vault.vaultId); } catch { mark = null; }
-      if (!mark) { await io.onRefuse('folder-problem'); continue; } // a folder that refuses the marker is re-picked, never a dead end
+      try {
+        mark = io.markFolder(resolved, vault.vaultId);
+      } catch {
+        mark = null;
+      }
+      if (!mark) {
+        await io.onRefuse('folder-problem');
+        continue;
+      } // a folder that refuses the marker is re-picked, never a dead end
       if (typeof mark === 'string') mark = { syncId: mark };
     }
     // consented: the two-way readable-copies consent was just given (confirmConsent above), so the first
     // scheduled upload does not re-ask; a config written before this flag existed re-asks, fail-safe.
-    const entry = makeConfigEntry({ vaultId: vault.vaultId, vaultName: vault.vaultName, localFolder: resolved, remotePath, enabled: true, consented: true, ...(mark ? { syncId: mark.syncId, ...(mark.markerId ? { markerId: mark.markerId } : {}) } : {}) });
+    const entry = makeConfigEntry({
+      vaultId: vault.vaultId,
+      vaultName: vault.vaultName,
+      localFolder: resolved,
+      remotePath,
+      enabled: true,
+      consented: true,
+      ...(mark
+        ? { syncId: mark.syncId, ...(mark.markerId ? { markerId: mark.markerId } : {}) }
+        : {}),
+    });
     await io.save(entry);
     return { enabled: true, entry };
   }

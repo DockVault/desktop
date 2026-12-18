@@ -8,13 +8,25 @@ const { LockState } = require('../../../built/main/security/lock-state');
 function okWin(rec) {
   return {
     isDestroyed: () => false,
-    destroy: () => { rec.destroyed = true; },
-    webContents: { executeJavaScript: (js) => { rec.js = js; return Promise.resolve(true); } },
+    destroy: () => {
+      rec.destroyed = true;
+    },
+    webContents: {
+      executeJavaScript: (js) => {
+        rec.js = js;
+        return Promise.resolve(true);
+      },
+    },
   };
 }
 // A daemon that acks the purge.
 function okDaemon(rec) {
-  return { zkLock: () => { rec.daemonLocked = true; return Promise.resolve(true); } };
+  return {
+    zkLock: () => {
+      rec.daemonLocked = true;
+      return Promise.resolve(true);
+    },
+  };
 }
 const FAST = { rendererTimeoutMs: 30, daemonTimeoutMs: 30, daemonAttempts: 2 };
 
@@ -34,16 +46,31 @@ test('lock() awaits both purges, then flips to locked via a transitional "lockin
   assert.strictEqual(ok, true);
   assert.strictEqual(ls.isUnlocked(), false);
   assert.ok(rec.js && rec.js.includes('zkResetKeys'), 'the renderer purge resets the UI key');
-  assert.ok(rec.js.includes('vaultPassword'), 'the renderer purge clears the remembered passphrase');
+  assert.ok(
+    rec.js.includes('vaultPassword'),
+    'the renderer purge clears the remembered passphrase',
+  );
   assert.strictEqual(rec.daemonLocked, true, 'the daemon is told to drop its sync key');
   // Order: unlocked -> locking -> locked (never "safe" mid-purge).
-  assert.deepStrictEqual(changes.map((c) => c[0]), ['unlocked', 'locking', 'locked']);
-  assert.deepStrictEqual(changes[changes.length - 1], ['locked', 'idle'], 'indicators flip to locked last');
+  assert.deepStrictEqual(
+    changes.map((c) => c[0]),
+    ['unlocked', 'locking', 'locked'],
+  );
+  assert.deepStrictEqual(
+    changes[changes.length - 1],
+    ['locked', 'idle'],
+    'indicators flip to locked last',
+  );
 });
 
 test('lock() with no live window and no daemon still confirms locked, and is idempotent (tray case)', async () => {
   const changes = [];
-  const ls = new LockState({ getWindow: () => null, getDaemon: () => null, onChange: (s, r) => changes.push([s, r]), timeouts: FAST });
+  const ls = new LockState({
+    getWindow: () => null,
+    getDaemon: () => null,
+    onChange: (s, r) => changes.push([s, r]),
+    timeouts: FAST,
+  });
   assert.strictEqual(await ls.lock('sleep'), true);
   assert.strictEqual(ls.isUnlocked(), false);
   assert.deepStrictEqual(changes[changes.length - 1], ['locked', 'sleep']);
@@ -53,7 +80,14 @@ test('lock() with no live window and no daemon still confirms locked, and is ide
 
 test('a destroyed window is treated as already hard-purged and does not throw', async () => {
   const ls = new LockState({
-    getWindow: () => ({ isDestroyed: () => true, webContents: { executeJavaScript: () => { throw new Error('should not run'); } } }),
+    getWindow: () => ({
+      isDestroyed: () => true,
+      webContents: {
+        executeJavaScript: () => {
+          throw new Error('should not run');
+        },
+      },
+    }),
     getDaemon: () => null,
     onChange: () => {},
     timeouts: FAST,
@@ -75,7 +109,11 @@ test('FAIL-CLOSED: an unacked daemon purge never reports "locked"', async () => 
   assert.strictEqual(ok, false, 'lock() reports failure when a purge cannot be confirmed');
   assert.strictEqual(ls.isUnlocked(), false, 'the unlocked gate still closed');
   assert.ok(!changes.includes('locked'), '"locked/safe" is never reported while a key might live');
-  assert.strictEqual(changes[changes.length - 1], 'lock-error', 'fail-closed error state is surfaced');
+  assert.strictEqual(
+    changes[changes.length - 1],
+    'lock-error',
+    'fail-closed error state is surfaced',
+  );
 });
 
 test('FAIL-CLOSED escalation: a renderer purge that rejects escalates P1 -> P2 (destroy)', async () => {
@@ -83,7 +121,9 @@ test('FAIL-CLOSED escalation: a renderer purge that rejects escalates P1 -> P2 (
   const ls = new LockState({
     getWindow: () => ({
       isDestroyed: () => false,
-      destroy: () => { rec.destroyed = true; },
+      destroy: () => {
+        rec.destroyed = true;
+      },
       webContents: { executeJavaScript: () => Promise.reject(new Error('purge blew up')) },
     }),
     getDaemon: () => okDaemon(rec),
@@ -100,21 +140,32 @@ test('FAIL-CLOSED escalation: a renderer purge that TIMES OUT escalates P1 -> P2
   const ls = new LockState({
     getWindow: () => ({
       isDestroyed: () => false,
-      destroy: () => { rec.destroyed = true; },
-      webContents: { executeJavaScript: () => new Promise(() => { /* never resolves */ }) },
+      destroy: () => {
+        rec.destroyed = true;
+      },
+      webContents: {
+        executeJavaScript: () =>
+          new Promise(() => {
+            /* never resolves */
+          }),
+      },
     }),
     getDaemon: () => okDaemon(rec),
     onChange: () => {},
     timeouts: { rendererTimeoutMs: 20, daemonTimeoutMs: 30, daemonAttempts: 2 },
   });
   const ok = await ls.lock('idle');
-  assert.strictEqual(rec.destroyed, true, 'a hung renderer purge is bounded and escalated to destroy');
+  assert.strictEqual(
+    rec.destroyed,
+    true,
+    'a hung renderer purge is bounded and escalated to destroy',
+  );
   assert.strictEqual(ok, true);
 });
 
 test('the two lock tiers are separate — a lock pauses account-tier sync + drops the ZK key; resumeAccount is ZK-independent', async () => {
   const ls = new LockState({ getWindow: () => null, getDaemon: () => null, timeouts: FAST });
-  ls.markUnlocked();                                   // ZK key present
+  ls.markUnlocked(); // ZK key present
   assert.strictEqual(ls.isAccountUsable(), true, 'account-tier sync usable before any lock');
   await ls.lock('idle');
   assert.deepStrictEqual(ls.snapshot(), { unlocked: false, appLocked: true, reason: 'idle' });

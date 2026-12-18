@@ -36,8 +36,10 @@ export async function captureSession(): Promise<void> {
   const dir = app.getPath('userData');
   try {
     const bundle: SessionBundle | null = await win.webContents.executeJavaScript(
-      `(() => { const keys = ${JSON.stringify(SESSION_KEYS)}, o = {};`
-      + ` for (const k of keys) { const v = localStorage.getItem(k); if (v != null) o[k] = v; } return o; })()`, true);
+      `(() => { const keys = ${JSON.stringify(SESSION_KEYS)}, o = {};` +
+        ` for (const k of keys) { const v = localStorage.getItem(k); if (v != null) o[k] = v; } return o; })()`,
+      true,
+    );
     const signedIn = !!(bundle && bundle.authToken);
     // A genuine sign-IN — there was no account session a moment ago and now there is. Where the door turned the
     // CREDENTIAL away, it was answering about one minted from a session that has since ended, so it says nothing
@@ -51,7 +53,8 @@ export async function captureSession(): Promise<void> {
     // acts: the steady state of being signed in changes nothing, so a poll every half minute cannot walk
     // credentials out through it. A read that failed leaves `hadAccountSession` untouched (the catch below), so
     // a window in which the page could not be asked never reads as a sign-out and then a sign-in.
-    if (signedIn && hadAccountSession === false && appState.syncScheduler) appState.syncScheduler.clearCredentialRefusals();
+    if (signedIn && hadAccountSession === false && appState.syncScheduler)
+      appState.syncScheduler.clearCredentialRefusals();
     hadAccountSession = signedIn;
     if (signedIn) {
       // BOTH, and the pair is the point. The sign-OUT branch below drops the in-memory snapshot, so
@@ -68,7 +71,9 @@ export async function captureSession(): Promise<void> {
       if (appState.credCache) appState.credCache.clear();
       if (appState.daemon) void appState.daemon.clearSftpCred();
     }
-  } catch { /* best effort; the token is never logged */ }
+  } catch {
+    /* best effort; the token is never logged */
+  }
 }
 
 // Restore a stored session once per run, before the UI loads: load a minimal same-origin seed page,
@@ -78,13 +83,18 @@ export async function captureSession(): Promise<void> {
 async function seedRestoredSession(win: BrowserWindow): Promise<void> {
   if (restored || !appState.sessionBundle || !appState.sessionBundle.authToken) return;
   const seed: SessionBundle = {};
-  for (const k of SESSION_KEYS) if (typeof appState.sessionBundle[k] === 'string') seed[k] = appState.sessionBundle[k];
+  for (const k of SESSION_KEYS)
+    if (typeof appState.sessionBundle[k] === 'string') seed[k] = appState.sessionBundle[k];
   try {
     await win.loadURL(`${APP_ORIGIN}${schemeMod.SEED_PATH}`);
     await win.webContents.executeJavaScript(
-      `(() => { const s = ${JSON.stringify(seed)}; for (const k of Object.keys(s)) localStorage.setItem(k, s[k]); return true; })()`, true);
+      `(() => { const s = ${JSON.stringify(seed)}; for (const k of Object.keys(s)) localStorage.setItem(k, s[k]); return true; })()`,
+      true,
+    );
     restored = true;
-  } catch { /* best effort; a failed restore just shows the sign-in screen */ }
+  } catch {
+    /* best effort; a failed restore just shows the sign-in screen */
+  }
 }
 
 // Everything that asks "is someone signed in?" reads a snapshot that a THIRTY-SECOND poll keeps up to
@@ -96,7 +106,11 @@ async function seedRestoredSession(win: BrowserWindow): Promise<void> {
 // simply made now instead of up to thirty seconds from now; best-effort, because a window failing to
 // open would be a worse answer than a stale one.
 export async function refreshSessionBeforeOpening(): Promise<void> {
-  try { await captureSession(); } catch { /* the poll will catch up; never block the window */ }
+  try {
+    await captureSession();
+  } catch {
+    /* the poll will catch up; never block the window */
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -130,15 +144,22 @@ export async function showOrCreateWindow(): Promise<BrowserWindow> {
   });
   appState.mainWindow = win;
 
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));            // no popups
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); // no popups
   win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith(APP_ORIGIN)) { e.preventDefault(); return; }
+    if (!url.startsWith(APP_ORIGIN)) {
+      e.preventDefault();
+      return;
+    }
     // The shell's own pages are reached only through the main process: content the server supplied
     // may never navigate INTO them (so it cannot even show the setup screen), and a shell page never
     // navigates AWAY on its own (so a frame that passed the sender check cannot be repurposed).
     const shell = APP_ORIGIN + schemeMod.SHELL_PATH;
     let current: string;
-    try { current = win.webContents.getURL() || ''; } catch { current = ''; }
+    try {
+      current = win.webContents.getURL() || '';
+    } catch {
+      current = '';
+    }
     if (url.startsWith(shell) || current.startsWith(shell)) e.preventDefault();
   });
 
@@ -168,8 +189,11 @@ export async function showOrCreateWindow(): Promise<BrowserWindow> {
   await win.loadURL(`${APP_ORIGIN}/`);
 
   let probe: RendererProbe | null;
-  try { probe = await win.webContents.executeJavaScript(selftest.rendererProbeExpression(), true); }
-  catch (e) { probe = { ok: false, code: 'RENDERER_PROBE_THREW', detail: messageOf(e) }; }
+  try {
+    probe = await win.webContents.executeJavaScript(selftest.rendererProbeExpression(), true);
+  } catch (e) {
+    probe = { ok: false, code: 'RENDERER_PROBE_THREW', detail: messageOf(e) };
+  }
   status.rendererProbe = probe;
 
   if (!probe || !probe.ok || probe.isSecureContext !== true) {
@@ -180,13 +204,14 @@ export async function showOrCreateWindow(): Promise<BrowserWindow> {
   }
 
   status.shown = true;
-  if (!SMOKE) win.show();      // in smoke mode the window stays hidden; only that it would show is asserted
+  if (!SMOKE) win.show(); // in smoke mode the window stays hidden; only that it would show is asserted
   wireCloseToTray(win);
   wireBoundsPersistence(win);
   // A freshly (re-)created window starts from the authoritative state. It carries no zero-knowledge key
   // (the renderer's key is memory-only and died with any prior window), so re-showing requires re-auth
   // until an unlock flow marks it unlocked; the renderer is told the current state so it never assumes.
-  if (appState.lockState) pushLockState(appState.lockState.isUnlocked() ? 'unlocked' : 'locked', null);
+  if (appState.lockState)
+    pushLockState(appState.lockState.isUnlocked() ? 'unlocked' : 'locked', null);
   return win;
 }
 
@@ -194,13 +219,19 @@ async function loadFailInto(win: BrowserWindow, code: string): Promise<void> {
   await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, FAIL_PAGE));
   try {
     await win.webContents.executeJavaScript(
-      `document.getElementById('code').textContent = ${JSON.stringify(String(code))};`, true);
-  } catch { /* the screen still reads correctly without the code */ }
+      `document.getElementById('code').textContent = ${JSON.stringify(String(code))};`,
+      true,
+    );
+  } catch {
+    /* the screen still reads correctly without the code */
+  }
   console.error(`crypto self-test failed SELFTEST-${code} — failing closed`);
 }
 
 function wireBoundsPersistence(win: BrowserWindow): void {
-  const save = () => { if (!win.isDestroyed()) writeState({ bounds: win.getNormalBounds() }); };
+  const save = () => {
+    if (!win.isDestroyed()) writeState({ bounds: win.getNormalBounds() });
+  };
   win.on('resize', save);
   win.on('move', save);
 }
@@ -209,8 +240,14 @@ function wireBoundsPersistence(win: BrowserWindow): void {
 // this — it never sources its own unlocked state — and the payload carries no key material.
 export function pushLockState(state: LockEvent, reason: string | null | undefined): void {
   if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-    try { appState.mainWindow.webContents.send('dockvault:evt:lockstate', { state, reason: reason || null }); }
-    catch { /* window gone mid-send */ }
+    try {
+      appState.mainWindow.webContents.send('dockvault:evt:lockstate', {
+        state,
+        reason: reason || null,
+      });
+    } catch {
+      /* window gone mid-send */
+    }
   }
 }
 
@@ -218,7 +255,10 @@ function wireCloseToTray(win: BrowserWindow): void {
   win.on('close', (e) => {
     if (appState.isQuitting) return;
     e.preventDefault();
-    if (!appState.trayAvailable) { win.minimize(); return; }  // no tray: keep the app reachable
+    if (!appState.trayAvailable) {
+      win.minimize();
+      return;
+    } // no tray: keep the app reachable
     maybeExplainCloseToTray();
     // Mirror the session to the encrypted store before the renderer is reclaimed, then destroy.
     captureSession().finally(() => {
@@ -237,8 +277,13 @@ function maybeExplainCloseToTray(): void {
       type: 'info',
       title: 'DockVault is still running',
       message: 'DockVault keeps running in the background',
-      detail: 'Closing this window keeps DockVault in your system tray so sync can continue. Use the tray icon to reopen it, or choose Quit from the tray menu to exit completely.',
-      buttons: ['Got it'], defaultId: 0, noLink: true,
+      detail:
+        'Closing this window keeps DockVault in your system tray so sync can continue. Use the tray icon to reopen it, or choose Quit from the tray menu to exit completely.',
+      buttons: ['Got it'],
+      defaultId: 0,
+      noLink: true,
     });
-  } catch { /* the explainer is best-effort */ }
+  } catch {
+    /* the explainer is best-effort */
+  }
 }

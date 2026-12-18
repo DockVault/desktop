@@ -11,7 +11,9 @@ import type { SyncConfigEntry } from '../sync/sync-config';
 import * as syncConfigStore from '../sync/sync-config-store';
 import { createHttpJson } from '../network/http-json';
 
-export function storedConfig(): SyncConfigEntry[] { return syncConfigStore.loadConfig(safeStorage, app.getPath('userData')); }
+export function storedConfig(): SyncConfigEntry[] {
+  return syncConfigStore.loadConfig(safeStorage, app.getPath('userData'));
+}
 
 // The account-session vault list is fetched through the shared JSON GET, which conforms to the
 // injected-fetch (url, init) contract the sync modules call with — so the Authorization header they set
@@ -30,16 +32,37 @@ export async function resolveAccountToken(): Promise<string | null> {
     try {
       const t = await win.webContents.executeJavaScript("localStorage.getItem('authToken')", true);
       if (typeof t === 'string' && t) return t;
-    } catch { /* fall through to the persisted copy */ }
+    } catch {
+      /* fall through to the persisted copy */
+    }
   }
-  try { const s = tokenStore.loadSession(safeStorage, app.getPath('userData')); if (s && s.authToken) return s.authToken; } catch { /* fall through */ }
+  try {
+    const s = tokenStore.loadSession(safeStorage, app.getPath('userData'));
+    if (s && s.authToken) return s.authToken;
+  } catch {
+    /* fall through */
+  }
   return (appState.sessionBundle && appState.sessionBundle.authToken) || null;
 }
 
 // The saved sync settings, or none when they cannot be read.
-export function syncConfigList(): SyncConfigEntry[] { try { return storedConfig(); } catch { return []; } }
-export function syncConfiguredIds(): string[] { return syncConfigList().map((e) => e.vaultId); }
+export function syncConfigList(): SyncConfigEntry[] {
+  try {
+    return storedConfig();
+  } catch {
+    return [];
+  }
+}
+export function syncConfiguredIds(): string[] {
+  return syncConfigList().map((e) => e.vaultId);
+}
 
 // The one online reader — the scheduler's dispatch gate and the status hub's glance both read it, so they
 // can never disagree. Fail-closed: an unknown state is a calm offline (never a false "syncing"/"up to date").
-export function isOnlineNow(): boolean { try { return net.isOnline(); } catch { return false; } }
+export function isOnlineNow(): boolean {
+  try {
+    return net.isOnline();
+  } catch {
+    return false;
+  }
+}

@@ -31,13 +31,17 @@ const actions = () => {
     },
   };
 };
-const build = (over = {}) => buildMenuTemplate({ isPackaged: true, platform: 'win32', actions: actions().actions, ...over });
+const build = (over = {}) =>
+  buildMenuTemplate({ isPackaged: true, platform: 'win32', actions: actions().actions, ...over });
 
 test('the clipboard roles survive, on every platform — they are what bind the shortcuts', () => {
   for (const platform of ['win32', 'darwin', 'linux']) {
     const roles = rolesOf(build({ platform }));
     for (const must of ['cut', 'copy', 'paste', 'selectAll', 'undo', 'redo']) {
-      assert.ok(roles.includes(must), `${platform}: the ${must} role is what makes its accelerator work`);
+      assert.ok(
+        roles.includes(must),
+        `${platform}: the ${must} role is what makes its accelerator work`,
+      );
     }
   }
 });
@@ -45,14 +49,18 @@ test('the clipboard roles survive, on every platform — they are what bind the 
 test('a shipped build offers no developer tools and no reload', () => {
   const roles = rolesOf(build({ isPackaged: true }));
   for (const never of ['toggleDevTools', 'reload', 'forceReload']) {
-    assert.ok(!roles.includes(never), `a packaged build must not offer ${never} on a signed-in window`);
+    assert.ok(
+      !roles.includes(never),
+      `a packaged build must not offer ${never} on a signed-in window`,
+    );
   }
   assert.ok(!labelsOf(build({ isPackaged: true })).includes('&View'));
 });
 
 test('a development run keeps them, because that is who needs them', () => {
   const roles = rolesOf(build({ isPackaged: false }));
-  for (const want of ['toggleDevTools', 'reload', 'forceReload']) assert.ok(roles.includes(want), want);
+  for (const want of ['toggleDevTools', 'reload', 'forceReload'])
+    assert.ok(roles.includes(want), want);
 });
 
 test('nothing points outside this app, and nothing survives from the default menu', () => {
@@ -60,9 +68,15 @@ test('nothing points outside this app, and nothing survives from the default men
     for (const platform of ['win32', 'darwin', 'linux']) {
       const labels = labelsOf(build({ isPackaged, platform })).join(' | ');
       // Electron's default Help menu links to electronjs.org, which is not this app's help.
-      assert.ok(!/Learn More|Documentation|Community|Electron/i.test(labels), `${platform}/${isPackaged}: ${labels}`);
+      assert.ok(
+        !/Learn More|Documentation|Community|Electron/i.test(labels),
+        `${platform}/${isPackaged}: ${labels}`,
+      );
       // The document-editor leftovers.
-      assert.ok(!/New Window|Open File|Save|Print|Close Window/i.test(labels), `${platform}/${isPackaged}: ${labels}`);
+      assert.ok(
+        !/New Window|Open File|Save|Print|Close Window/i.test(labels),
+        `${platform}/${isPackaged}: ${labels}`,
+      );
     }
   }
 });
@@ -71,7 +85,12 @@ test('every door the menu offers is one the tray offers too, and each one works'
   const { called, actions: a } = actions();
   const t = buildMenuTemplate({ isPackaged: true, platform: 'win32', actions: a });
   const labels = labelsOf(t);
-  for (const door of ['Sync status…', 'Computers & synced folders…', 'Troubleshoot…', 'About DockVault']) {
+  for (const door of [
+    'Sync status…',
+    'Computers & synced folders…',
+    'Troubleshoot…',
+    'About DockVault',
+  ]) {
     assert.ok(labels.includes(door), `${door} is offered`);
   }
   // Click every item that has a handler and confirm it reaches the action rather than being decoration.
@@ -89,21 +108,35 @@ test('every door the menu offers is one the tray offers too, and each one works'
 
 // Quit must go through the app's own shutdown so a sync in flight is not cut off mid-write. On macOS the
 // platform role is correct and expected; everywhere else it is this app's own handler.
-test('Quit is the app\'s own on Windows and Linux, and the platform role on macOS', () => {
+test("Quit is the app's own on Windows and Linux, and the platform role on macOS", () => {
   for (const platform of ['win32', 'linux']) {
     const t = build({ platform });
     const roles = rolesOf(t);
-    assert.ok(!roles.includes('quit'), `${platform}: not the bare role, which would bypass the shutdown`);
+    assert.ok(
+      !roles.includes('quit'),
+      `${platform}: not the bare role, which would bypass the shutdown`,
+    );
     const labels = labelsOf(t);
-    assert.ok(labels.some((l) => /Quit/i.test(l)), `${platform}: but there is still a way to quit`);
+    assert.ok(
+      labels.some((l) => /Quit/i.test(l)),
+      `${platform}: but there is still a way to quit`,
+    );
   }
-  assert.ok(rolesOf(build({ platform: 'darwin' })).includes('quit'), 'macOS expects the standard role');
+  assert.ok(
+    rolesOf(build({ platform: 'darwin' })).includes('quit'),
+    'macOS expects the standard role',
+  );
 });
 
 test('the accelerator for Quit is stated, since dropping the default menu would take it away', () => {
   const t = build({ platform: 'win32' });
   const found = [];
-  const walk = (items) => { for (const it of items || []) { if (it && it.accelerator) found.push(it.accelerator); if (it && Array.isArray(it.submenu)) walk(it.submenu); } };
+  const walk = (items) => {
+    for (const it of items || []) {
+      if (it && it.accelerator) found.push(it.accelerator);
+      if (it && Array.isArray(it.submenu)) walk(it.submenu);
+    }
+  };
   walk(t);
   assert.ok(found.includes('CmdOrCtrl+Q'), `Ctrl+Q still quits: ${found}`);
 });
@@ -120,7 +153,12 @@ test('macOS puts About and Quit in the application menu, where that platform exp
 
 test('a missing action never throws — a menu item that cannot act is inert, not a crash', () => {
   const t = buildMenuTemplate({ isPackaged: true, platform: 'win32', actions: {} });
-  const clickAll = (items) => { for (const it of items || []) { if (it && typeof it.click === 'function') it.click(); if (it && Array.isArray(it.submenu)) clickAll(it.submenu); } };
+  const clickAll = (items) => {
+    for (const it of items || []) {
+      if (it && typeof it.click === 'function') it.click();
+      if (it && Array.isArray(it.submenu)) clickAll(it.submenu);
+    }
+  };
   assert.doesNotThrow(() => clickAll(t));
 });
 
@@ -135,9 +173,19 @@ const path = require('node:path');
 const { mainSource } = require('../main-source');
 const main = mainSource();
 
+// The call that builds the menu, up to the catch around it, with its whitespace collapsed because the formatter
+// decides where the lines break.
+function menuCall() {
+  const start = main.indexOf('appMenu.buildMenuTemplate(');
+  return main.slice(start, main.indexOf('} catch', start)).replace(/\s+/g, ' ');
+}
+
 test('the menu is installed, and installed before any window can exist', () => {
-  assert.match(main, /Menu\.setApplicationMenu\(Menu\.buildFromTemplate\(appMenu\.buildMenuTemplate\(/,
-    'the template is turned into the real application menu');
+  assert.match(
+    main,
+    /Menu\.setApplicationMenu\(\s*Menu\.buildFromTemplate\(\s*appMenu\.buildMenuTemplate\(/,
+    'the template is turned into the real application menu',
+  );
 
   const install = main.indexOf('installApplicationMenu();');
   assert.notEqual(install, -1, 'and it is actually called, not merely defined');
@@ -150,27 +198,46 @@ test('the menu is installed, and installed before any window can exist', () => {
 });
 
 test('the real build is told whether it is packaged, so the shipped one drops the developer tools', () => {
-  const call = main.slice(main.indexOf('appMenu.buildMenuTemplate('), main.indexOf('})));', main.indexOf('appMenu.buildMenuTemplate(')));
-  assert.match(call, /isPackaged: app\.isPackaged/, 'not a hardcoded false, which would ship devtools');
+  const call = menuCall();
+  assert.match(
+    call,
+    /isPackaged: app\.isPackaged/,
+    'not a hardcoded false, which would ship devtools',
+  );
   assert.match(call, /platform: process\.platform/);
 });
 
 test('every door the menu opens is a real function in the app', () => {
-  const call = main.slice(main.indexOf('appMenu.buildMenuTemplate('), main.indexOf('})));', main.indexOf('appMenu.buildMenuTemplate(')));
-  const about = fs.readFileSync(path.join(path.resolve(__dirname, '..', '..', '..'), 'src', 'main', 'core', 'about.ts'), 'utf8');
-  for (const [name, fn, owner] of [['status', 'openStatusView', main], ['computers', 'openManageView', main], ['troubleshoot', 'openTroubleshoot', main], ['about', 'showAbout', about]]) {
+  const call = menuCall();
+  const about = fs.readFileSync(
+    path.join(path.resolve(__dirname, '..', '..', '..'), 'src', 'main', 'core', 'about.ts'),
+    'utf8',
+  );
+  for (const [name, fn, owner] of [
+    ['status', 'openStatusView', main],
+    ['computers', 'openManageView', main],
+    ['troubleshoot', 'openTroubleshoot', main],
+    ['about', 'showAbout', about],
+  ]) {
     // Plain string containment, not a built regex: the parens and braces here are regex metacharacters, and
     // an under-escaped pattern compiles into something that matches almost anything rather than failing.
-    assert.ok(call.includes(`${name}: () => { void ${fn}(); }`), `${name} opens ${fn}: ${call}`);
+    assert.ok(call.includes(`${name}: () => { void ${fn}(); },`), `${name} opens ${fn}: ${call}`);
     assert.ok(owner.includes(`function ${fn}(`), `${fn} exists`);
   }
-  assert.match(main, /import \{ appStamp, showAbout \} from '\.\/core\/about';/, 'and the menu gets the real one');
+  assert.match(
+    main,
+    /import \{ appStamp, showAbout \} from '\.\/core\/about';/,
+    'and the menu gets the real one',
+  );
   // Quit goes through the app's own shutdown flag, not a bare app.quit(), so a run in flight is not cut off.
   assert.match(call, /quit: \(\) => \{ appState\.isQuitting = true; app\.quit\(\); \}/);
 });
 
 test('a menu that cannot be built does not stop the app starting', () => {
-  const fn = main.slice(main.indexOf('function installApplicationMenu()'), main.indexOf('\n}', main.indexOf('function installApplicationMenu()')));
+  const fn = main.slice(
+    main.indexOf('function installApplicationMenu()'),
+    main.indexOf('\n}', main.indexOf('function installApplicationMenu()')),
+  );
   assert.match(fn, /try \{/);
   assert.match(fn, /catch \{/);
 });

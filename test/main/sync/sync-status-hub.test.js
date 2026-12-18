@@ -8,7 +8,15 @@ const { mustActBody } = require('../../../built/main/views/tray-presentation');
 
 function fakeDaemon() {
   const ls = [];
-  return { on(e, cb) { ls.push([e, cb]); return this; }, emit(e, d) { for (const [ev, cb] of ls) if (ev === e) cb(d); } };
+  return {
+    on(e, cb) {
+      ls.push([e, cb]);
+      return this;
+    },
+    emit(e, d) {
+      for (const [ev, cb] of ls) if (ev === e) cb(d);
+    },
+  };
 }
 
 function harness(deps = {}) {
@@ -16,7 +24,15 @@ function harness(deps = {}) {
   const notifies = [];
   const toasts = [];
   const daemon = fakeDaemon();
-  const hub = new SyncStatusHub({ daemon, onStatus: (m) => statuses.push(m), onNotify: (n) => notifies.push(n), onToast: (t) => toasts.push(t), hasSecureStore: true, online: true, ...deps });
+  const hub = new SyncStatusHub({
+    daemon,
+    onStatus: (m) => statuses.push(m),
+    onNotify: (n) => notifies.push(n),
+    onToast: (t) => toasts.push(t),
+    hasSecureStore: true,
+    online: true,
+    ...deps,
+  });
   return { hub, daemon, statuses, notifies, toasts };
 }
 
@@ -37,14 +53,22 @@ test('the locked glance honours the LIVE device identity: a device vault keeps i
   const { hub, daemon } = harness();
   daemon.emit('ready', { encrypted: true });
   hub.setVaults(['d']);
-  hub.setRunning('d', true, 'device');       // stamp the device credential path
-  hub.recordOutcome('d', { result: 'ok' });  // up to date; via stays 'device'
+  hub.setRunning('d', true, 'device'); // stamp the device credential path
+  hub.recordOutcome('d', { result: 'ok' }); // up to date; via stays 'device'
   hub.setLocked(true);
   hub.setDeviceLive(true);
-  assert.strictEqual(hub.current().vaults.find((v) => v.vault === 'd').state, STATE.UP_TO_DATE, 'a live device vault keeps its state under the lock');
+  assert.strictEqual(
+    hub.current().vaults.find((v) => v.vault === 'd').state,
+    STATE.UP_TO_DATE,
+    'a live device vault keeps its state under the lock',
+  );
   hub.setDeviceLive(false);
   const d = hub.current().vaults.find((v) => v.vault === 'd');
-  assert.deepStrictEqual([d.state, d.reason], [STATE.PAUSED, 'locked'], 'a device vault with no live identity reads paused-locked, not a stale green');
+  assert.deepStrictEqual(
+    [d.state, d.reason],
+    [STATE.PAUSED, 'locked'],
+    'a device vault with no live identity reads paused-locked, not a stale green',
+  );
 });
 
 test('daemon lifecycle drives the state: crash -> paused(reconnecting), crash-loop -> sync problem, resume -> starting', () => {
@@ -56,7 +80,10 @@ test('daemon lifecycle drives the state: crash -> paused(reconnecting), crash-lo
   assert.strictEqual(hub.current().reason, 'reconnecting');
   daemon.emit('crash-loop', { restarts: 5 });
   assert.strictEqual(hub.current().state, STATE.SYNC_PROBLEM);
-  assert.ok(notifies.some((x) => x.scope === 'daemon' && x.reason === 'sync-stopped'), 'a stuck helper raises one must-act notification');
+  assert.ok(
+    notifies.some((x) => x.scope === 'daemon' && x.reason === 'sync-stopped'),
+    'a stuck helper raises one must-act notification',
+  );
   daemon.emit('resume', {});
   assert.strictEqual(hub.current().reason, 'reconnecting'); // starting again, below the ceiling
   assert.ok(statuses.length > 0);
@@ -89,18 +116,36 @@ test("daemon 'ready' encrypted:false with a no-secure-store reason is a benign u
 test('the notification says what is wrong, from exactly what the hub hands over', () => {
   const { hub, daemon, notifies } = harness();
   hub.setVaults(['a']);
-  const textOf = (reason) => mustActBody(notifies.find((n) => n.reason === reason), { name: 'Finance', pinned: '1.70.0' });
+  const textOf = (reason) =>
+    mustActBody(
+      notifies.find((n) => n.reason === reason),
+      { name: 'Finance', pinned: '1.70.0' },
+    );
 
   daemon.emit('crash-loop', { restarts: 5 });
-  assert.strictEqual(textOf('sync-stopped'), 'Sync stopped working. Your files are safe. Use Restart sync in the DockVault tray menu.');
+  assert.strictEqual(
+    textOf('sync-stopped'),
+    'Sync stopped working. Your files are safe. Use Restart sync in the DockVault tray menu.',
+  );
   daemon.emit('resume', {});
   daemon.emit('ready', {});
 
-  hub.recordCondition('a', { state: STATE.SYNC_PROBLEM, reason: 'helper-not-ready', sub: 'version-mismatch', installed: '1.60.0' });
-  assert.strictEqual(textOf('helper-not-ready'), 'The sync helper (rclone) is version 1.60.0, but this app needs 1.70.0.');
+  hub.recordCondition('a', {
+    state: STATE.SYNC_PROBLEM,
+    reason: 'helper-not-ready',
+    sub: 'version-mismatch',
+    installed: '1.60.0',
+  });
+  assert.strictEqual(
+    textOf('helper-not-ready'),
+    'The sync helper (rclone) is version 1.60.0, but this app needs 1.70.0.',
+  );
 
   hub.recordCondition('a', { state: STATE.NEEDS_DECISION, reason: 'folder-missing' });
-  assert.match(textOf('folder-missing'), /^The folder for Finance can't be found .* Nothing was changed; your vault on the server is untouched\.$/);
+  assert.match(
+    textOf('folder-missing'),
+    /^The folder for Finance can't be found .* Nothing was changed; your vault on the server is untouched\.$/,
+  );
 
   hub.recordCondition('a', { state: STATE.NEEDS_DECISION, reason: 'needs-unlock' });
   assert.strictEqual(textOf('needs-unlock'), 'Unlock Finance to sync it. Your files are safe.');
@@ -111,10 +156,10 @@ test('a must-act item notifies once, not on every recompute, and re-notifies onl
   hub.setVaults(['a']);
   hub.recordOutcome('a', { result: 'conflict-keep-both' });
   assert.strictEqual(notifies.length, 1);
-  hub.setRunning('a', true);  // a recompute that keeps the conflict outstanding
+  hub.setRunning('a', true); // a recompute that keeps the conflict outstanding
   hub.setRunning('a', false);
   assert.strictEqual(notifies.length, 1, 'still just the one notification');
-  hub.recordOutcome('a', { result: 'ok' });       // cleared
+  hub.recordOutcome('a', { result: 'ok' }); // cleared
   hub.recordOutcome('a', { result: 'conflict-keep-both' }); // recurs
   assert.strictEqual(notifies.length, 2, 're-announced after clearing and recurring');
 });
@@ -127,7 +172,11 @@ test('lock pauses a clean vault (no notification) but never hides an unresolved 
   assert.strictEqual(hub.current().state, STATE.PAUSED);
   assert.strictEqual(notifies.length, 0, 'a plain locked-and-clean vault is not a must-act');
   hub.recordOutcome('a', { result: 'conflict-keep-both' });
-  assert.strictEqual(hub.current().state, STATE.NEEDS_DECISION, 'a locked vault with a conflict is a decision, not merely paused');
+  assert.strictEqual(
+    hub.current().state,
+    STATE.NEEDS_DECISION,
+    'a locked vault with a conflict is a decision, not merely paused',
+  );
   assert.strictEqual(notifies.length, 1);
 });
 
@@ -152,7 +201,11 @@ test('"Last synced" is stamped only by a successful run, and advances with each 
   hub.recordOutcome('a', { result: 'ok' });
   assert.strictEqual(at(), 2000, 'a success stamps the time');
   hub.recordOutcome('a', { result: 'needs-resync', resyncRequired: true });
-  assert.strictEqual(at(), 2000, 'a later blocked run leaves the last SUCCESS time untouched, not cleared');
+  assert.strictEqual(
+    at(),
+    2000,
+    'a later blocked run leaves the last SUCCESS time untouched, not cleared',
+  );
   clock = 3000;
   hub.recordOutcome('a', { result: 'resync-ok', resyncRequired: false });
   assert.strictEqual(at(), 3000, 'a later success advances it');
@@ -165,7 +218,11 @@ test('the first successful sync of a vault toasts once; failures never toast, la
   hub.recordOutcome('a', { result: 'auth-failed' });
   assert.strictEqual(toasts.length, 0, 'no toast until a real success');
   hub.recordOutcome('a', { result: 'resync-ok' });
-  assert.deepStrictEqual(toasts, [{ scope: 'vault', vault: 'a', kind: 'first-success' }], 'the first success toasts once, naming the vault (so the layer can offer Open folder)');
+  assert.deepStrictEqual(
+    toasts,
+    [{ scope: 'vault', vault: 'a', kind: 'first-success' }],
+    'the first success toasts once, naming the vault (so the layer can offer Open folder)',
+  );
   hub.recordOutcome('a', { result: 'ok' });
   assert.strictEqual(toasts.length, 1, 'a later success does not re-toast');
   hub.recordOutcome('b', { result: 'ok' });
@@ -188,7 +245,16 @@ test('the emitted model is cred-free (no credential, host key, token, or user fi
   hub.setVaults(['a']);
   hub.recordOutcome('a', { result: 'auth-failed' });
   const blob = JSON.stringify(statuses);
-  for (const forbidden of ['password', 'hostKeys', 'host', 'token', 'obscured', 'credential', 'expiresAt', 'secret']) {
+  for (const forbidden of [
+    'password',
+    'hostKeys',
+    'host',
+    'token',
+    'obscured',
+    'credential',
+    'expiresAt',
+    'secret',
+  ]) {
     assert.strictEqual(blob.includes(forbidden), false, `no "${forbidden}" on the status surface`);
   }
 });

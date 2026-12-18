@@ -27,7 +27,11 @@ function resolveRclone() {
   // Resolve a real rclone executable path (follow a symlink shim, if any, so the checksum can read it).
   const finder = process.platform === 'win32' ? ['where', ['rclone']] : ['which', ['rclone']];
   const first = execFileSync(finder[0], finder[1]).toString().split(/\r?\n/).find(Boolean).trim();
-  try { return fs.realpathSync(first); } catch { return first; }
+  try {
+    return fs.realpathSync(first);
+  } catch {
+    return first;
+  }
 }
 
 (async () => {
@@ -46,20 +50,39 @@ function resolveRclone() {
     out.readyOk = !!v.version;
 
     // 2. Pinned-version match + mismatch fails closed.
-    const rPinOk = new RcloneRunner({ rcloneBin: bin, expectSha256: sha, expectVersion: v.version });
+    const rPinOk = new RcloneRunner({
+      rcloneBin: bin,
+      expectSha256: sha,
+      expectVersion: v.version,
+    });
     await rPinOk.ready();
     out.versionPinMatch = true;
     const rPinBad = new RcloneRunner({ rcloneBin: bin, expectSha256: sha, expectVersion: '0.0.0' });
-    let vRej = false; try { await rPinBad.ready(); } catch { vRej = true; }
+    let vRej = false;
+    try {
+      await rPinBad.ready();
+    } catch {
+      vRej = true;
+    }
     out.versionPinFailsClosed = vRej;
 
     // 3. Wrong checksum fails closed.
     const rShaBad = new RcloneRunner({ rcloneBin: bin, expectSha256: 'deadbeef' });
-    let sRej = false; try { rShaBad.verifyBinary(); } catch { sRej = true; }
+    let sRej = false;
+    try {
+      rShaBad.verifyBinary();
+    } catch {
+      sRej = true;
+    }
     out.checksumFailsClosed = sRej;
 
     // 4. --force is refused.
-    let fRej = false; try { await r.run(['version', '--force']); } catch { fRej = true; }
+    let fRej = false;
+    try {
+      await r.run(['version', '--force']);
+    } catch {
+      fRej = true;
+    }
     out.forceRefused = fRej;
 
     // 5. --config "" writes no rclone.conf in the run's working dir.
@@ -70,10 +93,21 @@ function resolveRclone() {
     out.fatal = String((e && e.stack) || e);
   } finally {
     process.chdir(cwd0);
-    try { fs.rmSync(workdir, { recursive: true, force: true }); } catch { /* ignore */ }
+    try {
+      fs.rmSync(workdir, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
   }
 
-  out.ok = !!(out.readyOk && out.versionPinMatch && out.versionPinFailsClosed && out.checksumFailsClosed && out.forceRefused && out.noConfInWorkdir);
+  out.ok = !!(
+    out.readyOk &&
+    out.versionPinMatch &&
+    out.versionPinFailsClosed &&
+    out.checksumFailsClosed &&
+    out.forceRefused &&
+    out.noConfInWorkdir
+  );
   fs.mkdirSync(path.dirname(RESULT), { recursive: true });
   fs.writeFileSync(RESULT, JSON.stringify(out, null, 2));
   process.exit(out.ok ? 0 : 1);

@@ -29,44 +29,80 @@ app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
 
-const watchdog = setTimeout(() => { dump(); app.exit(3); }, 45000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
+const watchdog = setTimeout(() => {
+  dump();
+  app.exit(3);
+}, 45000);
+function dump() {
+  try {
+    fs.mkdirSync(path.dirname(RESULT), { recursive: true });
+    fs.writeFileSync(RESULT, JSON.stringify(out, null, 2));
+  } catch {
+    /* best-effort */
+  }
+}
 
-app.whenReady().then(async () => {
-  const resolve = () => serverConfig.readServerOrigin(app.getPath('userData'));
-  out.resolvedOrigin = resolve();
-  schemeMod.installHandler(STATIC_ROOT, buildCsp(), resolve);
+app
+  .whenReady()
+  .then(async () => {
+    const resolve = () => serverConfig.readServerOrigin(app.getPath('userData'));
+    out.resolvedOrigin = resolve();
+    schemeMod.installHandler(STATIC_ROOT, buildCsp(), resolve);
 
-  const win = new BrowserWindow({
-    show: false, width: 1200, height: 800,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
-  });
-  win.webContents.on('console-message', (...a) => {
-    const msg = String(a[2] || '');
-    if (/websocket|ws:\/\/|wss:\/\//i.test(msg)) out.wsErrors.push(msg.slice(0, 200));
-    else if ((a[1] || 0) >= 2) out.consoleErrors.push(msg.slice(0, 160));
-  });
+    const win = new BrowserWindow({
+      show: false,
+      width: 1200,
+      height: 800,
+      webPreferences: {
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        webSecurity: true,
+      },
+    });
+    win.webContents.on('console-message', (...a) => {
+      const msg = String(a[2] || '');
+      if (/websocket|ws:\/\/|wss:\/\//i.test(msg)) out.wsErrors.push(msg.slice(0, 200));
+      else if ((a[1] || 0) >= 2) out.consoleErrors.push(msg.slice(0, 160));
+    });
 
-  await win.loadURL(`${APP_ORIGIN}/`);
-  await new Promise((r) => setTimeout(r, 3000)); // let the UI boot and make its own calls
+    await win.loadURL(`${APP_ORIGIN}/`);
+    await new Promise((r) => setTimeout(r, 3000)); // let the UI boot and make its own calls
 
-  // Fetch public endpoints from the renderer (same-origin) — these must be FORWARDED to the server.
-  out.viaProxy = await win.webContents.executeJavaScript(`(async () => {
+    // Fetch public endpoints from the renderer (same-origin) — these must be FORWARDED to the server.
+    out.viaProxy = await win.webContents.executeJavaScript(
+      `(async () => {
     const get = async (p) => { try { const r = await fetch(p); const t = await r.text(); return { status: r.status, ct: r.headers.get('content-type'), body: t.slice(0, 240) }; } catch (e) { return { error: String(e && e.message || e) }; } };
     return { policy: await get('/auth/policy'), branding: await get('/branding') };
-  })()`, true);
+  })()`,
+      true,
+    );
 
-  out.probe = await win.webContents.executeJavaScript(`({
+    out.probe = await win.webContents.executeJavaScript(
+      `({
     title: document.title,
     mainScriptRan: typeof window.apiRequest === 'function',
     isSecureContext: window.isSecureContext,
     origin: location.origin,
-  })`, true);
+  })`,
+      true,
+    );
 
-  const p = out.viaProxy && out.viaProxy.policy;
-  out.ok = !!(p && p.status === 200 && /signup_enabled/.test(p.body || '') && out.probe && out.probe.mainScriptRan);
-  clearTimeout(watchdog);
-  dump();
-  win.destroy();
-  app.quit();
-}).catch((e) => { out.fatal = String((e && e.stack) || e); dump(); app.exit(2); });
+    const p = out.viaProxy && out.viaProxy.policy;
+    out.ok = !!(
+      p &&
+      p.status === 200 &&
+      /signup_enabled/.test(p.body || '') &&
+      out.probe &&
+      out.probe.mainScriptRan
+    );
+    clearTimeout(watchdog);
+    dump();
+    win.destroy();
+    app.quit();
+  })
+  .catch((e) => {
+    out.fatal = String((e && e.stack) || e);
+    dump();
+    app.exit(2);
+  });

@@ -83,13 +83,25 @@ export interface MovedVault {
 
 // The enable flow's members that are not questions, so the app supplies them directly. The re-use step's three are
 // required here: the flow skips that step without a word when they are missing.
-type EnableActions = Pick<EnableFlowIo, 'listVaults' | 'resolveReal' | 'classifyCtx' | 'inspectFolderSharing' | 'makePrivate' | 'isNonEmptyDir' | 'ensureFolder' | 'markFolder' | 'save'>
-  & { [K in 'readMarker' | 'knownFolderFor' | 'vaultNameFor']: NonNullable<EnableFlowIo[K]> };
+type EnableActions = Pick<
+  EnableFlowIo,
+  | 'listVaults'
+  | 'resolveReal'
+  | 'classifyCtx'
+  | 'inspectFolderSharing'
+  | 'makePrivate'
+  | 'isNonEmptyDir'
+  | 'ensureFolder'
+  | 'markFolder'
+  | 'save'
+> & { [K in 'readMarker' | 'knownFolderFor' | 'vaultNameFor']: NonNullable<EnableFlowIo[K]> };
 
 /** Every side effect of the wizard. The comment on createSyncWizard says what each one does. */
 export interface SyncWizardIo {
   gather(): Promise<WizardFacts>;
-  verifySftp(text: string): Promise<{ kind: string; host: string; port: number; fingerprint?: string } | null>;
+  verifySftp(
+    text: string,
+  ): Promise<{ kind: string; host: string; port: number; fingerprint?: string } | null>;
   saveSftp(endpoint: { host: string; port: number }): unknown;
   registration: Pick<DeviceSetupIo, 'probe' | 'readStatus' | 'forget' | 'register'>;
   grantVault: DeviceSetupIo['grantVault'];
@@ -100,7 +112,10 @@ export interface SyncWizardIo {
     vaultHasPassword(vaultId: string): boolean;
   };
   pickFolderNative(): Promise<string | null>;
-  consentNotes(info: { vaultId: string; folder: string }): { priorFolder?: string | null; outsideProfile?: boolean } | null;
+  consentNotes(info: {
+    vaultId: string;
+    folder: string;
+  }): { priorFolder?: string | null; outsideProfile?: boolean } | null;
   cloudServiceName(folder: string): string;
   copy: {
     refuse(reason: string): string;
@@ -115,7 +130,13 @@ export interface SyncWizardIo {
 type ComputerSetup = { ok: true } | { ok: false; outcome: Omit<SetupOutcome, 'via'> };
 
 const CANCELLED = Symbol('cancelled');
-class Cancelled extends Error { readonly cancelled: boolean; constructor() { super('sync setup cancelled'); this.cancelled = true; } }
+class Cancelled extends Error {
+  readonly cancelled: boolean;
+  constructor() {
+    super('sync setup cancelled');
+    this.cancelled = true;
+  }
+}
 
 /**
  * @param {object} io  every side effect, injected (see index.ts for the app's wiring):
@@ -142,17 +163,24 @@ class Cancelled extends Error { readonly cancelled: boolean; constructor() { sup
  *   onIdentityChanged()           -> refresh whatever reads the identity
  * @param {(question: object) => void} [onQuestion]  told each time a new question is posed
  */
-function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestion) => void = () => {}) {
+function createSyncWizard(
+  io: SyncWizardIo,
+  onQuestion: (question: WizardQuestion) => void = () => {},
+) {
   let nextId = 1;
-  let pending: { id: number; resolve: (value: unknown) => void } | null = null;   // { id, resolve }
-  let current: WizardQuestion | null = null;   // the question the page should be showing
+  let pending: { id: number; resolve: (value: unknown) => void } | null = null; // { id, resolve }
+  let current: WizardQuestion | null = null; // the question the page should be showing
   let cancelled = false;
   let finished = false;
 
   function pose(kind: string, facts: Facts = {}, terminal = false): WizardQuestion {
     const q = { id: nextId++, kind, terminal, ...facts };
     current = q;
-    try { onQuestion(q); } catch { /* the page's problem */ }
+    try {
+      onQuestion(q);
+    } catch {
+      /* the page's problem */
+    }
     return q;
   }
 
@@ -161,15 +189,28 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
     if (cancelled) return Promise.reject(new Cancelled());
     const q = pose(kind, facts);
     return new Promise((resolve, reject) => {
-      pending = { id: q.id, resolve: (v) => { pending = null; if (v === CANCELLED) reject(new Cancelled()); else resolve(v); } };
+      pending = {
+        id: q.id,
+        resolve: (v) => {
+          pending = null;
+          if (v === CANCELLED) reject(new Cancelled());
+          else resolve(v);
+        },
+      };
     });
   }
 
   // A terminal statement: the page shows it with a single way out; nothing more is asked.
-  function end(kind: string, facts: Facts): WizardEnd { finished = true; pose(kind, facts, true); return { kind, ...facts }; }
+  function end(kind: string, facts: Facts): WizardEnd {
+    finished = true;
+    pose(kind, facts, true);
+    return { kind, ...facts };
+  }
 
   /** The page's initial read, and its refresh after a reload: the question currently posed (or null). */
-  function currentQuestion(): WizardQuestion | null { return current; }
+  function currentQuestion(): WizardQuestion | null {
+    return current;
+  }
 
   /** The page's answer to question `id`. An answer to any other id is ignored (a stale click). */
   function answer(id: unknown, value: unknown): boolean {
@@ -184,7 +225,9 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
     if (pending) pending.resolve(CANCELLED);
   }
   // Between steps: a cancel that arrived while a step was in flight takes effect here, before the next one.
-  function checkpoint(): void { if (cancelled) throw new Cancelled(); }
+  function checkpoint(): void {
+    if (cancelled) throw new Cancelled();
+  }
 
   async function setUpComputer(facts: WizardFacts): Promise<ComputerSetup> {
     // One question carries the register consent and, for a computer bound to another server, the switch
@@ -192,15 +235,18 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
     // The switch is keyed on the identity's STATUS, so the irreversible forget can only follow a question that
     // showed the switch; a status that changed underneath reads as a declined switch, never a silent forget.
     const switching = facts.deviceStatus === 'absent-for-this-server';
-    const agreed = await ask('set-up-computer', { label: facts.label, switchFrom: switching ? (facts.otherServerHost || 'another server') : null });
+    const agreed = await ask('set-up-computer', {
+      label: facts.label,
+      switchFrom: switching ? facts.otherServerHost || 'another server' : null,
+    });
     if (agreed !== true) return { ok: false, outcome: { outcome: 'register-cancelled' } };
     const reg = io.registration;
     return runDeviceRegistration({
       probe: reg.probe,
       readStatus: reg.readStatus,
-      confirmSwitchServer: async () => switching,   // consented in the question above, and only if it was shown
+      confirmSwitchServer: async () => switching, // consented in the question above, and only if it was shown
       forget: reg.forget,
-      promptLabel: async () => facts.label,        // the very name that was shown and accepted
+      promptLabel: async () => facts.label, // the very name that was shown and accepted
       register: reg.register,
     });
   }
@@ -212,24 +258,59 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
     if (o.outcome === 'account-only') {
       if (o.reason === 'server-too-old') return end('unsupported', { reason: 'too-old' });
       if (o.reason === 'indeterminate') return end('unsupported', { reason: 'unknown' });
-      const status = o.reason === 'no-secure-store' ? 'no-secure-store' : (o.reason === 'identity-stale' ? 'stale' : 'unreadable');
+      const status =
+        o.reason === 'no-secure-store'
+          ? 'no-secure-store'
+          : o.reason === 'identity-stale'
+            ? 'stale'
+            : 'unreadable';
       return end('computer-problem', { status });
     }
-    return end('register-failed', { reason: o.reason || 'register-refused', switched: !!o.switched, outcome: o.outcome || 'register-failed' });
+    return end('register-failed', {
+      reason: o.reason || 'register-refused',
+      switched: !!o.switched,
+      outcome: o.outcome || 'register-failed',
+    });
   }
 
   async function moveExisting(existing: ExistingVault[]): Promise<MovedVault[]> {
-    const move = await ask('move-existing', { vaults: existing.map((v) => ({ vaultId: v.vaultId, vaultName: v.vaultName, hasPassword: !!v.hasPassword })) });
+    const move = await ask('move-existing', {
+      vaults: existing.map((v) => ({
+        vaultId: v.vaultId,
+        vaultName: v.vaultName,
+        hasPassword: !!v.hasPassword,
+      })),
+    });
     if (move !== true) return [];
     const results: MovedVault[] = [];
     for (const v of existing) {
       checkpoint();
       let r: SetupOutcome;
-      try { r = await runDeviceGrant({ grantVault: io.grantVault }, v); } catch { r = { via: 'account', outcome: 'grant-failed', reason: 'device-step-error' }; }
-      if (r.outcome === 'grant-deferred') { try { io.addPending(v.vaultId); } catch { /* the resume sweep is best-effort */ } }
-      results.push({ vaultId: v.vaultId, vaultName: v.vaultName, outcome: r.outcome, reason: r.reason || null, message: io.copy.deviceOutcome(r, { vaultName: v.vaultName, hasPassword: !!v.hasPassword }) });
+      try {
+        r = await runDeviceGrant({ grantVault: io.grantVault }, v);
+      } catch {
+        r = { via: 'account', outcome: 'grant-failed', reason: 'device-step-error' };
+      }
+      if (r.outcome === 'grant-deferred') {
+        try {
+          io.addPending(v.vaultId);
+        } catch {
+          /* the resume sweep is best-effort */
+        }
+      }
+      results.push({
+        vaultId: v.vaultId,
+        vaultName: v.vaultName,
+        outcome: r.outcome,
+        reason: r.reason || null,
+        message: io.copy.deviceOutcome(r, { vaultName: v.vaultName, hasPassword: !!v.hasPassword }),
+      });
     }
-    try { io.onIdentityChanged(); } catch { /* best-effort */ }
+    try {
+      io.onIdentityChanged();
+    } catch {
+      /* best-effort */
+    }
     return results;
   }
 
@@ -243,12 +324,24 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
     return {
       listVaults: async () => vaultsShown,
       pickVault: async (vaults) => {
-        const chosen = await ask('pick-vault', { vaults: vaults.map((v) => ({ vaultId: v.vaultId, vaultName: v.vaultName, hasPassword: v.hasPassword !== false, configured: !!v.configured })), someExcluded: !!io.enable.someExcluded() });
-        return typeof chosen === 'string' ? (vaults.find((v) => v.vaultId === chosen) || null) : null;
+        const chosen = await ask('pick-vault', {
+          vaults: vaults.map((v) => ({
+            vaultId: v.vaultId,
+            vaultName: v.vaultName,
+            hasPassword: v.hasPassword !== false,
+            configured: !!v.configured,
+          })),
+          someExcluded: !!io.enable.someExcluded(),
+        });
+        return typeof chosen === 'string' ? vaults.find((v) => v.vaultId === chosen) || null : null;
       },
       pickFolder: async () => {
         for (;;) {
-          const go = await ask('pick-folder', { vaultName: currentVaultName, currentFolder: currentVaultId ? (e.configuredFolder(currentVaultId) || null) : null, refusal: refusal ? { reason: refusal, message: io.copy.refuse(refusal) } : null });
+          const go = await ask('pick-folder', {
+            vaultName: currentVaultName,
+            currentFolder: currentVaultId ? e.configuredFolder(currentVaultId) || null : null,
+            refusal: refusal ? { reason: refusal, message: io.copy.refuse(refusal) } : null,
+          });
           refusal = null;
           if (go !== 'choose') return null;
           const picked = await io.pickFolderNative();
@@ -259,7 +352,10 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
       classifyCtx: e.classifyCtx,
       confirmCloud: async (folder) => {
         const service = io.cloudServiceName(folder);
-        return (await ask('confirm-cloud', { folder, service, message: io.copy.cloud(service) })) === true;
+        return (
+          (await ask('confirm-cloud', { folder, service, message: io.copy.cloud(service) })) ===
+          true
+        );
       },
       inspectFolderSharing: e.inspectFolderSharing,
       confirmMakePrivate: async ({ folder, shares, denies }) => {
@@ -270,9 +366,17 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
       isNonEmptyDir: e.isNonEmptyDir,
       confirmConsent: async ({ vaultId, vaultName, folder, nonEmpty }) => {
         const notes = io.consentNotes({ vaultId, folder }) || {};
-        const a = await ask('consent', { vaultId, vaultName, folder, nonEmpty: !!nonEmpty, priorFolder: notes.priorFolder || null, outsideProfile: !!notes.outsideProfile, message: io.copy.consent(vaultName, folder, { nonEmpty: !!nonEmpty }) });
+        const a = await ask('consent', {
+          vaultId,
+          vaultName,
+          folder,
+          nonEmpty: !!nonEmpty,
+          priorFolder: notes.priorFolder || null,
+          outsideProfile: !!notes.outsideProfile,
+          message: io.copy.consent(vaultName, folder, { nonEmpty: !!nonEmpty }),
+        });
         // true = consented; 'choose-different' = back to the folder step (the enable flow re-picks); anything else = leave.
-        return a === true ? true : (a === 'choose-different' ? 'choose-different' : false);
+        return a === true ? true : a === 'choose-different' ? 'choose-different' : false;
       },
       ensureFolder: e.ensureFolder,
       markFolder: e.markFolder,
@@ -293,9 +397,11 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
           // leads with the safe choice for that and not for the rest.
           takeover: !!(reuse && reuse.takesOverMarker),
         });
-        return d === 'use' ? true : (d === 'choose-different' ? 'choose-different' : false);
+        return d === 'use' ? true : d === 'choose-different' ? 'choose-different' : false;
       },
-      onRefuse: async (reason) => { refusal = reason; },
+      onRefuse: async (reason) => {
+        refusal = reason;
+      },
       save: e.save,
     };
   }
@@ -307,31 +413,48 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
       if (facts.configUnreadable) return end('failed', { reason: 'config-unreadable' });
       if (!facts.signedIn) return end('sign-in', {});
       if (facts.support === 'auth') return end('sign-in', {});
-      if (facts.support !== 'ok') return end('unsupported', { reason: facts.support === 'too-old' ? 'too-old' : 'unknown' });
+      if (facts.support !== 'ok')
+        return end('unsupported', { reason: facts.support === 'too-old' ? 'too-old' : 'unknown' });
 
       // Step 1: the file transfer address, when none was verified for this server yet.
       if (!facts.sftpSaved) {
         let previous: { kind: string; host: string; port: number; text: string } | null = null;
         for (;;) {
-          const typed = await ask('sftp-address', { suggestion: facts.sftpSuggestion || '', previous });
+          const typed = await ask('sftp-address', {
+            suggestion: facts.sftpSuggestion || '',
+            previous,
+          });
           if (typeof typed !== 'string') throw new Cancelled();
           const v = await io.verifySftp(typed);
           checkpoint(); // a window closed during the check saves nothing
-          if (v && v.kind === 'ok') { io.saveSftp({ host: v.host, port: v.port }); break; }
-          previous = { kind: (v && v.kind) || 'failed', host: (v && v.host) || '', port: (v && v.port) || 0, text: typed };
+          if (v && v.kind === 'ok') {
+            io.saveSftp({ host: v.host, port: v.port });
+            break;
+          }
+          previous = {
+            kind: (v && v.kind) || 'failed',
+            host: (v && v.host) || '',
+            port: (v && v.port) || 0,
+            text: typed,
+          };
         }
       }
 
       // Step 2: this computer. Only a live identity for this server skips it; a problem state stops with its reason.
       const status = facts.deviceStatus;
       if (status !== 'ok') {
-        if (status !== 'absent' && status !== 'absent-for-this-server') return end('computer-problem', { status });
+        if (status !== 'absent' && status !== 'absent-for-this-server')
+          return end('computer-problem', { status });
         const r = await setUpComputer(facts);
         if (!r.ok) {
           if (r.outcome && r.outcome.outcome === 'register-cancelled') throw new Cancelled();
           return endForRegistration(r.outcome);
         }
-        try { io.onIdentityChanged(); } catch { /* best-effort */ }
+        try {
+          io.onIdentityChanged();
+        } catch {
+          /* best-effort */
+        }
         checkpoint();
       }
 
@@ -351,30 +474,80 @@ function createSyncWizard(io: SyncWizardIo, onQuestion: (question: WizardQuestio
       const vaults = await io.enable.listVaults();
       checkpoint();
       if (!Array.isArray(vaults) || vaults.length === 0) return end('no-vaults', { moved });
-      const shown = vaults.map((v) => ({ ...v, configured: !!io.enable.configuredFolder(v.vaultId) }));
+      const shown = vaults.map((v) => ({
+        ...v,
+        configured: !!io.enable.configuredFolder(v.vaultId),
+      }));
       const flow = enableIo(shown);
       const origPickVault = flow.pickVault;
-      flow.pickVault = async (list) => { const v = await origPickVault(list); currentVaultName = v ? v.vaultName : ''; currentVaultId = v ? v.vaultId : null; return v; };
+      flow.pickVault = async (list) => {
+        const v = await origPickVault(list);
+        currentVaultName = v ? v.vaultName : '';
+        currentVaultId = v ? v.vaultId : null;
+        return v;
+      };
       const r = await runEnableFlow(flow);
       if (!r || !r.enabled) {
         if (r && r.cancelled) throw new Cancelled();
-        return end('failed', { reason: (r && r.reason) || 'error', vaultName: (r && r.vaultName) || null, moved });
+        return end('failed', {
+          reason: (r && r.reason) || 'error',
+          vaultName: (r && r.vaultName) || null,
+          moved,
+        });
       }
       // The grant comes BEFORE the first run is kicked (afterSave), so that run already takes this computer's own
       // path; a deferred or failed grant leaves the saved config syncing through the sign-in meanwhile, as before.
-      const vault = { vaultId: r.entry.vaultId, vaultName: r.entry.vaultName, hasPassword: io.enable.vaultHasPassword(r.entry.vaultId) };
+      const vault = {
+        vaultId: r.entry.vaultId,
+        vaultName: r.entry.vaultName,
+        hasPassword: io.enable.vaultHasPassword(r.entry.vaultId),
+      };
       let g: SetupOutcome;
-      try { g = await runDeviceGrant({ grantVault: io.grantVault }, vault); } catch { g = { via: 'account', outcome: 'grant-failed', reason: 'device-step-error' }; }
-      if (g.outcome === 'grant-deferred') { try { io.addPending(vault.vaultId); } catch { /* best-effort */ } }
-      try { io.afterSave(r.entry); } catch { /* the saved config is what matters; the reaction is best-effort */ }
-      try { io.onIdentityChanged(); } catch { /* best-effort */ }
+      try {
+        g = await runDeviceGrant({ grantVault: io.grantVault }, vault);
+      } catch {
+        g = { via: 'account', outcome: 'grant-failed', reason: 'device-step-error' };
+      }
+      if (g.outcome === 'grant-deferred') {
+        try {
+          io.addPending(vault.vaultId);
+        } catch {
+          /* best-effort */
+        }
+      }
+      try {
+        io.afterSave(r.entry);
+      } catch {
+        /* the saved config is what matters; the reaction is best-effort */
+      }
+      try {
+        io.onIdentityChanged();
+      } catch {
+        /* best-effort */
+      }
       checkpoint(); // the window went away while the confirmed step completed: it landed, but nobody is reading
-      return end('done', { vaultName: vault.vaultName, folder: r.entry.localFolder, via: g.via, outcome: g.outcome, reason: g.reason || null, message: io.copy.deviceOutcome(g, { vaultName: vault.vaultName, hasPassword: vault.hasPassword }), moved });
+      return end('done', {
+        vaultName: vault.vaultName,
+        folder: r.entry.localFolder,
+        via: g.via,
+        outcome: g.outcome,
+        reason: g.reason || null,
+        message: io.copy.deviceOutcome(g, {
+          vaultName: vault.vaultName,
+          hasPassword: vault.hasPassword,
+        }),
+        moved,
+      });
     } catch (err) {
       const e = err as { cancelled?: unknown; reason?: unknown; code?: unknown } | null;
-      if (e && e.cancelled) { finished = true; current = null; return { kind: 'cancelled' }; }
+      if (e && e.cancelled) {
+        finished = true;
+        current = null;
+        return { kind: 'cancelled' };
+      }
       if (e && e.reason === 'no-session') return end('sign-in', {}); // the session ended mid-flow
-      if (e && e.code === 'CONFIG_UNREADABLE') return end('failed', { reason: 'config-unreadable' }); // the save refused to clobber
+      if (e && e.code === 'CONFIG_UNREADABLE')
+        return end('failed', { reason: 'config-unreadable' }); // the save refused to clobber
       return end('failed', { reason: 'error' });
     }
   }

@@ -65,7 +65,8 @@ export interface RunOutcome {
 
 /** One step of a dispatch, as the status layer hears about it. */
 export interface SchedulerEvent {
-  phase: 'queued' | 'running' | 'done' | 'error' | 'paused' | 'refused' | 'skipped' | 'blocked' | 'noop';
+  phase:
+    'queued' | 'running' | 'done' | 'error' | 'paused' | 'refused' | 'skipped' | 'blocked' | 'noop';
   reason?: string;
   after?: string | undefined;
   outcome?: RunOutcome | null;
@@ -152,7 +153,8 @@ export interface SchedulerIo {
   vaultHasPassword?: ((vaultId: string) => boolean) | undefined;
   credentialPath?(vaultId: string): CredentialPath | null;
   refreshCred(vaultId: string): Promise<HelperAnswer | null>;
-  confirmFirstUpload?: ((ask: { vaultId: string; kind: 'repair' | 'initial' }) => Promise<boolean>) | undefined;
+  confirmFirstUpload?:
+    ((ask: { vaultId: string; kind: 'repair' | 'initial' }) => Promise<boolean>) | undefined;
   runSync(spec: RunSpec): Promise<RunOutcome | null>;
   runResync(spec: RunSpec): Promise<RunOutcome | null>;
   onEvent?(vaultId: string, event: SchedulerEvent): void;
@@ -190,8 +192,16 @@ interface Refusal {
 // offline, a failing server) are deliberately NOT here — a later tick can genuinely succeed for those, and
 // a refused mint costs nothing.
 const HELD_REASONS = new Set([
-  'grant-needs-reproof', 'device-revoked', 'device-removed', 'device-expired', 'invalid-device-credential', 'device-secret-stale',
-  'no-grant', 'vault-not-standard', 'device-request-refused', 'host-key-mismatch',
+  'grant-needs-reproof',
+  'device-revoked',
+  'device-removed',
+  'device-expired',
+  'invalid-device-credential',
+  'device-secret-stale',
+  'no-grant',
+  'vault-not-standard',
+  'device-request-refused',
+  'host-key-mismatch',
 ]);
 
 // The run results after which the endpoint gate closes (see the class comment): the door could not be reached,
@@ -215,15 +225,21 @@ const REFUSAL_RESULTS = new Set<string | null | undefined>(['auth-failed', 'chan
 // every five minutes for as long as the flapping went on. A result nobody has classified yet lands outside
 // this list and keeps the wait, which is the safe direction to be wrong in.
 const DOOR_SERVED_RESULTS = new Set<string | null | undefined>([
-  'ok', 'resync-ok', 'conflict-keep-both',
+  'ok',
+  'resync-ok',
+  'conflict-keep-both',
   // The server answered ABOUT A FILE — it refused one for its size, said it had no room, or took the bytes and
   // did not keep them. Whatever that says about the file, the door itself plainly served this run.
-  'file-too-large', 'server-no-space', 'upload-not-stored', 'vault-full',
+  'file-too-large',
+  'server-no-space',
+  'upload-not-stored',
+  'vault-full',
 ]);
 // And, whatever it is called, a run that EXITED CLEANLY served: it walked both sides and finished. That covers
 // the outcomes which are green but not silent — a file skipped for the length of its path, say — without
 // having to name each one here and risk forgetting the next.
-const doorServed = (o: RunOutcome | null): boolean => !!o && o.ran === true && (o.code === 0 || DOOR_SERVED_RESULTS.has(o.result));
+const doorServed = (o: RunOutcome | null): boolean =>
+  !!o && o.ran === true && (o.code === 0 || DOOR_SERVED_RESULTS.has(o.result));
 // The weaker fact the shared endpoint gate needs: the server was REACHED at all. A door that turned a
 // credential or a channel away was plainly reached — it answered — so those count here, though they are
 // exactly the ones that must never clear a refusal back-off. So do this computer's own safety aborts: deciding
@@ -231,16 +247,24 @@ const doorServed = (o: RunOutcome | null): boolean => !!o && o.ran === true && (
 // of the far side, which cannot be had without talking to the server. Leaving them out left the gate shut —
 // and every routine tick answered "can't reach the sync server" — about a server the app had just listed.
 const DOOR_REACHED_RESULTS = new Set<string | null | undefined>([
-  ...DOOR_SERVED_RESULTS, 'auth-failed', 'channel-refused', 'abort-excessive-delete', 'abort-all-changed',
+  ...DOOR_SERVED_RESULTS,
+  'auth-failed',
+  'channel-refused',
+  'abort-excessive-delete',
+  'abort-all-changed',
 ]);
-const doorReached = (o: RunOutcome | null): boolean => !!o && o.ran === true && (o.code === 0 || DOOR_REACHED_RESULTS.has(o.result));
+const doorReached = (o: RunOutcome | null): boolean =>
+  !!o && o.ran === true && (o.code === 0 || DOOR_REACHED_RESULTS.has(o.result));
 // The run results that MIGHT be the vault running out of room, and are worth one read of the vault's own
 // record to find out. The SFTP door decides at close whether to keep an upload and the protocol gives a close
 // no way to say no, so the client sees only that the file is not there ('upload-not-stored'), or a bare
 // out-of-space word from the server ('server-no-space') that does not say WHOSE space. Neither names the
 // vault's allowance, and neither may be presented as if it did — hence the check (io.vaultSpace), which
 // answers from the server's own two numbers or not at all.
-const SPACE_SUSPECT_RESULTS = new Set<string | null | undefined>(['upload-not-stored', 'server-no-space']);
+const SPACE_SUSPECT_RESULTS = new Set<string | null | undefined>([
+  'upload-not-stored',
+  'server-no-space',
+]);
 // The per-vault back-off after each consecutive refusal — the same schedule as the endpoint gate, and for the
 // same reason: every further attempt is a credential spent against a limit that is still refusing.
 const REFUSAL_BACKOFF_BASE_MS = 5 * 60 * 1000;
@@ -282,10 +306,10 @@ class SyncScheduler {
   constructor(io: SchedulerIo = {} as SchedulerIo) {
     this._io = io;
     this._busy = false;
-    this._current = null;       // vaultId of the in-flight dispatch, or null
-    this._queue = [];           // [{ vaultId, manual, repair }], at most one entry per vaultId
+    this._current = null; // vaultId of the in-flight dispatch, or null
+    this._queue = []; // [{ vaultId, manual, repair }], at most one entry per vaultId
     this._authRetried = new Set(); // vaultIds that have already used their one auth-failed retry this episode
-    this._held = new Map();        // vaultId -> the settled device-side refusal that holds routine ticks (see HELD_REASONS)
+    this._held = new Map(); // vaultId -> the settled device-side refusal that holds routine ticks (see HELD_REASONS)
     this._now = typeof io.now === 'function' ? io.now : () => Date.now();
     // The endpoint gate's state: one sync server serves every vault, so its reachability is shared. `failures`
     // counts consecutive connect-class failures (a probe that failed, or a run that could not connect); `until`
@@ -303,25 +327,47 @@ class SyncScheduler {
   }
 
   /** The endpoint gate's view: how many consecutive connect failures, and the cause surfaced meanwhile. */
-  endpointState(): EndpointState { return { failures: this._endpoint.failures, reason: this._endpoint.reason, until: this._endpoint.until }; }
+  endpointState(): EndpointState {
+    return {
+      failures: this._endpoint.failures,
+      reason: this._endpoint.reason,
+      until: this._endpoint.until,
+    };
+  }
 
   /** A vault's refusal back-off, or null when its door is not known to be refusing. */
-  refusalState(vaultId: string): Pick<Refusal, 'failures' | 'until' | 'manualAllowed' | 'reason'> | null {
+  refusalState(
+    vaultId: string,
+  ): Pick<Refusal, 'failures' | 'until' | 'manualAllowed' | 'reason'> | null {
     const r = this._refusal.get(vaultId);
-    return r ? { failures: r.failures, until: r.until, manualAllowed: r.manualAllowed, reason: r.reason } : null;
+    return r
+      ? { failures: r.failures, until: r.until, manualAllowed: r.manualAllowed, reason: r.reason }
+      : null;
   }
 
   // Whether a routine tick for this vault is inside its refusal back-off (nothing to mint until it lapses).
-  private _refusalWaiting(vaultId: string): boolean { const r = this._refusal.get(vaultId); return !!(r && this._now() < r.until); }
+  private _refusalWaiting(vaultId: string): boolean {
+    const r = this._refusal.get(vaultId);
+    return !!(r && this._now() < r.until);
+  }
 
   // A refusal-class run outcome: the door answered and refused. Open (or lengthen) this vault's back-off.
   // `manual` says whether the run that was refused was itself a deliberate attempt — if so, the new window opens
   // with its attempt already spent, so a person cannot walk a burst through by pressing once per window.
   private _noteRefusal(vaultId: string, manual: boolean, reason: string): void {
-    const r: Refusal = this._refusal.get(vaultId) || { failures: 0, until: 0, manualAllowed: false, reason, at: 0, remedy: null };
+    const r: Refusal = this._refusal.get(vaultId) || {
+      failures: 0,
+      until: 0,
+      manualAllowed: false,
+      reason,
+      at: 0,
+      remedy: null,
+    };
     r.failures += 1;
     r.reason = reason;
-    r.until = this._now() + Math.min(REFUSAL_BACKOFF_BASE_MS * (2 ** (r.failures - 1)), REFUSAL_BACKOFF_MAX_MS);
+    r.until =
+      this._now() +
+      Math.min(REFUSAL_BACKOFF_BASE_MS * 2 ** (r.failures - 1), REFUSAL_BACKOFF_MAX_MS);
     r.manualAllowed = !manual;
     r.at = this._now(); // when this refusal was recorded, so a later action can be told from an earlier one
     // WHICH ACTION, if any, could change this particular answer — decided here, while the two facts that settle
@@ -334,17 +380,25 @@ class SyncScheduler {
     //                    standing is re-checked on its own and surfaces as its own state.
     //   null             the door refused the CHANNEL — it is limiting what it accepts, and only waiting helps.
     // Nothing outside this list may clear the wait early, which is why the default is the one that clears nothing.
-    r.remedy = reason !== 'auth-failed' ? null
-      : (typeof this._io.credentialPath === 'function' && this._io.credentialPath(vaultId) === 'device') ? 'device'
-        : (typeof this._io.vaultHasPassword === 'function' && this._io.vaultHasPassword(vaultId)) ? 'vault-password'
-          : 'sign-in';
+    r.remedy =
+      reason !== 'auth-failed'
+        ? null
+        : typeof this._io.credentialPath === 'function' &&
+            this._io.credentialPath(vaultId) === 'device'
+          ? 'device'
+          : typeof this._io.vaultHasPassword === 'function' && this._io.vaultHasPassword(vaultId)
+            ? 'vault-password'
+            : 'sign-in';
     this._refusal.set(vaultId, r);
   }
 
   // When this vault's back-off will next let an attempt through, as an absolute time — or null when its door
   // is not on record as refusing. Handed to the status layer so a wait can be stated in words and keep
   // counting down as the glance is read.
-  private _retryAt(vaultId: string): number | null { const r = this._refusal.get(vaultId); return r && r.until > this._now() ? r.until : null; }
+  private _retryAt(vaultId: string): number | null {
+    const r = this._refusal.get(vaultId);
+    return r && r.until > this._now() ? r.until : null;
+  }
 
   // Milliseconds left on the "Sync now" cooldown for this vault, or 0 when a press may mint.
   private _cooldownLeft(vaultId: string): number {
@@ -358,10 +412,14 @@ class SyncScheduler {
     const ep = this._endpoint;
     ep.failures += 1;
     ep.reason = reason;
-    ep.until = this._now() + Math.min(ENDPOINT_BACKOFF_BASE_MS * (2 ** (ep.failures - 1)), ENDPOINT_BACKOFF_MAX_MS);
+    ep.until =
+      this._now() +
+      Math.min(ENDPOINT_BACKOFF_BASE_MS * 2 ** (ep.failures - 1), ENDPOINT_BACKOFF_MAX_MS);
   }
 
-  private _clearConnectFailures(): void { this._endpoint = { failures: 0, until: 0, reason: null }; }
+  private _clearConnectFailures(): void {
+    this._endpoint = { failures: 0, until: 0, reason: null };
+  }
 
   // The endpoint gate, run in a dispatch's place of minting. Returns the event to emit INSTEAD of minting, or
   // null when this dispatch may go on to mint. Open (no failure on record) => null at once. Closed: a routine
@@ -372,18 +430,27 @@ class SyncScheduler {
   private async _endpointGate(manual: boolean): Promise<SchedulerEvent | null> {
     const ep = this._endpoint;
     if (ep.failures === 0) return null;
-    if (!manual && this._now() < ep.until) return { phase: 'paused', reason: ep.reason || 'sync-server-unreachable' };
+    if (!manual && this._now() < ep.until)
+      return { phase: 'paused', reason: ep.reason || 'sync-server-unreachable' };
     if (typeof this._io.probeEndpoint !== 'function') return null;
     let p: Verdict | null;
-    try { p = await this._io.probeEndpoint(); } catch { p = { ok: false, reason: 'sync-server-unreachable' }; }
+    try {
+      p = await this._io.probeEndpoint();
+    } catch {
+      p = { ok: false, reason: 'sync-server-unreachable' };
+    }
     // A probe that answers lets THIS dispatch through, and re-opens the door to routine ticks — but it does
     // not count as the door working. The probe is a bare connection; a run needs to authenticate and open
     // the file subsystem too, and a server that answers one while refusing the other is exactly the case
     // this gate exists for. Zeroing the count there held the wait at its first step for as long as that
     // lasted, which is the same collapse the per-vault back-off was just fixed for. So the WAIT is lifted
     // and the tally is kept: if the run fails again, the schedule carries on from where it was.
-    if (p && p.ok === true) { ep.until = 0; return null; }
-    const reason = (p && typeof p.reason === 'string' && p.reason) ? p.reason : 'sync-server-unreachable';
+    if (p && p.ok === true) {
+      ep.until = 0;
+      return null;
+    }
+    const reason =
+      p && typeof p.reason === 'string' && p.reason ? p.reason : 'sync-server-unreachable';
     this._noteConnectFailure(reason);
     // A changed server identity is a settled refusal (HELD_REASONS): routine ticks stop until a person acts.
     return { phase: reason === 'host-key-mismatch' ? 'refused' : 'paused', reason };
@@ -393,13 +460,25 @@ class SyncScheduler {
     // A SETTLED refusal from this computer's sync identity holds the vault's routine ticks: re-dispatching every
     // tick would only re-present the same refusal (and, for a credential cap, mint against it). A run that
     // actually starts, or a deliberate press, lifts the hold — the person's action is what changes the answer.
-    if (ev && (ev.phase === 'refused' || ev.phase === 'paused') && ev.reason && HELD_REASONS.has(ev.reason)) this._held.set(vaultId, ev.reason);
+    if (
+      ev &&
+      (ev.phase === 'refused' || ev.phase === 'paused') &&
+      ev.reason &&
+      HELD_REASONS.has(ev.reason)
+    )
+      this._held.set(vaultId, ev.reason);
     else if (ev && (ev.phase === 'running' || ev.phase === 'done')) this._held.delete(vaultId);
-    try { if (this._io.onEvent) this._io.onEvent(vaultId, ev); } catch { /* consumer error is not ours */ }
+    try {
+      if (this._io.onEvent) this._io.onEvent(vaultId, ev);
+    } catch {
+      /* consumer error is not ours */
+    }
   }
 
   /** The settled device-side refusal holding a vault's routine ticks, or null. */
-  held(vaultId: string): string | null { return this._held.get(vaultId) || null; }
+  held(vaultId: string): string | null {
+    return this._held.get(vaultId) || null;
+  }
 
   /**
    * Lift every settled hold and open the endpoint gate. This is what coming BACK to the computer — an unlock, a
@@ -415,7 +494,10 @@ class SyncScheduler {
    * press still gets the one attempt it holds, and a run the door ACCEPTS clears it outright; only a genuine
    * identity change forgets it early, through clearRefusalBackoff().
    */
-  releaseHolds(): void { this._held.clear(); this._clearConnectFailures(); }
+  releaseHolds(): void {
+    this._held.clear();
+    this._clearConnectFailures();
+  }
 
   /**
    * Forget every per-vault refusal back-off. For the case where the refusals on record were the door's answers
@@ -431,7 +513,9 @@ class SyncScheduler {
    * device auth refusal already forgets the one-shot as it is routed to its own state — so those vaults still
    * cost two. Not clearing it is what keeps that from being two everywhere.
    */
-  clearRefusalBackoff(): void { this._refusal.clear(); }
+  clearRefusalBackoff(): void {
+    this._refusal.clear();
+  }
 
   /**
    * Forget only the refusal back-offs a NEW ACCOUNT SESSION could plausibly change — the ones where the door
@@ -451,7 +535,8 @@ class SyncScheduler {
    * would both re-open the flood and make our own sentence a lie.
    */
   clearCredentialRefusals(): void {
-    for (const [vaultId, r] of this._refusal) if (r && r.remedy === 'sign-in') this._refusal.delete(vaultId);
+    for (const [vaultId, r] of this._refusal)
+      if (r && r.remedy === 'sign-in') this._refusal.delete(vaultId);
   }
 
   /**
@@ -463,7 +548,8 @@ class SyncScheduler {
   vaultsAwaitingPassword(): { vaultId: string; since: number }[] {
     const out: { vaultId: string; since: number }[] = [];
     for (const [vaultId, r] of this._refusal) {
-      if (r && r.remedy === 'vault-password' && this._now() < r.until) out.push({ vaultId, since: r.at || 0 });
+      if (r && r.remedy === 'vault-password' && this._now() < r.until)
+        out.push({ vaultId, since: r.at || 0 });
     }
     return out;
   }
@@ -489,14 +575,25 @@ class SyncScheduler {
   // Enqueue a request, coalescing per vault. A request for the IN-FLIGHT vault is dropped (the running
   // dispatch already serves it). A manual request is ordered ahead of routine ticks and upgrades an
   // already-queued routine entry to manual.
-  private _enqueue(vaultId: string, { manual = false, repair = false, press = false }: { manual?: boolean; repair?: boolean; press?: boolean } = {}): void {
+  private _enqueue(
+    vaultId: string,
+    {
+      manual = false,
+      repair = false,
+      press = false,
+    }: { manual?: boolean; repair?: boolean; press?: boolean } = {},
+  ): void {
     // A request for the vault whose run is in flight folds into it — EXCEPT a deliberate Repair, which
     // must SURVIVE (its intent is to re-baseline AFTER the current run, not to join it).
     if (this._current === vaultId && !repair) return;
     const existing = this._queue.find((q) => q.vaultId === vaultId);
     if (existing) {
       if (repair) existing.repair = true;
-      if (manual && !existing.manual) { existing.manual = true; existing.press = !!press; this._toManualFifo(existing); } // keep manual FIFO
+      if (manual && !existing.manual) {
+        existing.manual = true;
+        existing.press = !!press;
+        this._toManualFifo(existing);
+      } // keep manual FIFO
       return;
     }
     const item: QueueItem = { vaultId, manual: !!manual, repair: !!repair, press: !!press };
@@ -508,7 +605,8 @@ class SyncScheduler {
       this._queue.push(item);
     }
     // If something is already running or ahead in the queue, this one is honestly "queued", not syncing.
-    if (this._busy || this._queue[0] !== item) this._emit(vaultId, { phase: 'queued', after: this._current || undefined });
+    if (this._busy || this._queue[0] !== item)
+      this._emit(vaultId, { phase: 'queued', after: this._current || undefined });
   }
 
   // Move an entry to just after the last EARLIER manual entry, so manual requests keep FIFO order
@@ -530,12 +628,22 @@ class SyncScheduler {
    * request mints nothing and changes nothing; `press: false` marks a deliberate pass that is not a person
    * pressing this vault's button, so it neither reads nor starts the cooldown.
    */
-  requestSync(vaultId: string, { manual = false, press = true }: { manual?: boolean; press?: boolean } = {}): RequestVerdict {
+  requestSync(
+    vaultId: string,
+    { manual = false, press = true }: { manual?: boolean; press?: boolean } = {},
+  ): RequestVerdict {
     if (!manual) {
       if (this._held.has(vaultId)) return { accepted: false, reason: 'held' }; // the settled answer stands
       const r = this._refusal.get(vaultId);
-      if (r && this._now() < r.until) return { accepted: false, reason: 'backing-off', retryInMs: r.until - this._now(), cause: r.reason };
-      this._enqueue(vaultId, { manual: false }); this._pump();
+      if (r && this._now() < r.until)
+        return {
+          accepted: false,
+          reason: 'backing-off',
+          retryInMs: r.until - this._now(),
+          cause: r.reason,
+        };
+      this._enqueue(vaultId, { manual: false });
+      this._pump();
       return { accepted: true };
     }
     return this._requestManual(vaultId, { repair: false, press });
@@ -547,9 +655,14 @@ class SyncScheduler {
    * and is often pressed right after the sync that found the repair owed — but it is subject to the refusal
    * back-off like any deliberate press: one attempt per window against a refusing door.
    */
-  requestRepair(vaultId: string): RequestVerdict { return this._requestManual(vaultId, { repair: true, press: true }); }
+  requestRepair(vaultId: string): RequestVerdict {
+    return this._requestManual(vaultId, { repair: true, press: true });
+  }
 
-  private _requestManual(vaultId: string, { repair, press = true }: { repair: boolean; press?: boolean }): RequestVerdict {
+  private _requestManual(
+    vaultId: string,
+    { repair, press = true }: { repair: boolean; press?: boolean },
+  ): RequestVerdict {
     // A press FOLDS INTO the run already in flight for this vault — it costs nothing, so it is never refused.
     // ONLY that case: a press that merely finds an entry QUEUED still leads to a dispatch that mints, and a
     // Repair is never folded (_enqueue keeps it deliberately), so both face the gates like any other request.
@@ -557,10 +670,16 @@ class SyncScheduler {
     if (!joins) {
       // A bulk deliberate pass (a folder just found again re-runs every vault) is not a person pressing THIS
       // vault's button: it is ordered ahead and clears holds, but it neither reads nor starts the cooldown.
-      const left = (repair || !press) ? 0 : this._cooldownLeft(vaultId);
+      const left = repair || !press ? 0 : this._cooldownLeft(vaultId);
       if (left > 0) return { accepted: false, reason: 'sync-cooldown', retryInMs: left };
       const r = this._refusal.get(vaultId);
-      if (r && this._now() < r.until && !r.manualAllowed) return { accepted: false, reason: 'backing-off', retryInMs: r.until - this._now(), cause: r.reason };
+      if (r && this._now() < r.until && !r.manualAllowed)
+        return {
+          accepted: false,
+          reason: 'backing-off',
+          retryInMs: r.until - this._now(),
+          cause: r.reason,
+        };
     }
     this._held.delete(vaultId); // a deliberate press always gets one fresh answer
     this._enqueue(vaultId, { manual: true, repair, press });
@@ -572,12 +691,15 @@ class SyncScheduler {
    * The vaultId whose run is in flight right now, or null. It is the ONLY vault a per-step credential request
    * may be authorised for: the helper's requested vaultId is checked against this, never trusted as an input.
    */
-  current(): string | null { return this._busy ? this._current : null; }
+  current(): string | null {
+    return this._busy ? this._current : null;
+  }
 
   /** A routine cadence tick: enqueue a run for every enabled configured vault (coalesced). */
   tickAll(): void {
     for (const c of this._io.listConfigured() || []) {
-      if (!c || !c.enabled || this._held.has(c.vaultId) || this._refusalWaiting(c.vaultId)) continue;
+      if (!c || !c.enabled || this._held.has(c.vaultId) || this._refusalWaiting(c.vaultId))
+        continue;
       this._enqueue(c.vaultId, { manual: false });
     }
     this._pump();
@@ -591,8 +713,14 @@ class SyncScheduler {
     this._current = item.vaultId;
     Promise.resolve()
       .then(() => this._dispatch(item))
-      .catch(() => { /* a dispatch never rejects into the pump; _dispatch handles its own errors */ })
-      .finally(() => { this._busy = false; this._current = null; this._pump(); });
+      .catch(() => {
+        /* a dispatch never rejects into the pump; _dispatch handles its own errors */
+      })
+      .finally(() => {
+        this._busy = false;
+        this._current = null;
+        this._pump();
+      });
   }
 
   // The atomic critical section: one credential live, one run, at a time. Every gate below is
@@ -605,39 +733,69 @@ class SyncScheduler {
     const io = this._io;
     try {
       const cfg = (io.listConfigured() || []).find((c) => c && c.vaultId === vaultId);
-      if (!cfg || !cfg.enabled) { this._emit(vaultId, { phase: 'skipped', reason: 'not-configured' }); return; }
+      if (!cfg || !cfg.enabled) {
+        this._emit(vaultId, { phase: 'skipped', reason: 'not-configured' });
+        return;
+      }
 
       // Eligibility, fail-closed on uncertainty.
       const s: Partial<SessionState> | null = io.session ? io.session() : {};
-      if (!s || typeof s.locked !== 'boolean' || typeof s.online !== 'boolean' || typeof s.accountLive !== 'boolean') {
-        this._emit(vaultId, { phase: 'skipped', reason: 'state-uncertain' }); return;
+      if (
+        !s ||
+        typeof s.locked !== 'boolean' ||
+        typeof s.online !== 'boolean' ||
+        typeof s.accountLive !== 'boolean'
+      ) {
+        this._emit(vaultId, { phase: 'skipped', reason: 'state-uncertain' });
+        return;
       }
       // The account-tier lock splits by path: a vault synced on THIS computer's own device identity keeps
       // running under the OS lock, while an account-path vault still pauses. The path is decided per run at the
       // eligibility step below (which latches it), so here we can only refuse EARLY when there is no device
       // identity that could carry a run — every vault is then account-path and the lock pauses it. With a device
       // identity present we proceed and re-check the LATCHED path after eligibility (fail-closed, below).
-      if (s.locked && s.deviceLive !== true) { this._emit(vaultId, { phase: 'skipped', reason: 'paused-locked' }); return; }
+      if (s.locked && s.deviceLive !== true) {
+        this._emit(vaultId, { phase: 'skipped', reason: 'paused-locked' });
+        return;
+      }
       // A run needs SOME principal: the account session, or this computer's own sync identity. Which one a vault
       // uses is the eligibility step's decision; a vault that needs the one that is missing is refused there.
-      if (!s.accountLive && s.deviceLive !== true) { this._emit(vaultId, { phase: 'skipped', reason: 'no-session' }); return; }
-      if (!s.online) { this._emit(vaultId, { phase: 'paused', reason: 'waiting-to-reconnect' }); return; } // offline
+      if (!s.accountLive && s.deviceLive !== true) {
+        this._emit(vaultId, { phase: 'skipped', reason: 'no-session' });
+        return;
+      }
+      if (!s.online) {
+        this._emit(vaultId, { phase: 'paused', reason: 'waiting-to-reconnect' });
+        return;
+      } // offline
 
       // A vault BLOCKED after a completed run is never auto-resynced — cheap no-op, needs a deliberate Repair.
       const st = io.runState ? io.runState(vaultId) : null;
       // 'unknown' = the run-state could not be read (a throwing store, or no state DB this session). It is NOT
       // never-run: dispatching would spuriously initial-resync a possibly-established vault. Skip, uncertain.
-      if (st === 'unknown') { this._emit(vaultId, { phase: 'skipped', reason: 'state-uncertain' }); return; }
+      if (st === 'unknown') {
+        this._emit(vaultId, { phase: 'skipped', reason: 'state-uncertain' });
+        return;
+      }
       const neverRun = !st || st.lastResult == null;
-      if (!repair && !neverRun && st.resyncRequired) { this._emit(vaultId, { phase: 'blocked', reason: 'needs-repair' }); return; }
+      if (!repair && !neverRun && st.resyncRequired) {
+        this._emit(vaultId, { phase: 'blocked', reason: 'needs-repair' });
+        return;
+      }
 
       // Run-time re-assertion (fail-closed): still a server-confirmed Standard vault; remote re-derived from the CURRENT name.
       const el = await io.verifyEligible(vaultId);
-      if (!el || !el.ok) { this._emit(vaultId, { phase: 'refused', reason: (el && el.reason) || 'ineligible' }); return; }
+      if (!el || !el.ok) {
+        this._emit(vaultId, { phase: 'refused', reason: (el && el.reason) || 'ineligible' });
+        return;
+      }
       // The eligibility step latched the credential path. Under the account-tier lock, ONLY the device path
       // proceeds (this computer's own identity, no account session or zero-knowledge key); an account path — or an
       // eligibility result that did not name the device path — pauses. Fail-closed: any doubt pauses under lock.
-      if (s.locked && el.via !== 'device') { this._emit(vaultId, { phase: 'skipped', reason: 'paused-locked' }); return; }
+      if (s.locked && el.via !== 'device') {
+        this._emit(vaultId, { phase: 'skipped', reason: 'paused-locked' });
+        return;
+      }
       const remotePath = el.remotePath;
 
       // The folder is known by its marker, not its path: a moved or renamed folder is followed, a folder that
@@ -649,7 +807,14 @@ class SyncScheduler {
       let movedFrom = typeof cfg.movedFrom === 'string' ? cfg.movedFrom : undefined;
       if (typeof io.resolveFolder === 'function') {
         const rf = await io.resolveFolder(cfg);
-        if (!rf || !rf.ok || typeof rf.folder !== 'string' || !rf.folder) { this._emit(vaultId, { phase: 'paused', reason: (rf && rf.reason) || 'folder-missing', folders: (rf && rf.folders) || undefined }); return; }
+        if (!rf || !rf.ok || typeof rf.folder !== 'string' || !rf.folder) {
+          this._emit(vaultId, {
+            phase: 'paused',
+            reason: (rf && rf.reason) || 'folder-missing',
+            folders: (rf && rf.folders) || undefined,
+          });
+          return;
+        }
         localFolder = rf.folder;
         if (rf.moved && typeof rf.moved.from === 'string') movedFrom = rf.moved.from;
       }
@@ -657,9 +822,15 @@ class SyncScheduler {
       // checks). secureFolder may be async (it applies + reads back a real ACL), so it is awaited — a
       // Promise left unawaited would read as a truthy object with no `ok` and wrongly refuse every run.
       const sec = await io.secureFolder(localFolder);
-      if (!sec || !sec.ok) { this._emit(vaultId, { phase: 'refused', reason: (sec && sec.reason) || 'folder-insecure' }); return; }
+      if (!sec || !sec.ok) {
+        this._emit(vaultId, { phase: 'refused', reason: (sec && sec.reason) || 'folder-insecure' });
+        return;
+      }
       const cl = io.classify(localFolder);
-      if (!cl || !cl.ok) { this._emit(vaultId, { phase: 'refused', reason: (cl && cl.reason) || 'folder-rejected' }); return; }
+      if (!cl || !cl.ok) {
+        this._emit(vaultId, { phase: 'refused', reason: (cl && cl.reason) || 'folder-rejected' });
+        return;
+      }
 
       // gate-before-mint: verify the sync helper is READY before minting a single-use credential. This SKIPS the
       // mint on ANY not-ready result, so a not-ready helper never burns a single-use server credential. The reply
@@ -669,14 +840,25 @@ class SyncScheduler {
       // A MISSING io.helperReady is a wiring fault, not a green light: fail CLOSED (treat the helper as not
       // ready) so a gate that was never wired can never mint a credential — the io-contract test guarantees the
       // method is present in production, so this fallback is only reachable in a mis-wired build or a bare test.
-      const hr = typeof io.helperReady === 'function' ? await io.helperReady() : { ok: false, sub: 'prepare-failed' };
+      const hr =
+        typeof io.helperReady === 'function'
+          ? await io.helperReady()
+          : { ok: false, sub: 'prepare-failed' };
       if (!hr || !hr.ok) {
         // PRECEDENCE: a reply carrying a `sub` is the helper ANSWERING not-ready (a wrong version / failed
         // checksum / can't-prepare) — the non-retrying, fix-the-setup lane — even if a `reason` also rides along.
         // A reply with NO sub is a NO-ANSWER transport failure (the daemon is down, timed out, or exited): the
         // calm, RETRYABLE 'helper-unavailable' lane, so a crashed-but-fine helper is never mislabelled as
         // misconfigured, and the single must-act on a crash stays the hub's own 'restart'.
-        if (hr && hr.sub) { this._emit(vaultId, { phase: 'refused', reason: 'helper-not-ready', sub: hr.sub, installed: hr.installed || null }); return; }
+        if (hr && hr.sub) {
+          this._emit(vaultId, {
+            phase: 'refused',
+            reason: 'helper-not-ready',
+            sub: hr.sub,
+            installed: hr.installed || null,
+          });
+          return;
+        }
         this._emit(vaultId, { phase: 'paused', reason: 'helper-unavailable' });
         return;
       }
@@ -685,7 +867,10 @@ class SyncScheduler {
       // server answers a credential-free probe. Placed right before the mint so every cheaper refusal above still
       // wins, and after the helper gate so a down helper is never mistaken for a down server.
       const gate = await this._endpointGate(!!item.manual);
-      if (gate) { this._emit(vaultId, gate); return; }
+      if (gate) {
+        this._emit(vaultId, gate);
+        return;
+      }
 
       // The refusal back-off (see the class comment) — decided HERE, at the one place a dispatch can lead to a
       // mint, so no request-time shortcut can slip past it: a routine tick inside the window never runs, and a
@@ -697,7 +882,12 @@ class SyncScheduler {
         // `cause` is WHICH refusal opened the window: a server limiting attempts ('channel-refused') and a
         // credential the server would not accept ('auth-failed') both wait, but only one of them is ever helped
         // by signing in — so the answer a person gets must be able to tell them apart.
-        this._emit(vaultId, { phase: 'skipped', reason: 'backing-off', retryInMs: rf.until - this._now(), cause: rf.reason });
+        this._emit(vaultId, {
+          phase: 'skipped',
+          reason: 'backing-off',
+          retryInMs: rf.until - this._now(),
+          cause: rf.reason,
+        });
         return;
       }
 
@@ -708,8 +898,15 @@ class SyncScheduler {
       // and lets an already-consented config's Repair skip the two-way consent it was already asked.
       if (useResync && io.confirmFirstUpload) {
         let proceed: boolean;
-        try { proceed = await io.confirmFirstUpload({ vaultId, kind: repair ? 'repair' : 'initial' }); } catch { proceed = false; }
-        if (!proceed) { this._emit(vaultId, { phase: 'skipped', reason: 'consent-declined' }); return; }
+        try {
+          proceed = await io.confirmFirstUpload({ vaultId, kind: repair ? 'repair' : 'initial' });
+        } catch {
+          proceed = false;
+        }
+        if (!proceed) {
+          this._emit(vaultId, { phase: 'skipped', reason: 'consent-declined' });
+          return;
+        }
       }
 
       // A deliberate press that gets this far is about to mint: start its cooldown. Stamped HERE and not at the
@@ -723,12 +920,31 @@ class SyncScheduler {
       // Refresh + re-send the credential before dispatch; a refresh failure fails closed. A readiness/prepare
       // failure that surfaces HERE (past the gate) is likewise the non-retrying 'helper-not-ready' + its sub.
       const cr = await io.refreshCred(vaultId);
-      if (!cr || !cr.ok) { this._emit(vaultId, { phase: 'paused', reason: (cr && cr.reason) || 'cred-refresh-failed', sub: (cr && cr.sub) || null, installed: (cr && cr.installed) || null }); return; }
+      if (!cr || !cr.ok) {
+        this._emit(vaultId, {
+          phase: 'paused',
+          reason: (cr && cr.reason) || 'cred-refresh-failed',
+          sub: (cr && cr.sub) || null,
+          installed: (cr && cr.installed) || null,
+        });
+        return;
+      }
 
       // The remote path the last completed run used, when it differs from this run's: the engine re-keys the
       // pair's listings so an account<->device path switch continues from the same baseline.
-      const remoteMovedFrom = (typeof cfg.lastRemotePath === 'string' && cfg.lastRemotePath && cfg.lastRemotePath !== remotePath) ? cfg.lastRemotePath : undefined;
-      const spec = { vaultId, local: localFolder, remotePath, ...(movedFrom && movedFrom !== localFolder ? { movedFrom } : {}), ...(remoteMovedFrom ? { remoteMovedFrom } : {}) };
+      const remoteMovedFrom =
+        typeof cfg.lastRemotePath === 'string' &&
+        cfg.lastRemotePath &&
+        cfg.lastRemotePath !== remotePath
+          ? cfg.lastRemotePath
+          : undefined;
+      const spec = {
+        vaultId,
+        local: localFolder,
+        remotePath,
+        ...(movedFrom && movedFrom !== localFolder ? { movedFrom } : {}),
+        ...(remoteMovedFrom ? { remoteMovedFrom } : {}),
+      };
       this._emit(vaultId, { phase: 'running' });
       const outcome = useResync ? await io.runResync(spec) : await io.runSync(spec);
       // A BENIGN refusal: the helper already has a run in flight for this vault (its in-flight guard fired,
@@ -764,7 +980,13 @@ class SyncScheduler {
         // is already queued (a manual press, say) — that pending run is the retry. Carry the dispatch's identity:
         // a Repair must retry AS a repair (else it re-hits the blocked gate and reads "repair owed again"), and a
         // manual press must retry AS manual so the press is answered by the retry's real outcome.
-        if (!this._queue.some((q) => q.vaultId === vaultId)) this._queue.push({ vaultId, manual: !!item.manual, repair: !!repair, press: item.press !== false });
+        if (!this._queue.some((q) => q.vaultId === vaultId))
+          this._queue.push({
+            vaultId,
+            manual: !!item.manual,
+            repair: !!repair,
+            press: item.press !== false,
+          });
         return outcome;
       }
       // What the run taught the two minting bounds, learned BEFORE the outcome is routed to its state (several
@@ -775,7 +997,10 @@ class SyncScheduler {
       // exactly as it found them.
       if (refused) this._noteRefusal(vaultId, !!item.manual, outcome?.result as string);
       else if (doorServed(outcome)) this._refusal.delete(vaultId);
-      if (outcome && CONNECT_RESULTS.has(outcome.result)) this._noteConnectFailure(outcome.result === 'host-key-mismatch' ? 'host-key-mismatch' : 'sync-server-unreachable');
+      if (outcome && CONNECT_RESULTS.has(outcome.result))
+        this._noteConnectFailure(
+          outcome.result === 'host-key-mismatch' ? 'host-key-mismatch' : 'sync-server-unreachable',
+        );
       else if (doorReached(outcome)) this._clearConnectFailures();
       // a persistent auth-failed (past its one retry) for a PASSWORD-PROTECTED vault is far more likely a
       // server-side vault-password ROTATION — the mint's password proof was voided — than a dead account session.
@@ -785,30 +1010,59 @@ class SyncScheduler {
       // On the DEVICE path an auth failure past its retry is never an account or vault-password matter: the
       // device's own standing (revoked, suspended, a rotated vault password) is re-checked on the next pass and
       // surfaces as its own state there. Record a calm, distinct outcome instead of the account remedies.
-      if (outcome && outcome.ran === true && outcome.result === 'auth-failed'
-          && typeof this._io.credentialPath === 'function' && this._io.credentialPath(vaultId) === 'device') {
+      if (
+        outcome &&
+        outcome.ran === true &&
+        outcome.result === 'auth-failed' &&
+        typeof this._io.credentialPath === 'function' &&
+        this._io.credentialPath(vaultId) === 'device'
+      ) {
         this._authRetried.delete(vaultId);
-        this._emit(vaultId, { phase: 'done', outcome: { ...outcome, result: 'auth-failed-device' } });
+        this._emit(vaultId, {
+          phase: 'done',
+          outcome: { ...outcome, result: 'auth-failed-device' },
+        });
         return outcome;
       }
-      if (outcome && outcome.ran === true && outcome.result === 'auth-failed'
-          && typeof this._io.vaultHasPassword === 'function' && this._io.vaultHasPassword(vaultId)) {
+      if (
+        outcome &&
+        outcome.ran === true &&
+        outcome.result === 'auth-failed' &&
+        typeof this._io.vaultHasPassword === 'function' &&
+        this._io.vaultHasPassword(vaultId)
+      ) {
         this._authRetried.delete(vaultId);
-        this._emit(vaultId, { phase: 'done', outcome: { ...outcome, result: 'auth-failed-locked' } });
+        this._emit(vaultId, {
+          phase: 'done',
+          outcome: { ...outcome, result: 'auth-failed-locked' },
+        });
         return outcome;
       }
-      if (!(outcome && outcome.ran === true && outcome.result === 'auth-failed')) this._authRetried.delete(vaultId);
+      if (!(outcome && outcome.ran === true && outcome.result === 'auth-failed'))
+        this._authRetried.delete(vaultId);
       // A file the server took and then did not keep, or a bare "no space" from it. Ask the vault's own record
       // ONCE whether the allowance is spent, so "this vault is out of space" is said only when the server's
       // numbers say it — and never guessed from a silence that has several possible causes. The space picture
       // rides along either way (the honest line names what is free when it is known); a check that cannot
       // answer changes nothing, so the outcome keeps its own, weaker, true name.
-      if (outcome && outcome.ran === true && SPACE_SUSPECT_RESULTS.has(outcome.result)
-          && typeof this._io.vaultSpace === 'function') {
+      if (
+        outcome &&
+        outcome.ran === true &&
+        SPACE_SUSPECT_RESULTS.has(outcome.result) &&
+        typeof this._io.vaultSpace === 'function'
+      ) {
         let space: VaultSpace | null;
-        try { space = await this._io.vaultSpace(vaultId); } catch { space = null; }
+        try {
+          space = await this._io.vaultSpace(vaultId);
+        } catch {
+          space = null;
+        }
         if (space && space.known === true) {
-          const detail: OutcomeDetail = { ...(outcome.detail || {}), limitBytes: space.limitBytes, freeBytes: space.freeBytes };
+          const detail: OutcomeDetail = {
+            ...(outcome.detail || {}),
+            limitBytes: space.limitBytes,
+            freeBytes: space.freeBytes,
+          };
           // Out of space is claimed on either of two facts the server's own numbers establish, and on nothing
           // else: the allowance is entirely spent, or what is left is smaller than the file that was refused
           // (its size read from the untouched local copy). The second is the case people actually meet — a
@@ -819,8 +1073,12 @@ class SyncScheduler {
           const bytes = detail.bytes ?? NaN;
           const noRoomAtAll = freeBytes <= 0;
           const tooBigForWhatIsLeft = Number.isFinite(bytes) && bytes > 0 && freeBytes < bytes;
-          const result = (noRoomAtAll || tooBigForWhatIsLeft) ? 'vault-full' : outcome.result;
-          this._emit(vaultId, { phase: 'done', outcome: { ...outcome, result, detail }, remotePath });
+          const result = noRoomAtAll || tooBigForWhatIsLeft ? 'vault-full' : outcome.result;
+          this._emit(vaultId, {
+            phase: 'done',
+            outcome: { ...outcome, result, detail },
+            remotePath,
+          });
           return outcome;
         }
       }
@@ -828,7 +1086,11 @@ class SyncScheduler {
       // 'error', not 'done'. 'done' means the run ran; its typed result (which may still be a conflict or a
       // safety abort) is carried in `outcome` for the status model to classify.
       if (!outcome || outcome.ok === false) {
-        this._emit(vaultId, { phase: 'error', reason: (outcome && (outcome.reason || outcome.error || outcome.result)) || 'run-failed', outcome: outcome || null });
+        this._emit(vaultId, {
+          phase: 'error',
+          reason: (outcome && (outcome.reason || outcome.error || outcome.result)) || 'run-failed',
+          outcome: outcome || null,
+        });
       } else {
         // `remotePath` names the server-side path this run used, so the caller can remember it for the next
         // run's carry-over (a vault name or an id form — never a local path).
@@ -837,7 +1099,12 @@ class SyncScheduler {
         // rather than a duration on purpose: a duration frozen at the moment of the refusal would be a lie a
         // minute later, whereas an instant can be re-read against the clock every time a surface is rendered
         // (which is why the tray re-renders itself while a wait is live).
-        this._emit(vaultId, { phase: 'done', outcome, remotePath, retryAt: refused ? this._retryAt(vaultId) : null });
+        this._emit(vaultId, {
+          phase: 'done',
+          outcome,
+          remotePath,
+          retryAt: refused ? this._retryAt(vaultId) : null,
+        });
       }
       return outcome;
     } catch (e) {
@@ -847,4 +1114,13 @@ class SyncScheduler {
   }
 }
 
-export { SyncScheduler, CONNECT_RESULTS, REFUSAL_RESULTS, ENDPOINT_BACKOFF_BASE_MS, ENDPOINT_BACKOFF_MAX_MS, REFUSAL_BACKOFF_BASE_MS, REFUSAL_BACKOFF_MAX_MS, MANUAL_SYNC_COOLDOWN_MS };
+export {
+  SyncScheduler,
+  CONNECT_RESULTS,
+  REFUSAL_RESULTS,
+  ENDPOINT_BACKOFF_BASE_MS,
+  ENDPOINT_BACKOFF_MAX_MS,
+  REFUSAL_BACKOFF_BASE_MS,
+  REFUSAL_BACKOFF_MAX_MS,
+  MANUAL_SYNC_COOLDOWN_MS,
+};

@@ -9,7 +9,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { readStamp, stampLine, stampNote, aboutDialog, SHORT } = require('../../../built/main/core/build-stamp');
+const {
+  readStamp,
+  stampLine,
+  stampNote,
+  aboutDialog,
+  SHORT,
+} = require('../../../built/main/core/build-stamp');
 const { mainSource } = require('../main-source');
 
 const root = path.resolve(__dirname, '..', '..', '..');
@@ -17,7 +23,12 @@ const FULL = '3d6bcc8f0e1d2c3b4a5968778695a4b3c2d1e0f9';
 
 test('a stamped build names its commit, shortened, and its date', () => {
   const s = readStamp({ version: '0.1.0', buildCommit: FULL, buildDate: '2026-09-09' });
-  assert.deepEqual(s, { version: '0.1.0', commit: FULL.slice(0, SHORT), date: '2026-09-09', stamped: true });
+  assert.deepEqual(s, {
+    version: '0.1.0',
+    commit: FULL.slice(0, SHORT),
+    date: '2026-09-09',
+    stamped: true,
+  });
   assert.equal(stampLine(s), 'DockVault 0.1.0 · build 3d6bcc8 · 2026-09-09');
   // The short form is what `git show` takes, so the line can be used as it is read.
   assert.equal(s.commit.length, 7);
@@ -30,7 +41,14 @@ test('a commit written by a tool that upper-cases hex is still the same commit',
 });
 
 test('an unstamped build says so rather than showing a blank or a half line', () => {
-  for (const meta of [undefined, null, {}, 'nonsense', { version: '0.1.0' }, { version: '0.1.0', buildDate: '2026-09-09' }]) {
+  for (const meta of [
+    undefined,
+    null,
+    {},
+    'nonsense',
+    { version: '0.1.0' },
+    { version: '0.1.0', buildDate: '2026-09-09' },
+  ]) {
     const s = readStamp(meta);
     assert.equal(s.stamped, false, JSON.stringify(meta));
     assert.equal(s.commit, null);
@@ -46,10 +64,24 @@ test('an unstamped build says so rather than showing a blank or a half line', ()
 // nothing a build environment supplies can put a sentence of its own on screen.
 test('nothing that is not a commit is ever shown as one', () => {
   const notCommits = [
-    '', '   ', 'abc123', 'g'.repeat(40), `${FULL}f`, `${FULL} ${FULL}`,
-    'HEAD', 'main', '../../etc/passwd', '3d6bcc8; rm -rf /', '<b>3d6bcc8</b>',
-    'Contact support at http://example.invalid', '3d6bcc8\nSomething else entirely',
-    123, true, {}, [], () => {},
+    '',
+    '   ',
+    'abc123',
+    'g'.repeat(40),
+    `${FULL}f`,
+    `${FULL} ${FULL}`,
+    'HEAD',
+    'main',
+    '../../etc/passwd',
+    '3d6bcc8; rm -rf /',
+    '<b>3d6bcc8</b>',
+    'Contact support at http://example.invalid',
+    '3d6bcc8\nSomething else entirely',
+    123,
+    true,
+    {},
+    [],
+    () => {},
   ];
   for (const buildCommit of notCommits) {
     const s = readStamp({ version: '0.1.0', buildCommit });
@@ -60,7 +92,19 @@ test('nothing that is not a commit is ever shown as one', () => {
 });
 
 test('a date that is not a real calendar day in ISO order is not shown', () => {
-  for (const buildDate of ['', '2026-13-01', '2026-02-31', '2026-00-10', '2026-09-00', '09/09/2026', '9 Sep 2026', '2026-9-9', '2026-09-09T12:00:00Z', 'today', 20260909]) {
+  for (const buildDate of [
+    '',
+    '2026-13-01',
+    '2026-02-31',
+    '2026-00-10',
+    '2026-09-00',
+    '09/09/2026',
+    '9 Sep 2026',
+    '2026-9-9',
+    '2026-09-09T12:00:00Z',
+    'today',
+    20260909,
+  ]) {
     const s = readStamp({ version: '0.1.0', buildCommit: FULL, buildDate });
     assert.equal(s.date, null, JSON.stringify(String(buildDate)));
     // The commit still identifies the build — a bad date costs the convenience, not the identity.
@@ -75,11 +119,33 @@ test('a date that is not a real calendar day in ISO order is not shown', () => {
 // A version is shown to a person beside the commit, so it has to LOOK LIKE A VERSION, not merely be
 // built from a version's characters — `1-800-555-0199` is every character a version may contain.
 test('a version that is not the shape of a version is left out rather than printed', () => {
-  for (const version of ['', ' ', '.1.0', 'v'.repeat(40), '0.1.0 (please call this number)', 0.1, null,
-    '1-800-555-0199', '0.1.0-call-1-800-555-0100-now-now-now-now', 'call-1-800-555-0199', '1', '1.', '.', '1.2.3.4', '-1.0']) {
-    assert.equal(readStamp({ version, buildCommit: FULL }).version, null, JSON.stringify(String(version)));
+  for (const version of [
+    '',
+    ' ',
+    '.1.0',
+    'v'.repeat(40),
+    '0.1.0 (please call this number)',
+    0.1,
+    null,
+    '1-800-555-0199',
+    '0.1.0-call-1-800-555-0100-now-now-now-now',
+    'call-1-800-555-0199',
+    '1',
+    '1.',
+    '.',
+    '1.2.3.4',
+    '-1.0',
+  ]) {
+    assert.equal(
+      readStamp({ version, buildCommit: FULL }).version,
+      null,
+      JSON.stringify(String(version)),
+    );
   }
-  assert.equal(stampLine(readStamp({ buildCommit: FULL, buildDate: '2026-09-09' })), 'DockVault · build 3d6bcc8 · 2026-09-09');
+  assert.equal(
+    stampLine(readStamp({ buildCommit: FULL, buildDate: '2026-09-09' })),
+    'DockVault · build 3d6bcc8 · 2026-09-09',
+  );
   for (const version of ['0.1.0', '1.2.3-beta.4', '2.0.0+build.5']) {
     assert.equal(readStamp({ version }).version, version);
   }
@@ -108,9 +174,16 @@ test('the About box answers with the build, the platform, and something to paste
 // telling its owner, in the sentence they paste into a report, something the app cannot know.
 test('an unstamped build says what it does not know, not where it came from', () => {
   const note = stampNote(readStamp({ version: '0.1.0' }));
-  const a = aboutDialog(readStamp({ version: '0.1.0' }), { platform: 'linux', arch: 'x64', electron: '44.1.0' });
+  const a = aboutDialog(readStamp({ version: '0.1.0' }), {
+    platform: 'linux',
+    arch: 'x64',
+    electron: '44.1.0',
+  });
   assert.ok(a.detail.includes('not stamped'));
-  assert.ok(a.detail.includes(note), 'the box says the same sentence the footer explains itself with');
+  assert.ok(
+    a.detail.includes(note),
+    'the box says the same sentence the footer explains itself with',
+  );
   // It states the absence...
   assert.match(note, /does not record which commit it was built from/);
   // ...and never a verdict on this copy's origin.
@@ -122,7 +195,14 @@ test('an unstamped build says what it does not know, not where it came from', ()
 // stamped" while another explains nothing (or the reverse) would be two parts of one screen
 // disagreeing about the same fact.
 test('the line and its explanation never disagree about whether a build is stamped', () => {
-  const metas = [{}, { version: '0.1.0' }, { buildCommit: FULL }, { version: '0.1.0', buildCommit: FULL, buildDate: '2026-09-09' }, { version: '0.1.0', buildDate: '2026-09-09' }, { buildCommit: 'nope' }];
+  const metas = [
+    {},
+    { version: '0.1.0' },
+    { buildCommit: FULL },
+    { version: '0.1.0', buildCommit: FULL, buildDate: '2026-09-09' },
+    { version: '0.1.0', buildDate: '2026-09-09' },
+    { buildCommit: 'nope' },
+  ];
   for (const meta of metas) {
     const s = readStamp(meta);
     const saysUnstamped = stampLine(s).includes('not stamped');
@@ -132,7 +212,10 @@ test('the line and its explanation never disagree about whether a build is stamp
   // Hand-built stamps too: the composers agree on any object, not only on readStamp's output.
   assert.ok(stampLine({ commit: 'abcdefg' }).includes('build abcdefg'));
   assert.equal(stampNote({ commit: 'abcdefg' }), null);
-  assert.ok(stampLine({ stamped: true }).includes('not stamped'), 'a stamp with no commit names no build');
+  assert.ok(
+    stampLine({ stamped: true }).includes('not stamped'),
+    'a stamp with no commit names no build',
+  );
   assert.notEqual(stampNote({ stamped: true }), null);
 });
 
@@ -149,8 +232,10 @@ test('the About box holds up when it is told nothing about the machine', () => {
 // These two assert that agreement across the three files it spans, so renaming one of them breaks a
 // test rather than quietly shipping installers that all say "not stamped" again.
 // process.env and require.cache are Node's own objects; deleting a key is how an entry is removed from them.
-// eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-const unset = (obj, key) => { delete obj[key]; };
+const unset = (obj, key) => {
+  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+  delete obj[key];
+};
 
 test('the build configuration bakes the stamp in, from the environment, with the shapes checked', () => {
   const builderPath = path.join(root, 'electron-builder.ts');
@@ -160,33 +245,52 @@ test('the build configuration bakes the stamp in, from the environment, with the
     unset(require.cache, require.resolve(builderPath));
     return require(builderPath).extraMetadata;
   };
-  const saved = { DOCKVAULT_BUILD_COMMIT: process.env.DOCKVAULT_BUILD_COMMIT, DOCKVAULT_BUILD_DATE: process.env.DOCKVAULT_BUILD_DATE };
+  const saved = {
+    DOCKVAULT_BUILD_COMMIT: process.env.DOCKVAULT_BUILD_COMMIT,
+    DOCKVAULT_BUILD_DATE: process.env.DOCKVAULT_BUILD_DATE,
+  };
   try {
     // What the pipeline passes ends up in the metadata under the names the app reads back.
-    const stamped = load({ DOCKVAULT_BUILD_COMMIT: FULL.toUpperCase(), DOCKVAULT_BUILD_DATE: '2026-09-09' });
+    const stamped = load({
+      DOCKVAULT_BUILD_COMMIT: FULL.toUpperCase(),
+      DOCKVAULT_BUILD_DATE: '2026-09-09',
+    });
     assert.deepEqual(stamped, { buildCommit: FULL, buildDate: '2026-09-09' });
     assert.equal(readStamp({ version: '0.1.0', ...stamped }).stamped, true);
     // A build given nothing ships no stamp fields at all — it does not invent one, and it does not
     // write an empty one that would have to be defended against at read time.
     assert.deepEqual(load({}), {});
     // A malformed value is dropped at the build, not carried into a shipped artifact's metadata.
-    assert.deepEqual(load({ DOCKVAULT_BUILD_COMMIT: 'HEAD', DOCKVAULT_BUILD_DATE: 'yesterday' }), {});
-    assert.deepEqual(load({ DOCKVAULT_BUILD_COMMIT: FULL, DOCKVAULT_BUILD_DATE: '' }), { buildCommit: FULL });
+    assert.deepEqual(
+      load({ DOCKVAULT_BUILD_COMMIT: 'HEAD', DOCKVAULT_BUILD_DATE: 'yesterday' }),
+      {},
+    );
+    assert.deepEqual(load({ DOCKVAULT_BUILD_COMMIT: FULL, DOCKVAULT_BUILD_DATE: '' }), {
+      buildCommit: FULL,
+    });
     // Including a date that passes the pattern and fails the calendar. The writer and the reader use
     // ONE validator, so an artifact can never carry a date the app would then refuse to show.
-    assert.deepEqual(load({ DOCKVAULT_BUILD_COMMIT: FULL, DOCKVAULT_BUILD_DATE: '2026-02-31' }), { buildCommit: FULL });
+    assert.deepEqual(load({ DOCKVAULT_BUILD_COMMIT: FULL, DOCKVAULT_BUILD_DATE: '2026-02-31' }), {
+      buildCommit: FULL,
+    });
     assert.equal(readStamp({ buildDate: '2026-02-31' }).date, null);
     // The build writes the WHOLE commit; only the display is shortened, so a longer one can still be
     // checked against it later.
     assert.equal(load({ DOCKVAULT_BUILD_COMMIT: FULL }).buildCommit.length, 40);
   } finally {
-    for (const [k, v] of Object.entries(saved)) { if (v === undefined) unset(process.env, k); else process.env[k] = v; }
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) unset(process.env, k);
+      else process.env[k] = v;
+    }
     unset(require.cache, require.resolve(builderPath));
   }
 });
 
 test('the workflow that builds the installers supplies the stamp the build configuration reads', () => {
-  const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 'build-installers.yml'), 'utf8');
+  const yml = fs.readFileSync(
+    path.join(root, '.github', 'workflows', 'build-installers.yml'),
+    'utf8',
+  );
   const builder = fs.readFileSync(path.join(root, 'electron-builder.ts'), 'utf8');
   for (const name of ['DOCKVAULT_BUILD_COMMIT', 'DOCKVAULT_BUILD_DATE']) {
     assert.ok(builder.includes(`process.env.${name}`), `the build reads ${name}`);
@@ -194,7 +298,7 @@ test('the workflow that builds the installers supplies the stamp the build confi
   }
   // The build config validates with the APP's own rule rather than a second copy of it.
   assert.match(builder, /require\('\.\/built\/main\/core\/build-stamp'\)/);
-  assert.match(builder, /stampMetadata\(\{ commit: process\.env\.DOCKVAULT_BUILD_COMMIT/);
+  assert.match(builder, /stampMetadata\(\{\s*commit: process\.env\.DOCKVAULT_BUILD_COMMIT/);
   // The commit stamped is the one this job checked out, never a value from anywhere else.
   assert.match(yml, /COMMIT: \$\{\{ github\.sha \}\}/);
   // The DATE is deliberately not asserted here any more. What stood in this place was
@@ -205,14 +309,20 @@ test('the workflow that builds the installers supplies the stamp the build confi
   // asked where it can be answered — test/build-date-source.test.js traces the date to a producing job
   // and RUNS that job's script, and runs the guard below against dates that did and did not arrive.
   // And it is exported BEFORE the build step that consumes it.
-  assert.ok(yml.indexOf('DOCKVAULT_BUILD_COMMIT=') < yml.indexOf('- name: Build installers'), 'stamped before the build runs');
+  assert.ok(
+    yml.indexOf('DOCKVAULT_BUILD_COMMIT=') < yml.indexOf('- name: Build installers'),
+    'stamped before the build runs',
+  );
 });
 
 // A stamp that fails silently is the failure this whole phase exists to end: an installer named after
 // a commit whose own About box says it carries none. So the pipeline refuses at both ends — it will
 // not start a build it cannot stamp, and it will not hand on a build the stamp did not reach.
 test('the workflow refuses to build without a stamp, and refuses a build the stamp did not reach', () => {
-  const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 'build-installers.yml'), 'utf8');
+  const yml = fs.readFileSync(
+    path.join(root, '.github', 'workflows', 'build-installers.yml'),
+    'utf8',
+  );
   // Before: the values must be a commit and a date. NOT asserted here any more — what stood here was
   // the two `if [[ ... ]]` patterns copied out as regexes plus a count of the string "refusing to
   // build", and all three were shape: they restated the guard's source instead of asking whether it
@@ -242,13 +352,16 @@ test('the running app finds its own package metadata', () => {
   const Module = require('node:module');
   const load = Module._load;
   Module._load = function (request, ...rest) {
-    if (request === 'electron') return { app: { getVersion: () => null }, clipboard: {}, dialog: {} };
+    if (request === 'electron')
+      return { app: { getVersion: () => null }, clipboard: {}, dialog: {} };
     return load.call(this, request, ...rest);
   };
   try {
     const { appStamp } = require('../../../built/main/core/about');
     assert.equal(appStamp().version, require('../../../package.json').version);
-  } finally { Module._load = load; }
+  } finally {
+    Module._load = load;
+  }
 });
 
 test('the app shows the build where a person can find it, in both places', () => {
@@ -259,13 +372,23 @@ test('the app shows the build where a person can find it, in both places', () =>
   assert.match(html, /<span class="build" id="build">/);
   assert.match(js, /getElementById\('build'\)/);
   assert.match(js, /info\.buildLine/);
-  assert.match(js, /^\s*void showBuild\(\);\s*$/m, 'showBuild is actually called, not merely defined');
+  assert.match(
+    js,
+    /^\s*void showBuild\(\);\s*$/m,
+    'showBuild is actually called, not merely defined',
+  );
   // Main composes that line with this module, so the footer and the About box can never disagree.
   assert.match(main, /buildLine: buildStamp\.stampLine\(appStamp\(\)\)/);
   // The tray: the item is pushed into the menu template, wired to the handler, beside Quit.
-  assert.match(main, /\{ label: 'About DockVault', click: \(\) => \{ void showAbout\(\); \} \},\r?\n\s*\{ label: 'Quit DockVault'/);
+  assert.match(
+    main,
+    /\{\s*label: 'About DockVault',\s*click: \(\) => \{\s*void showAbout\(\);\s*\},\s*\},\s*\{\s*label: 'Quit DockVault'/,
+  );
   // And the build's identity is behind the same gate every other page-facing capability uses, so the
   // interface the server supplies cannot read which build a computer runs.
-  assert.match(main, /fromShellPage\(e\) \? \{ build: appStamp\(\)/);
-  assert.match(main, /const fromShellPage = \(e: IpcMainInvokeEvent\) => fromSetupPage\(e\) \|\| fromWizardPage\(e\) \|\| fromManagePage\(e\) \|\| fromTroubleshootPage\(e\);/);
+  assert.match(main, /fromShellPage\(e\)\s*\? \{\s*build: appStamp\(\)/);
+  assert.match(
+    main,
+    /const fromShellPage = \(e: IpcMainInvokeEvent\) =>\s*fromSetupPage\(e\) \|\| fromWizardPage\(e\) \|\| fromManagePage\(e\) \|\| fromTroubleshootPage\(e\);/,
+  );
 });

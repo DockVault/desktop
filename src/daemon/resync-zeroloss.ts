@@ -28,17 +28,41 @@ import path from 'node:path';
 import { planPreservation } from './resync-plan';
 import { keepBothName } from './keepboth-name';
 import type { RunResult } from './rclone-runner';
-import { runBisync, type SyncRequest, type SyncOutcome, type PrepareResult, credPrepareOutcome, SYNC_LOG_ARGS, SYNC_INACTIVITY_MS, SYNC_HARD_CEILING_MS, MARKER_NAME, MARKER_FILTER_ARGS, CONNECT_BOUND_ARGS, SINGLE_CONNECTION_ARGS } from './sync-engine';
+import {
+  runBisync,
+  type SyncRequest,
+  type SyncOutcome,
+  type PrepareResult,
+  credPrepareOutcome,
+  SYNC_LOG_ARGS,
+  SYNC_INACTIVITY_MS,
+  SYNC_HARD_CEILING_MS,
+  MARKER_NAME,
+  MARKER_FILTER_ARGS,
+  CONNECT_BOUND_ARGS,
+  SINGLE_CONNECTION_ARGS,
+} from './sync-engine';
 // Every step's connection discipline in one place: bounded connect, ONE SSH connection, single-stream transfers
 // (see sync-engine SINGLE_CONNECTION_ARGS — a single-use credential must never be presented a second time), and
 // the same one-transfer/one-checker concurrency the bisync run uses, so nothing ever queues up on the one connection.
-const REMOTE_ARGS = Object.freeze([...CONNECT_BOUND_ARGS, ...SINGLE_CONNECTION_ARGS, '--transfers', '1', '--checkers', '1']);
+const REMOTE_ARGS = Object.freeze([
+  ...CONNECT_BOUND_ARGS,
+  ...SINGLE_CONNECTION_ARGS,
+  '--transfers',
+  '1',
+  '--checkers',
+  '1',
+]);
 import { RESULT, classifyConnectionFailure } from './bisync-outcome';
 import { recordRun } from '../main/utils/state-db';
 
 // `rclone lsf -R --files-only` -> sorted rel paths (forward slashes, rclone's form).
 function parseLsf(stdout: unknown) {
-  return String(stdout == null ? '' : stdout).split(/\r?\n/).map((s) => s.trim()).filter(Boolean).sort();
+  return String(stdout == null ? '' : stdout)
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .sort();
 }
 
 /**
@@ -70,12 +94,21 @@ function walkLocal(root: string) {
   const out: string[] = [];
   const rec = (dir: string, prefix: string) => {
     let entries: fs.Dirent[];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
     for (const e of entries) {
       const full = path.join(dir, e.name);
       const rel = prefix ? `${prefix}/${e.name}` : e.name;
       // The folder's identity marker (and a torn write of it) at the root is local-only: never a file to preserve or compare.
-      if (!prefix && (e.name === MARKER_NAME || (e.name.startsWith(`${MARKER_NAME}.`) && e.name.endsWith('.tmp')))) continue;
+      if (
+        !prefix &&
+        (e.name === MARKER_NAME ||
+          (e.name.startsWith(`${MARKER_NAME}.`) && e.name.endsWith('.tmp')))
+      )
+        continue;
       if (e.isDirectory()) rec(full, rel);
       else if (e.isFile()) out.push(rel);
     }
@@ -84,13 +117,24 @@ function walkLocal(root: string) {
   return out.sort();
 }
 
-function dirOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? '' : rel.slice(0, i + 1); }
-function baseOf(rel: string) { const i = rel.lastIndexOf('/'); return i < 0 ? rel : rel.slice(i + 1); }
+function dirOf(rel: string) {
+  const i = rel.lastIndexOf('/');
+  return i < 0 ? '' : rel.slice(0, i + 1);
+}
+function baseOf(rel: string) {
+  const i = rel.lastIndexOf('/');
+  return i < 0 ? rel : rel.slice(i + 1);
+}
 
 // Reserve `rel` under `localRoot` with O_EXCL (path-contained), bumping a keep-both counter on collision
 // for a conflict copy, or failing closed for a server-only copy (its name existing means the state moved).
 // Returns { full, rel } of the reserved (empty) file.
-function reserveLocalPath(localRoot: string, action: { from: string; to: string; kind: string }, source: string, at: number | Date) {
+function reserveLocalPath(
+  localRoot: string,
+  action: { from: string; to: string; kind: string },
+  source: string,
+  at: number | Date,
+) {
   let rel = action.to;
   let counter = 1;
   for (;;) {
@@ -100,11 +144,14 @@ function reserveLocalPath(localRoot: string, action: { from: string; to: string;
       throw new Error(`preserve path escapes the target dir: ${rel}`);
     }
     fs.mkdirSync(path.dirname(full), { recursive: true });
-    try { fs.closeSync(fs.openSync(full, 'wx', 0o600)); return { full, rel }; }
-    catch (e) {
+    try {
+      fs.closeSync(fs.openSync(full, 'wx', 0o600));
+      return { full, rel };
+    } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      // eslint-disable-next-line preserve-caught-error -- the message is fixed on purpose; it must never carry the original text
-      if (action.kind !== 'conflict-keep-both') throw new Error(`preserve target already exists (state changed): ${rel}`);
+      if (action.kind !== 'conflict-keep-both')
+        // eslint-disable-next-line preserve-caught-error -- the message is fixed on purpose; it must never carry the original text
+        throw new Error(`preserve target already exists (state changed): ${rel}`);
       counter += 1;
       rel = dirOf(action.to) + keepBothName(baseOf(action.from), { source, at, counter });
     }
@@ -118,10 +165,15 @@ function reserveLocalPath(localRoot: string, action: { from: string; to: string;
 function clashingNames(localRoot: string, serverOnly: string[], localList: string[]) {
   const fold = (rel: string) => rel.normalize('NFC').toLowerCase();
   const uses = new Map<string, number>();
-  for (const rel of [...localList, ...serverOnly]) uses.set(fold(rel), (uses.get(fold(rel)) ?? 0) + 1);
+  for (const rel of [...localList, ...serverOnly])
+    uses.set(fold(rel), (uses.get(fold(rel)) ?? 0) + 1);
   const onDisk = (rel: string) => {
-    try { fs.lstatSync(path.join(localRoot, rel)); return true; }
-    catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT'; } // cannot tell: treat the name as taken
+    try {
+      fs.lstatSync(path.join(localRoot, rel));
+      return true;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code !== 'ENOENT';
+    } // cannot tell: treat the name as taken
   };
   return serverOnly.filter((rel) => (uses.get(fold(rel)) ?? 0) > 1 || onDisk(rel));
 }
@@ -148,7 +200,11 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
   // Every sub-command below is bounded by INACTIVITY (like the bisync run), not a fixed wall clock, so a
   // large-but-progressing pre-scan of a big vault is not false-killed; each is fed periodic stats so a
   // quiet-but-working transfer keeps the timer alive. A generous hard ceiling still bounds a hung run.
-  const scanOpts = { config: o.config, inactivityMs: o.inactivityMs || SYNC_INACTIVITY_MS, hardCeilingMs: o.hardCeilingMs || SYNC_HARD_CEILING_MS };
+  const scanOpts = {
+    config: o.config,
+    inactivityMs: o.inactivityMs || SYNC_INACTIVITY_MS,
+    hardCeilingMs: o.hardCeilingMs || SYNC_HARD_CEILING_MS,
+  };
 
   // The server issues single-use credentials, so EACH rclone process below must authenticate with its own
   // fresh one. `prepareCred` (wired on the resync path) mints a fresh credential and rewrites the ephemeral
@@ -157,18 +213,36 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
   const prepare = o.prepareCred || (async (): Promise<PrepareResult> => ({ ok: true }));
 
   // 1. FAIL-CLOSED enumeration of the server side.
-  { const p = await prepare(); if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved: 0 }; }
-  const ls = await o.runner.run(['lsf', '-R', '--files-only', o.remote, ...REMOTE_ARGS, ...MARKER_FILTER_ARGS, ...SYNC_LOG_ARGS], scanOpts);
+  {
+    const p = await prepare();
+    if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved: 0 };
+  }
+  const ls = await o.runner.run(
+    [
+      'lsf',
+      '-R',
+      '--files-only',
+      o.remote,
+      ...REMOTE_ARGS,
+      ...MARKER_FILTER_ARGS,
+      ...SYNC_LOG_ARGS,
+    ],
+    scanOpts,
+  );
   // The runner retains stdout BOUNDED; a server list too large to keep whole is a list we do not have. Acting on
   // a partial one could skip a preserve and let the resync overwrite a file it never saw — refuse instead.
-  if (ls.stdoutTruncated) throw new Error('zero-loss resync: the server file list is too large to hold whole — refusing to resync');
+  if (ls.stdoutTruncated)
+    throw new Error(
+      'zero-loss resync: the server file list is too large to hold whole — refusing to resync',
+    );
   if (ls.code !== 0) {
     // A connection-level failure gets its typed outcome (nothing ran against the vault, so the baseline question is
     // left as it was — never a "repair owed" for a door that did not open) —
     // an unreachable door or a changed server identity must read as exactly that, not as a generic error that
     // is retried with a fresh credential every tick. Anything else stays the fail-closed refusal.
     const conn = classifyConnectionFailure(ls.stdout, ls.stderr, ls.logRecords);
-    if (conn) return { ran: true, result: conn, preserved: 0, resyncRequired: null, needsAttention: true };
+    if (conn)
+      return { ran: true, result: conn, preserved: 0, resyncRequired: null, needsAttention: true };
     throw new Error('zero-loss resync: could not enumerate the server — refusing to resync');
   }
   const serverList = parseLsf(ls.stdout);
@@ -181,33 +255,82 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
   //    on-both file could not be compared (a '!' verdict, or simply no verdict = the run died mid-scan).
   let differing: string[] = [];
   if (onBoth.length) {
-    { const p = await prepare(); if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved: 0 }; }
-    const chk = await o.runner.run(['check', o.local, o.remote, '--download', '--combined', '-', ...REMOTE_ARGS, ...MARKER_FILTER_ARGS, ...SYNC_LOG_ARGS], scanOpts)
+    {
+      const p = await prepare();
+      if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved: 0 };
+    }
+    const chk = await o.runner
+      .run(
+        [
+          'check',
+          o.local,
+          o.remote,
+          '--download',
+          '--combined',
+          '-',
+          ...REMOTE_ARGS,
+          ...MARKER_FILTER_ARGS,
+          ...SYNC_LOG_ARGS,
+        ],
+        scanOpts,
+      )
       .catch((e): Partial<RunResult> => ({ code: -1, stdout: '', stderr: String(e) }));
     const parsed = parseCheckDiffering(chk.stdout, onBoth);
     // A compare report cut short by the retention bound is an incomplete compare — the same fail-closed refusal
     // as a missing verdict (the coverage check below would catch most of it; this names the cause).
     if (chk.stdoutTruncated || parsed.compareError || parsed.covered.size !== onBoth.length) {
-      throw new Error('zero-loss resync: could not compare every shared file — refusing to resync (fail-closed)');
+      throw new Error(
+        'zero-loss resync: could not compare every shared file — refusing to resync (fail-closed)',
+      );
     }
     differing = parsed.differing;
   }
 
   // 3. Plan + 4. preserve each losing version on LOCAL, exclusive-create, before the resync.
-  const plan = planPreservation({ serverOnly: clashingNames(o.local, serverOnly, localList), differing, localFiles: localList }, { source, at });
+  const plan = planPreservation(
+    { serverOnly: clashingNames(o.local, serverOnly, localList), differing, localFiles: localList },
+    { source, at },
+  );
   let preserved = 0;
   for (const action of plan) {
-    { const p = await prepare(); if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved }; }
+    {
+      const p = await prepare();
+      if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved };
+    }
     const { full, rel } = reserveLocalPath(o.local, action, source, at);
-    const cp = await o.runner.run(['copyto', `${o.remote}/${action.from}`, full, ...REMOTE_ARGS, ...SYNC_LOG_ARGS], scanOpts)
+    const cp = await o.runner
+      .run(
+        ['copyto', `${o.remote}/${action.from}`, full, ...REMOTE_ARGS, ...SYNC_LOG_ARGS],
+        scanOpts,
+      )
       .catch((e): Partial<RunResult> => ({ code: -1, stderr: String(e) }));
-    if (cp.code !== 0) { try { fs.rmSync(full, { force: true }); } catch { /* best effort */ } throw new Error(`zero-loss resync: failed to preserve ${action.from} -> ${rel}`); }
+    if (cp.code !== 0) {
+      try {
+        fs.rmSync(full, { force: true });
+      } catch {
+        /* best effort */
+      }
+      throw new Error(`zero-loss resync: failed to preserve ${action.from} -> ${rel}`);
+    }
     preserved += 1;
   }
 
   // 5. Establish the clean baseline. resync:true satisfies runBisync's gate and CLEARS a resync-required
   //    block; this is the deliberate user action, never an automatic response to an abort.
-  const r = await runBisync({ runner: o.runner, db: o.db, vault: o.vault, local: o.local, remote: o.remote, workdir: o.workdir, config: o.config, resync: true, prepareCred: o.prepareCred, onProgress: o.onProgress, now, timeoutMs: o.timeoutMs });
+  const r = await runBisync({
+    runner: o.runner,
+    db: o.db,
+    vault: o.vault,
+    local: o.local,
+    remote: o.remote,
+    workdir: o.workdir,
+    config: o.config,
+    resync: true,
+    prepareCred: o.prepareCred,
+    onProgress: o.onProgress,
+    now,
+    timeoutMs: o.timeoutMs,
+  });
 
   // A kept-both conflict is an UNRECONCILED state the user must resolve: even though the resync itself
   // succeeded and the data is safe, the outcome must NOT read as clean (the same anti-lie rule as a normal
@@ -215,13 +338,40 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
   // Preserving only server-only files is a clean recovery (nothing to reconcile) and stays green.
   const keptConflict = plan.some((a) => a.kind === 'conflict-keep-both');
   if (r.ran && keptConflict) {
-    if (o.db) recordRun(o.db, o.vault, { result: RESULT.CONFLICT_KEEP_BOTH, resyncRequired: r.resyncRequired, atUtc: now() });
-    return { ran: r.ran, code: r.code, result: RESULT.CONFLICT_KEEP_BOTH, preserved, resyncRequired: r.resyncRequired, needsAttention: true };
+    if (o.db)
+      recordRun(o.db, o.vault, {
+        result: RESULT.CONFLICT_KEEP_BOTH,
+        resyncRequired: r.resyncRequired,
+        atUtc: now(),
+      });
+    return {
+      ran: r.ran,
+      code: r.code,
+      result: RESULT.CONFLICT_KEEP_BOTH,
+      preserved,
+      resyncRequired: r.resyncRequired,
+      needsAttention: true,
+    };
   }
   // The exit code travels too: the scheduler reads "this run exited cleanly" as proof the door served it, and
   // without it every Repair looked like a run that proved nothing — leaving a vault waiting out an hour it had
   // already earned its way out of, and the shared connection gate shut behind it.
-  return { ran: r.ran, code: r.code, result: r.result, preserved, resyncRequired: r.resyncRequired, needsAttention: r.needsAttention, detail: r.detail || null };
+  return {
+    ran: r.ran,
+    code: r.code,
+    result: r.result,
+    preserved,
+    resyncRequired: r.resyncRequired,
+    needsAttention: r.needsAttention,
+    detail: r.detail || null,
+  };
 }
 
-export { zeroLossResync, parseLsf, parseCheckDiffering, walkLocal, reserveLocalPath, clashingNames };
+export {
+  zeroLossResync,
+  parseLsf,
+  parseCheckDiffering,
+  walkLocal,
+  reserveLocalPath,
+  clashingNames,
+};

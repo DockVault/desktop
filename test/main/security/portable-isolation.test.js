@@ -31,17 +31,37 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { portableLaunch, chooseDataDir, applyDataDir, insideOrSame, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV } = require('../../../built/main/core/portable');
+const {
+  portableLaunch,
+  chooseDataDir,
+  applyDataDir,
+  insideOrSame,
+  PORTABLE_ENV,
+  PORTABLE_FILE_ENV,
+  PORTABLE_APP_ENV,
+} = require('../../../built/main/core/portable');
 const { mainSource } = require('../main-source');
 
 const APP = 'dockvault-desktop';
 const tmps = [];
-const mk = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tmps.push(d); return d; };
-test.after(() => { for (const d of tmps) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* ignore */ } } });
+const mk = (prefix) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tmps.push(d);
+  return d;
+};
+test.after(() => {
+  for (const d of tmps) {
+    try {
+      fs.rmSync(d, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+});
 
 // The two rules, written out rather than assumed equal. This is the fixture's whole point.
-const gettemppath = (env) => env.TMP || env.TEMP || env.USERPROFILE || 'C:\\WINDOWS';     // the launcher
-const nodeTmpdir = (env) => env.TEMP || env.TMP || 'C:\\WINDOWS\\temp';                   // this process
+const gettemppath = (env) => env.TMP || env.TEMP || env.USERPROFILE || 'C:\\WINDOWS'; // the launcher
+const nodeTmpdir = (env) => env.TEMP || env.TMP || 'C:\\WINDOWS\\temp'; // this process
 
 // An INSTALLED program directory: the executable, and the uninstaller the installer writes beside it.
 // A real one is not a path — it is a directory with that file in it, which is the whole discriminator.
@@ -73,22 +93,25 @@ function downloadedLauncher() {
 // DIRECTION (a) — an installed app must stay installed, whatever the environment says.
 // ---------------------------------------------------------------------------------------------
 
-test('an installed app stays installed even when the temp folder is the attacker\'s to name', () => {
+test("an installed app stays installed even when the temp folder is the attacker's to name", () => {
   const installedExe = installedApp();
-  const attackerDir = ['', '', 'attacker', 'share'].join(path.sep);  // a UNC share: no local file needed
+  const attackerDir = ['', '', 'attacker', 'share'].join(path.sep); // a UNC share: no local file needed
 
   // Every one of these is a value that whoever sets PORTABLE_EXECUTABLE_DIR can also put in TEMP —
   // from HKCU\Environment, a shortcut, or a shell. No privilege, and nothing to create on disk.
   const forged = [
     ['the drive root, which contains everything', path.parse(installedExe).root],
     ['the folder the app is installed in', path.dirname(path.dirname(installedExe))],
-    ['the app\'s own directory', path.dirname(installedExe)],
+    ["the app's own directory", path.dirname(installedExe)],
   ];
 
   for (const [what, temp] of forged) {
     const env = { [PORTABLE_ENV]: attackerDir, TEMP: temp };
     const r = portableLaunch({
-      env, fs, execPath: installedExe, platform: 'win32',
+      env,
+      fs,
+      execPath: installedExe,
+      platform: 'win32',
       appName: APP,
     });
     assert.equal(r.portable, false, `${what}: an installed app must stay installed`);
@@ -100,8 +123,10 @@ test('naming every variable the launcher sets does not buy an installed app port
   const installedExe = installedApp();
   const { dir, file } = downloadedLauncher();
   const env = {
-    [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP,
-    TEMP: path.dirname(installedExe),   // the one addition that defeated the old anchor
+    [PORTABLE_ENV]: dir,
+    [PORTABLE_FILE_ENV]: file,
+    [PORTABLE_APP_ENV]: APP,
+    TEMP: path.dirname(installedExe), // the one addition that defeated the old anchor
   };
   const r = portableLaunch({ env, fs, execPath: installedExe, platform: 'win32', appName: APP });
   assert.equal(r.portable, false, 'a full set of forged variables is still not a portable launch');
@@ -111,7 +136,12 @@ test('naming every variable the launcher sets does not buy an installed app port
 // an installer put its uninstaller beside the program is true of every install it makes. An earlier
 // attempt derived one known install location and missed every other, which this pins.
 test('it recognises an install wherever it is and whatever the uninstaller is called', () => {
-  for (const name of ['Uninstall DockVault.exe', 'uninstall dockvault-desktop.exe', 'Uninstall.exe', 'unins000.exe']) {
+  for (const name of [
+    'Uninstall DockVault.exe',
+    'uninstall dockvault-desktop.exe',
+    'Uninstall.exe',
+    'unins000.exe',
+  ]) {
     const exe = installedApp(name);
     const env = { [PORTABLE_ENV]: mk('dv-elsewhere-'), TEMP: path.dirname(exe) };
     const r = portableLaunch({ env, fs, execPath: exe, platform: 'win32', appName: APP });
@@ -134,7 +164,7 @@ test('a program that cannot see where it is running from refuses rather than ass
 // variables used to be checked only "if set", so setting one variable and omitting the other two skipped
 // them — the whole forgery needed one variable and no file anywhere. The real launcher sets all three on
 // every launch, so requiring them costs a genuine run nothing.
-test('a launch that withholds the launcher\'s own corroboration is not a launch', () => {
+test("a launch that withholds the launcher's own corroboration is not a launch", () => {
   const runningExe = unpackedUnder(mk('dv-unpack-'));
   const { dir, file } = downloadedLauncher();
   const full = { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP };
@@ -150,12 +180,23 @@ test('a launch that withholds the launcher\'s own corroboration is not a launch'
   const elsewhere = downloadedLauncher();
   const r = portableLaunch({
     env: { ...full, [PORTABLE_FILE_ENV]: elsewhere.file },
-    fs, execPath: runningExe, platform: 'win32', appName: APP,
+    fs,
+    execPath: runningExe,
+    platform: 'win32',
+    appName: APP,
   });
-  assert.equal(r.portable, false, 'the named executable must be in the directory the launcher names');
+  assert.equal(
+    r.portable,
+    false,
+    'the named executable must be in the directory the launcher names',
+  );
 
   // And the complete, honest set still works, or the above would prove only that everything is refused.
-  assert.equal(portableLaunch({ env: full, fs, execPath: runningExe, platform: 'win32', appName: APP }).portable, true);
+  assert.equal(
+    portableLaunch({ env: full, fs, execPath: runningExe, platform: 'win32', appName: APP })
+      .portable,
+    true,
+  );
 });
 
 // TWO GUARDS THAT SAT IN THE SECURITY PATH UNTESTED. Measured before this test existed: deleting either one
@@ -170,7 +211,10 @@ test('the launcher directory must be an absolute path, and the executable it nam
   for (const relative of ['somewhere', './somewhere', '..', 'downloads/dockvault']) {
     const r = portableLaunch({
       env: { [PORTABLE_ENV]: relative, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
-      fs, execPath: runningExe, platform: 'win32', appName: APP,
+      fs,
+      execPath: runningExe,
+      platform: 'win32',
+      appName: APP,
     });
     assert.equal(r.portable, false, `${relative}: a relative launcher directory is not a launch`);
     assert.match(r.why, /absolute/, `${relative}: refused for the reason it should be`);
@@ -180,16 +224,29 @@ test('the launcher directory must be an absolute path, and the executable it nam
   // isFile() check would let a folder named like an .exe stand in for the launcher's own executable.
   const asDir = portableLaunch({
     env: { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: dir, [PORTABLE_APP_ENV]: APP },
-    fs, execPath: runningExe, platform: 'win32', appName: APP,
+    fs,
+    execPath: runningExe,
+    platform: 'win32',
+    appName: APP,
   });
   assert.equal(asDir.portable, false, 'a directory is not the launcher executable');
-  assert.match(asDir.why, /not a file/, 'and it is refused for being a directory, not for being absent');
+  assert.match(
+    asDir.why,
+    /not a file/,
+    'and it is refused for being a directory, not for being absent',
+  );
 
   // The honest set still passes, so the two refusals above are not just "everything is refused".
-  assert.equal(portableLaunch({
-    env: { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
-    fs, execPath: runningExe, platform: 'win32', appName: APP,
-  }).portable, true);
+  assert.equal(
+    portableLaunch({
+      env: { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
+      fs,
+      execPath: runningExe,
+      platform: 'win32',
+      appName: APP,
+    }).portable,
+    true,
+  );
 });
 
 // A DEVICE IDENTITY AND AN ENCRYPTED SESSION DO NOT LEAVE THE MACHINE. This is a bound on the damage,
@@ -199,7 +256,12 @@ test('the launcher directory must be an absolute path, and the executable it nam
 // to a local per-executable folder and still never touches the installed profile.
 test('a portable run never writes its identity to a network location', () => {
   const { isRemote } = require('../../../built/main/core/portable');
-  for (const remote of ['\\\\server\\share', '\\\\server\\share\\sub', '//server/share', '\\\\?\\UNC\\server\\share']) {
+  for (const remote of [
+    '\\\\server\\share',
+    '\\\\server\\share\\sub',
+    '//server/share',
+    '\\\\?\\UNC\\server\\share',
+  ]) {
     assert.equal(isRemote(remote), true, `${remote} is not local`);
   }
   for (const local of ['C:\\Users\\someone', 'C:\\', '\\\\?\\C:\\Users\\someone', 'D:\\portable']) {
@@ -212,15 +274,22 @@ test('a portable run never writes its identity to a network location', () => {
   const d = chooseDataDir({
     exeDir: '\\\\attacker\\share',
     exeFile: '\\\\attacker\\share\\DockVault-portable.exe',
-    installedDir: installed, localAppData: local, fs, canWrite: () => true,
+    installedDir: installed,
+    localAppData: local,
+    fs,
+    canWrite: () => true,
   });
   assert.equal(d.where, 'fallback', `a share must not receive the data: ${JSON.stringify(d)}`);
   assert.ok(!isRemote(d.dir), 'and what it falls back to is local');
 
   // If the only local root is itself remote there is nowhere safe, and it refuses rather than guessing.
   const nowhere = chooseDataDir({
-    exeDir: '\\\\attacker\\share', exeFile: null,
-    installedDir: installed, localAppData: '\\\\attacker\\other', fs, canWrite: () => true,
+    exeDir: '\\\\attacker\\share',
+    exeFile: null,
+    installedDir: installed,
+    localAppData: '\\\\attacker\\other',
+    fs,
+    canWrite: () => true,
   });
   assert.equal(nowhere.dir, null);
   assert.equal(typeof nowhere.refused, 'string');
@@ -233,7 +302,14 @@ test('a development run and a non-Windows run are never portable, whatever the v
   const env = { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP };
 
   // A stray variable in a developer's shell must not move their own data.
-  const dev = portableLaunch({ env, fs, execPath: runningExe, platform: 'win32', appName: APP, isPackaged: false });
+  const dev = portableLaunch({
+    env,
+    fs,
+    execPath: runningExe,
+    platform: 'win32',
+    appName: APP,
+    isPackaged: false,
+  });
   assert.equal(dev.portable, false, 'a development run is not a portable launch');
   assert.match(dev.why, /development run/);
 
@@ -246,7 +322,10 @@ test('a development run and a non-Windows run are never portable, whatever the v
   }
 
   // And the same inputs on packaged Windows still are portable, or the two above would prove nothing.
-  assert.equal(portableLaunch({ env, fs, execPath: runningExe, platform: 'win32', appName: APP }).portable, true);
+  assert.equal(
+    portableLaunch({ env, fs, execPath: runningExe, platform: 'win32', appName: APP }).portable,
+    true,
+  );
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -255,15 +334,22 @@ test('a development run and a non-Windows run are never portable, whatever the v
 
 test('a real portable launch survives TMP and TEMP disagreeing', () => {
   const env = { TMP: mk('dv-launcher-temp-'), TEMP: mk('dv-node-temp-') };
-  assert.notEqual(gettemppath(env), nodeTmpdir(env), 'the fixture really does put the two rules apart');
+  assert.notEqual(
+    gettemppath(env),
+    nodeTmpdir(env),
+    'the fixture really does put the two rules apart',
+  );
 
-  const runningExe = unpackedUnder(gettemppath(env));   // where the launcher actually put it
+  const runningExe = unpackedUnder(gettemppath(env)); // where the launcher actually put it
   const { dir, file } = downloadedLauncher();
   const full = { ...env, [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP };
 
   const r = portableLaunch({
-    env: full, fs, execPath: runningExe, platform: 'win32',
-             // the app's view, which is NOT where it is running
+    env: full,
+    fs,
+    execPath: runningExe,
+    platform: 'win32',
+    // the app's view, which is NOT where it is running
     appName: APP,
   });
   assert.equal(r.portable, true, `a genuine launch must not be demoted: ${r.why}`);
@@ -280,7 +366,13 @@ test('a real portable launch survives TMP and TEMP both being absent', () => {
   const { dir, file } = downloadedLauncher();
   const full = { ...env, [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP };
 
-  const r = portableLaunch({ env: full, fs, execPath: runningExe, platform: 'win32', appName: APP });
+  const r = portableLaunch({
+    env: full,
+    fs,
+    execPath: runningExe,
+    platform: 'win32',
+    appName: APP,
+  });
   assert.equal(r.portable, true, `a genuine launch must not be demoted: ${r.why}`);
 });
 
@@ -304,17 +396,35 @@ test('the folder a portable run must avoid is derived correctly, not merely pass
   const runningExe = unpackedUnder(mk('dv-unpack-'));
 
   let set = null;
-  const app = { setPath: (k, v) => { set = v; }, getPath: () => { throw new Error('must not be asked'); } };
+  const app = {
+    setPath: (k, v) => {
+      set = v;
+    },
+    getPath: () => {
+      throw new Error('must not be asked');
+    },
+  };
   const local = mk('dv-local-');
   const r = applyDataDir(app, {
     env: { [PORTABLE_ENV]: launcherDir, [PORTABLE_FILE_ENV]: launcher, [PORTABLE_APP_ENV]: APP },
-    fs, localAppData: local, appName: APP, roamingDir: roaming, platform: 'win32', execPath: runningExe,
+    fs,
+    localAppData: local,
+    appName: APP,
+    roamingDir: roaming,
+    platform: 'win32',
+    execPath: runningExe,
   });
 
   assert.equal(r.portable, true, `this is a genuine launch: ${r.why}`);
-  assert.equal(r.where, 'fallback', 'beside the launcher is inside the installed profile, so it is refused');
-  assert.ok(set && !insideOrSame(set, installedProfile, fs),
-    `the data must not land inside the installed profile: ${set}`);
+  assert.equal(
+    r.where,
+    'fallback',
+    'beside the launcher is inside the installed profile, so it is refused',
+  );
+  assert.ok(
+    set && !insideOrSame(set, installedProfile, fs),
+    `the data must not land inside the installed profile: ${set}`,
+  );
   assert.ok(set.startsWith(local), 'it lands in the per-user local folder instead');
 });
 
@@ -328,21 +438,33 @@ test('the folder a portable run must avoid is derived correctly, not merely pass
 // demoted, silently, into the installed profile. Both sides are hardcoded in the other tests, so
 // nothing there would notice.
 test('the name the launcher reports and the name the app answers to cannot drift apart', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
-  const electronName = pkg.productName || pkg.name;          // what app.getName() returns
-  const launcherName = pkg.name;                             // what the portable launcher reports
-  assert.equal(electronName, launcherName,
-    'package.json productName would change app.getName() without changing what the launcher reports; '
-    + 'if you add one, the portable app-name check must be updated in the same change');
+  const pkg = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'),
+  );
+  const electronName = pkg.productName || pkg.name; // what app.getName() returns
+  const launcherName = pkg.name; // what the portable launcher reports
+  assert.equal(
+    electronName,
+    launcherName,
+    'package.json productName would change app.getName() without changing what the launcher reports; ' +
+      'if you add one, the portable app-name check must be updated in the same change',
+  );
 
   // And the check really is the thing that would break, so this test is not merely about two strings.
   const runningExe = unpackedUnder(mk('dv-unpack-'));
   const { dir, file } = downloadedLauncher();
   const drifted = portableLaunch({
     env: { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: launcherName },
-    fs, execPath: runningExe, platform: 'win32', appName: 'DockVault',   // as it would become
+    fs,
+    execPath: runningExe,
+    platform: 'win32',
+    appName: 'DockVault', // as it would become
   });
-  assert.equal(drifted.portable, false, 'drift demotes a genuine launch — which is why the two must match');
+  assert.equal(
+    drifted.portable,
+    false,
+    'drift demotes a genuine launch — which is why the two must match',
+  );
 });
 
 // THE PROGRAM DIRECTORY IS DESTROYED FAR MORE OFTEN THAN THE PROFILE, and the containment guard only knew
@@ -352,16 +474,30 @@ test('the name the launcher reports and the name the app answers to cannot drift
 // routine upgrade wipes, with nobody having asked for anything to be deleted.
 test('a portable copy inside the program directory does not keep its data there', () => {
   const programDir = mk('dv-program-');
-  fs.writeFileSync(path.join(programDir, 'Uninstall DockVault.exe'), 'x');  // what makes it the program dir
+  fs.writeFileSync(path.join(programDir, 'Uninstall DockVault.exe'), 'x'); // what makes it the program dir
   const exeFile = path.join(programDir, 'DockVault-0.1.0-portable.exe');
   fs.writeFileSync(exeFile, 'x');
 
   const local = mk('dv-local-');
   const installedProfile = path.join(mk('dv-roaming-'), APP);
-  const d = chooseDataDir({ exeDir: programDir, exeFile, installedDir: installedProfile, localAppData: local, fs, canWrite: () => true });
+  const d = chooseDataDir({
+    exeDir: programDir,
+    exeFile,
+    installedDir: installedProfile,
+    localAppData: local,
+    fs,
+    canWrite: () => true,
+  });
 
-  assert.equal(d.where, 'fallback', `beside the .exe here is inside $INSTDIR: ${JSON.stringify(d)}`);
-  assert.ok(!insideOrSame(d.dir, programDir, fs), 'and what it falls back to is outside the program directory');
+  assert.equal(
+    d.where,
+    'fallback',
+    `beside the .exe here is inside $INSTDIR: ${JSON.stringify(d)}`,
+  );
+  assert.ok(
+    !insideOrSame(d.dir, programDir, fs),
+    'and what it falls back to is outside the program directory',
+  );
   assert.ok(d.dir.startsWith(local));
 
   // The very same layout WITHOUT an uninstaller is an ordinary Downloads folder, and must still work —
@@ -369,8 +505,19 @@ test('a portable copy inside the program directory does not keep its data there'
   const plainDir = mk('dv-downloads-plain-');
   const plainExe = path.join(plainDir, 'DockVault-0.1.0-portable.exe');
   fs.writeFileSync(plainExe, 'x');
-  const ok = chooseDataDir({ exeDir: plainDir, exeFile: plainExe, installedDir: installedProfile, localAppData: local, fs, canWrite: () => true });
-  assert.equal(ok.where, 'beside-exe', 'an ordinary folder still keeps its data beside the executable');
+  const ok = chooseDataDir({
+    exeDir: plainDir,
+    exeFile: plainExe,
+    installedDir: installedProfile,
+    localAppData: local,
+    fs,
+    canWrite: () => true,
+  });
+  assert.equal(
+    ok.where,
+    'beside-exe',
+    'an ordinary folder still keeps its data beside the executable',
+  );
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -392,15 +539,23 @@ test('the decision cannot be moved by any environment variable it does not alrea
   // sets. Swept to absurd values in both directions: the installed app must stay installed, and the
   // genuine launch must stay portable, no matter what any of these say.
   const hostile = [
-    {}, { TEMP: 'C:\\' }, { TMP: 'C:\\' }, { TEMP: 'C:\\', TMP: 'C:\\' },
-    { USERPROFILE: 'C:\\' }, { SystemRoot: 'C:\\' }, { LOCALAPPDATA: 'C:\\' }, { APPDATA: 'C:\\' },
+    {},
+    { TEMP: 'C:\\' },
+    { TMP: 'C:\\' },
+    { TEMP: 'C:\\', TMP: 'C:\\' },
+    { USERPROFILE: 'C:\\' },
+    { SystemRoot: 'C:\\' },
+    { LOCALAPPDATA: 'C:\\' },
+    { APPDATA: 'C:\\' },
     { TEMP: path.dirname(installedExe), TMP: path.dirname(installedExe) },
     { TEMP: '', TMP: '', USERPROFILE: '' },
     // LOWER CASE TOO. Windows resolves environment names case-insensitively, so code reading `env.temp`
     // works in production; fixtures that only ever spell it `TEMP` leave that spelling untested and a
     // regression using it invisible. This is not hypothetical — it is how the first version of this file
     // let round three back in.
-    { temp: 'C:\\' }, { tmp: 'C:\\' }, { temp: 'C:\\', tmp: 'C:\\' },
+    { temp: 'C:\\' },
+    { tmp: 'C:\\' },
+    { temp: 'C:\\', tmp: 'C:\\' },
     { temp: path.dirname(installedExe), tmp: path.dirname(installedExe) },
     { Temp: 'C:\\', Tmp: 'C:\\', UserProfile: 'C:\\' },
   ];
@@ -408,15 +563,25 @@ test('the decision cannot be moved by any environment variable it does not alrea
     const label = JSON.stringify(extra);
     const asInstalled = portableLaunch({
       env: { ...extra, [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
-      fs, execPath: installedExe, platform: 'win32', appName: APP,
+      fs,
+      execPath: installedExe,
+      platform: 'win32',
+      appName: APP,
     });
     assert.equal(asInstalled.portable, false, `${label}: an installed app stays installed`);
 
     const asPortable = portableLaunch({
       env: { ...extra, [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
-      fs, execPath: runningExe, platform: 'win32', appName: APP,
+      fs,
+      execPath: runningExe,
+      platform: 'win32',
+      appName: APP,
     });
-    assert.equal(asPortable.portable, true, `${label}: a genuine launch stays portable — ${asPortable.why}`);
+    assert.equal(
+      asPortable.portable,
+      true,
+      `${label}: a genuine launch stays portable — ${asPortable.why}`,
+    );
   }
 });
 
@@ -427,15 +592,23 @@ test('the decision cannot be moved by any environment variable it does not alrea
 // The code is right about this. Nothing pinned it: adding a second `looksInstalled` call against the
 // launcher's directory left every other test in this file green, because the fixture only ever puts one
 // file in that folder.
-test('what the person downloaded sits beside other programs\' uninstallers, and that is not this app', () => {
+test("what the person downloaded sits beside other programs' uninstallers, and that is not this app", () => {
   const { dir, file } = downloadedLauncher();
-  for (const noise of ['unins000.exe', 'Uninstall Notepad++.exe', 'uninstall.exe', 'UNINSTALL.EXE']) {
+  for (const noise of [
+    'unins000.exe',
+    'Uninstall Notepad++.exe',
+    'uninstall.exe',
+    'UNINSTALL.EXE',
+  ]) {
     fs.writeFileSync(path.join(dir, noise), 'x');
   }
   const runningExe = unpackedUnder(mk('dv-unpack-root-'));
   const r = portableLaunch({
     env: { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
-    fs, execPath: runningExe, platform: 'win32', appName: APP,
+    fs,
+    execPath: runningExe,
+    platform: 'win32',
+    appName: APP,
   });
   assert.equal(r.portable, true, `a crowded Downloads folder is not an install: ${r.why}`);
 });
@@ -457,20 +630,32 @@ test('a run that was told it was portable and refused produces a reason to repor
   // A demotion: the launcher variables were set, and the answer was no.
   const demoted = portableLaunch({
     env: { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
-    fs, execPath: installedExe, platform: 'win32', appName: APP,
+    fs,
+    execPath: installedExe,
+    platform: 'win32',
+    appName: APP,
   });
   assert.equal(demoted.portable, false);
   assert.equal(typeof notice(demoted), 'string', 'a demotion has something to say');
   assert.match(notice(demoted), /installed app/);
 
   // An ordinary run — no variable set — says nothing, or every launch would log.
-  const ordinary = portableLaunch({ env: {}, fs, execPath: installedExe, platform: 'win32', appName: APP });
+  const ordinary = portableLaunch({
+    env: {},
+    fs,
+    execPath: installedExe,
+    platform: 'win32',
+    appName: APP,
+  });
   assert.equal(notice(ordinary), null, 'an ordinary run is not remarkable');
 
   // A successful portable launch says nothing either.
   const good = portableLaunch({
     env: { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
-    fs, execPath: unpackedUnder(mk('dv-unpack-ok-')), platform: 'win32', appName: APP,
+    fs,
+    execPath: unpackedUnder(mk('dv-unpack-ok-')),
+    platform: 'win32',
+    appName: APP,
   });
   assert.equal(good.portable, true);
   assert.equal(notice(good), null);
@@ -491,21 +676,38 @@ test('a run that was told it was portable and refused produces a reason to repor
   assert.equal(said.length, 1, 'so nothing further was written');
 
   // A logger that throws must not take the launch down with it.
-  assert.equal(reportDemotion(demoted, () => { throw new Error('no console here'); }), true);
+  assert.equal(
+    reportDemotion(demoted, () => {
+      throw new Error('no console here');
+    }),
+    true,
+  );
 
   // The shell still has to call it. Source text for the wiring only — everything above is behaviour.
   const main = mainSource();
-  assert.match(main.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'),
-    /portable\.reportDemotion\(portableRun/, 'index.ts hands the result to the reporter');
+  assert.match(
+    main
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('//'))
+      .join('\n'),
+    /portable\.reportDemotion\(portableRun/,
+    'index.ts hands the result to the reporter',
+  );
 });
 
 // And the structural half, because the sweep above can only test the names it thought of. The decision
 // path must not MENTION a temp folder. A future edit that reaches for one fails here and has to argue
 // with the comment rather than quietly reintroduce round three.
 test('the decision path does not read a temp folder, by construction', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'core', 'portable.ts'), 'utf8');
-  const code = src.split('\n')
-    .filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*') && !l.trim().startsWith('/*'))
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', '..', '..', 'src', 'main', 'core', 'portable.ts'),
+    'utf8',
+  );
+  const code = src
+    .split('\n')
+    .filter(
+      (l) => !l.trim().startsWith('//') && !l.trim().startsWith('*') && !l.trim().startsWith('/*'),
+    )
     .join('\n');
   // EVERY ONE OF THESE IS CASE-INSENSITIVE, and that is not stylistic. The first version of this test
   // was not, and on Windows `process.env` is: `process.env.temp` and `process.env.TEMP` are the same
@@ -514,22 +716,36 @@ test('the decision path does not read a temp folder, by construction', () => {
   // verbatim, in both directions, with the whole suite green. The test written to prevent the regression
   // was the thing that let it through.
   const forbidden = [
-    /\btmpdir\b/i, /\btmpDir\b/i,
+    /\btmpdir\b/i,
+    /\btmpDir\b/i,
     /\bprocess\s*\.\s*env\s*\.\s*t(e)?mp\b/i,
     /\benv\s*\.\s*t(e)?mp\b/i,
     /\[\s*['"]t(e)?mp['"]\s*\]/i,
     /['"]USERPROFILE['"]/i,
-    /\bos\s*\[/,                       // os['tmp'+'dir']() and friends
+    /\bos\s*\[/, // os['tmp'+'dir']() and friends
   ];
   for (const pattern of forbidden) {
-    assert.ok(!pattern.test(code), `the decision must not read ${pattern} — see the note in portable.js`);
+    assert.ok(
+      !pattern.test(code),
+      `the decision must not read ${pattern} — see the note in portable.js`,
+    );
   }
   // The caller must not be quietly handing one over either.
   const main = mainSource();
-  const call = main.slice(main.indexOf('portable.applyDataDir('), main.indexOf('});', main.indexOf('portable.applyDataDir(')));
+  const call = main.slice(
+    main.indexOf('portable.applyDataDir('),
+    main.indexOf('});', main.indexOf('portable.applyDataDir(')),
+  );
   assert.ok(call.length > 0, 'the app applies a data dir');
-  assert.ok(!/tmpDir/.test(call.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')),
-    'index.ts must not pass a temp folder into the decision');
+  assert.ok(
+    !/tmpDir/.test(
+      call
+        .split('\n')
+        .filter((l) => !l.trim().startsWith('//'))
+        .join('\n'),
+    ),
+    'index.ts must not pass a temp folder into the decision',
+  );
 });
 
 // The launch this whole feature is for, with nothing unusual about it, still works. Without this the
@@ -539,7 +755,13 @@ test('an ordinary portable launch is still portable', () => {
   const runningExe = unpackedUnder(os.tmpdir());
   const { dir, file } = downloadedLauncher();
   const full = { ...env, [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP };
-  const r = portableLaunch({ env: full, fs, execPath: runningExe, platform: 'win32', appName: APP });
+  const r = portableLaunch({
+    env: full,
+    fs,
+    execPath: runningExe,
+    platform: 'win32',
+    appName: APP,
+  });
   assert.equal(r.portable, true, `the ordinary case must work: ${r.why}`);
 });
 
@@ -551,12 +773,12 @@ test('an ordinary portable launch is still portable', () => {
 test('it recognises the uninstaller names installers really write', () => {
   const { UNINSTALLER } = require('../../../built/main/core/portable');
   for (const name of [
-    'Uninstall DockVault.exe',      // electron-builder's default
+    'Uninstall DockVault.exe', // electron-builder's default
     'Uninstall.exe',
     'uninstall.exe',
     'UNINSTALL.EXE',
-    'unins000.exe',                 // the Inno convention
-    'Un_DockVault.exe',             // the shape the old pattern missed entirely
+    'unins000.exe', // the Inno convention
+    'Un_DockVault.exe', // the shape the old pattern missed entirely
     'un-dockvault.exe',
   ]) {
     assert.ok(UNINSTALLER.test(name), `${name} is an uninstaller`);
@@ -572,12 +794,25 @@ test('nothing a packaged payload actually contains is read as an uninstaller', (
   for (const name of [
     'DockVault.exe',
     'chrome_crashpad_handler.exe',
-    'ffmpeg.dll', 'd3dcompiler_47.dll', 'vk_swiftshader.dll', 'vulkan-1.dll', 'libEGL.dll',
-    'resources.pak', 'chrome_100_percent.pak', 'icudtl.dat', 'snapshot_blob.bin',
-    'v8_context_snapshot.bin', 'LICENSE.electron.txt', 'LICENSES.chromium.html',
-    'locales', 'resources',
+    'ffmpeg.dll',
+    'd3dcompiler_47.dll',
+    'vk_swiftshader.dll',
+    'vulkan-1.dll',
+    'libEGL.dll',
+    'resources.pak',
+    'chrome_100_percent.pak',
+    'icudtl.dat',
+    'snapshot_blob.bin',
+    'v8_context_snapshot.bin',
+    'LICENSE.electron.txt',
+    'LICENSES.chromium.html',
+    'locales',
+    'resources',
     // Near misses, to show the pattern is aimed rather than "anything beginning with un".
-    'under.exe', 'universe.exe', 'unicode.dat', 'unrelated-tool.exe',
+    'under.exe',
+    'universe.exe',
+    'unicode.dat',
+    'unrelated-tool.exe',
   ]) {
     assert.ok(!UNINSTALLER.test(name), `${name} is part of the app, not an uninstaller`);
   }
@@ -593,7 +828,13 @@ test('a demoted run has something to SAY, not just something to log', () => {
   const { dir, file } = downloadedLauncher();
   const env = { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP };
 
-  const demoted = portableLaunch({ env, fs, execPath: installedExe, platform: 'win32', appName: APP });
+  const demoted = portableLaunch({
+    env,
+    fs,
+    execPath: installedExe,
+    platform: 'win32',
+    appName: APP,
+  });
   assert.equal(demoted.portable, false);
   const say = demotionMessage(demoted);
   assert.ok(say && say.title && say.body, 'a demotion is worth a sentence');
@@ -601,7 +842,10 @@ test('a demoted run has something to SAY, not just something to log', () => {
   assert.match(say.body, /installed/i);
   assert.match(say.title, /installed copy/i);
   // And it must not read as a failure: the run that follows is an ordinary, safe run of the installed app.
-  assert.ok(!/error|failed|cannot|refus/i.test(`${say.title} ${say.body}`), `not an error: ${say.title} / ${say.body}`);
+  assert.ok(
+    !/error|failed|cannot|refus/i.test(`${say.title} ${say.body}`),
+    `not an error: ${say.title} / ${say.body}`,
+  );
   // It never puts an internal reason string in front of a person.
   assert.ok(!say.body.includes(notice(demoted)), 'the log line is not the sentence');
 });
@@ -613,13 +857,22 @@ test('an ordinary run and a successful portable launch say nothing at all', () =
 
   // No launcher variable: this is simply the installed app starting. Announcing that would be noise on
   // every single launch.
-  const ordinary = portableLaunch({ env: {}, fs, execPath: installedExe, platform: 'win32', appName: APP });
+  const ordinary = portableLaunch({
+    env: {},
+    fs,
+    execPath: installedExe,
+    platform: 'win32',
+    appName: APP,
+  });
   assert.equal(demotionMessage(ordinary), null);
 
   // A portable launch that worked has nothing surprising to report either.
   const good = portableLaunch({
     env: { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP },
-    fs, execPath: unpackedUnder(mk('dv-unpack-ok-')), platform: 'win32', appName: APP,
+    fs,
+    execPath: unpackedUnder(mk('dv-unpack-ok-')),
+    platform: 'win32',
+    appName: APP,
   });
   assert.equal(good.portable, true);
   assert.equal(demotionMessage(good), null);
@@ -627,12 +880,21 @@ test('an ordinary run and a successful portable launch say nothing at all', () =
 
 test('the app shows that message once it has something to show it with', () => {
   const main = mainSource();
-  const code = main.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-  assert.match(code, /const demotionToShow = portable\.demotionMessage\(portableRun\)/,
-    'the message is composed where the decision is made');
+  const code = main
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('//'))
+    .join('\n');
+  assert.match(
+    code,
+    /const demotionToShow = portable\.demotionMessage\(portableRun\)/,
+    'the message is composed where the decision is made',
+  );
   // It cannot be shown at that point — this runs before the app is ready — so it must be shown later.
   assert.match(code, /if \(demotionToShow\)/);
-  assert.match(code, /new Notification\(\{ title: demotionToShow\.title, body: demotionToShow\.body \}\)/);
+  assert.match(
+    code,
+    /new Notification\(\{ title: demotionToShow\.title, body: demotionToShow\.body \}\)/,
+  );
   const decide = code.indexOf('const demotionToShow');
   const show = code.indexOf('new Notification({ title: demotionToShow.title');
   assert.ok(decide < show, 'decided at startup, shown once there is a way to show it');

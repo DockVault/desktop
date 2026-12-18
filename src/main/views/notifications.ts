@@ -23,13 +23,22 @@ export function notifyTurnedAway(vaultId: string, verdict: PressVerdict): void {
     if (!verdict || verdict.accepted !== false) return;
     if (!Notification || !Notification.isSupported || !Notification.isSupported()) return;
     let name = 'this vault';
-    try { const e = storedConfig().find((c) => c.vaultId === vaultId); if (e && e.vaultName) name = e.vaultName; } catch { /* name only */ }
+    try {
+      const e = storedConfig().find((c) => c.vaultId === vaultId);
+      if (e && e.vaultName) name = e.vaultName;
+    } catch {
+      /* name only */
+    }
     const body = turnedAwayBody(verdict, name);
     if (!body) return;
     const n = new Notification({ title: 'DockVault', body });
-    n.on('click', () => { void showOrCreateWindow(); });
+    n.on('click', () => {
+      void showOrCreateWindow();
+    });
     n.show();
-  } catch { /* notifications are best-effort */ }
+  } catch {
+    /* notifications are best-effort */
+  }
 }
 
 // The completion answer a deliberate "Sync now" press earns — one notification, scoped to manual runs, so a
@@ -40,16 +49,25 @@ export function notifyManualComplete(vaultId: string, ev: SchedulerEvent): void 
   try {
     if (!Notification || !Notification.isSupported || !Notification.isSupported()) return;
     let name = vaultId;
-    try { const e = storedConfig().find((c) => c.vaultId === vaultId); if (e && e.vaultName) name = e.vaultName; } catch { /* name only */ }
+    try {
+      const e = storedConfig().find((c) => c.vaultId === vaultId);
+      if (e && e.vaultName) name = e.vaultName;
+    } catch {
+      /* name only */
+    }
     // One source with the tray glance: the answer is derived from the same condition the sink records for this
     // event, so a "can't verify the server" pause is never mislabelled as "can't reach the server". A choice
     // the person made themselves (a declined upload) earns no toast.
     const msg = manualCompletionBody(ev, name);
     if (msg.silent) return;
     const n = new Notification({ title: 'DockVault', body: msg.body ?? '' });
-    n.on('click', () => { void showOrCreateWindow(); });
+    n.on('click', () => {
+      void showOrCreateWindow();
+    });
     n.show();
-  } catch { /* notifications are best-effort */ }
+  } catch {
+    /* notifications are best-effort */
+  }
 }
 
 // Push the computed status to the live renderer (main -> renderer). Cred-free by construction (it is
@@ -61,8 +79,11 @@ export function pushSyncStatus(model: SyncStatus): void {
   if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
     // The main window renders the interface the SERVER supplies, on the server's own origin. It gets states,
     // labels and numbers and nothing else — never a sentence naming a file.
-    try { appState.mainWindow.webContents.send('dockvault:evt:syncstatus', safe); }
-    catch { /* window gone mid-send */ }
+    try {
+      appState.mainWindow.webContents.send('dockvault:evt:syncstatus', safe);
+    } catch {
+      /* window gone mid-send */
+    }
   }
   if (appState.manageWindow && !appState.manageWindow.isDestroyed()) {
     // The Computers window is the app's OWN page (sender-gated to it), and it is where the honest sentence
@@ -70,8 +91,14 @@ export function pushSyncStatus(model: SyncStatus): void {
     // the live push it could only patch the state chip, leaving the explanation beside it either blank or,
     // worse, the previous failure's: a card reading "Needs your decision" with a sentence about a file that is
     // no longer the problem. So the sentence is composed HERE, in main, and pushed with the state it explains.
-    try { appState.manageWindow.webContents.send('dockvault:evt:syncstatus', withReasonText(safe, model)); }
-    catch { /* window gone mid-send */ }
+    try {
+      appState.manageWindow.webContents.send(
+        'dockvault:evt:syncstatus',
+        withReasonText(safe, model),
+      );
+    } catch {
+      /* window gone mid-send */
+    }
   }
 }
 
@@ -87,11 +114,28 @@ export function notifyMustAct(item: MustActItem): void {
     // terminal event is never dropped — never zero.
     if (item && item.scope === 'vault' && item.vault === appState.manualHookPending) return;
     let name: string | null = null;
-    if (item.scope === 'vault') { try { const e = storedConfig().find((c) => c.vaultId === item.vault); name = (e && e.vaultName) || null; } catch { /* no config to name */ } }
-    const n = new Notification({ title: 'DockVault', body: trayPresentation.mustActBody(item, { name, pinned: appState.rcloneCfg && appState.rcloneCfg.version }) });
-    n.on('click', () => { void showOrCreateWindow(); });
+    if (item.scope === 'vault') {
+      try {
+        const e = storedConfig().find((c) => c.vaultId === item.vault);
+        name = (e && e.vaultName) || null;
+      } catch {
+        /* no config to name */
+      }
+    }
+    const n = new Notification({
+      title: 'DockVault',
+      body: trayPresentation.mustActBody(item, {
+        name,
+        pinned: appState.rcloneCfg && appState.rcloneCfg.version,
+      }),
+    });
+    n.on('click', () => {
+      void showOrCreateWindow();
+    });
     n.show();
-  } catch { /* notifications are best-effort */ }
+  } catch {
+    /* notifications are best-effort */
+  }
 }
 
 // One positive notification the first time a vault syncs successfully (the hub fires it at most once per
@@ -103,15 +147,26 @@ export function notifyFirstSuccess(item: { scope: 'vault'; vault: string }): voi
     if (!item || item.scope !== 'vault') return;
     if (!Notification || !Notification.isSupported || !Notification.isSupported()) return;
     let entry: SyncConfigEntry | null = null;
-    try { entry = storedConfig().find((e) => e.vaultId === item.vault) || null; } catch { /* no config to name */ }
+    try {
+      entry = storedConfig().find((e) => e.vaultId === item.vault) || null;
+    } catch {
+      /* no config to name */
+    }
     const name = (entry && entry.vaultName) || 'Your vault';
-    const n = new Notification({ title: 'DockVault', body: `${name} finished its first sync to this computer.` });
+    const n = new Notification({
+      title: 'DockVault',
+      body: `${name} finished its first sync to this computer.`,
+    });
     n.on('click', () => {
       try {
         if (entry && entry.localFolder) shell.openPath(entry.localFolder);
         else void showOrCreateWindow();
-      } catch { /* opening the folder is best-effort */ }
+      } catch {
+        /* opening the folder is best-effort */
+      }
     });
     n.show();
-  } catch { /* notifications are best-effort */ }
+  } catch {
+    /* notifications are best-effort */
+  }
 }

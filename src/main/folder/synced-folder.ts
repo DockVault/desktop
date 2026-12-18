@@ -32,7 +32,13 @@ import { notifyManageChanged } from '../views/manage-window';
 function hideFile(p: string): void {
   if (process.platform !== 'win32') return;
   const attrib = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'attrib.exe'); // by full path: never resolved through the cwd or PATH
-  try { execFile(attrib, ['+h', String(p)], { windowsHide: true }, () => { /* the marker works unhidden too */ }); } catch { /* best-effort */ }
+  try {
+    execFile(attrib, ['+h', String(p)], { windowsHide: true }, () => {
+      /* the marker works unhidden too */
+    });
+  } catch {
+    /* best-effort */
+  }
 }
 
 export function markFolderFor(folder: string, vaultId: string): FolderMark {
@@ -47,7 +53,9 @@ export function markFolderFor(folder: string, vaultId: string): FolderMark {
 // deliberate action (Sync now, the relocate offer, a set-up) clears the throttle so the next look is fresh.
 const FOLDER_SEARCH_EVERY_MS = 10 * 60 * 1000;
 const folderSearchAt = new Map<string, number>(); // syncId -> when the last full search ran
-export function forgetFolderSearches(): void { folderSearchAt.clear(); }
+export function forgetFolderSearches(): void {
+  folderSearchAt.clear();
+}
 
 export function resolveFolderFor(cfg: FolderEntry): Promise<ResolveResult> {
   const dir = app.getPath('userData');
@@ -58,7 +66,8 @@ export function resolveFolderFor(cfg: FolderEntry): Promise<ResolveResult> {
     markerIdentity: (folder) => folderMarker.markerIdentity(folder),
     find: ({ syncId, vaultId, lastPath }) => {
       const last = folderSearchAt.get(syncId) || 0;
-      if (Date.now() - last < FOLDER_SEARCH_EVERY_MS) return { kind: 'not-found', exhausted: false };
+      if (Date.now() - last < FOLDER_SEARCH_EVERY_MS)
+        return { kind: 'not-found', exhausted: false };
       folderSearchAt.set(syncId, Date.now());
       return folderMarker.findFolderByMarker({ syncId, vaultId, lastPath, roots: [home] });
     },
@@ -70,7 +79,13 @@ export function resolveFolderFor(cfg: FolderEntry): Promise<ResolveResult> {
       const list = syncConfig.upsertEntry(storedConfig(), syncConfig.makeConfigEntry(next));
       syncConfigStore.saveConfig(safeStorage, dir, list); // throws CONFIG_UNREADABLE rather than clobber
       folderSearchAt.delete(syncId);
-      if (localFolder !== entry.localFolder) { try { console.log('[sync] a synced folder was found at its new location and is followed'); } catch { /* ignore */ } }
+      if (localFolder !== entry.localFolder) {
+        try {
+          console.log('[sync] a synced folder was found at its new location and is followed');
+        } catch {
+          /* ignore */
+        }
+      }
       refreshTray();
       notifyManageChanged();
     },
@@ -83,16 +98,31 @@ function classifyFolderFor(folder: string, vaultId: unknown): FolderVerdict {
   const dir = app.getPath('userData');
   const home = app.getPath('home');
   const ctx = {
-    home, userData: dir,
+    home,
+    userData: dir,
     refuseRoots: syncConfig.platformRefuseRoots(process.platform, process.env),
-    existingFolders: storedConfig().filter((e) => e.vaultId !== vaultId).map((e) => e.localFolder),
+    existingFolders: storedConfig()
+      .filter((e) => e.vaultId !== vaultId)
+      .map((e) => e.localFolder),
     caseInsensitive: process.platform === 'win32' || process.platform === 'darwin',
   };
-  try { return syncConfig.classifyLocalTarget(realFolderPath(folder), ctx); } catch { return { ok: false, reason: 'folder-rejected' }; }
+  try {
+    return syncConfig.classifyLocalTarget(realFolderPath(folder), ctx);
+  } catch {
+    return { ok: false, reason: 'folder-rejected' };
+  }
 }
 function realFolderPath(folder: string): string {
   const real = fs.realpathSync.native || fs.realpathSync;
-  try { return real(folder); } catch { try { return fs.realpathSync(folder); } catch { return path.resolve(folder); } }
+  try {
+    return real(folder);
+  } catch {
+    try {
+      return fs.realpathSync(folder);
+    } catch {
+      return path.resolve(folder);
+    }
+  }
 }
 
 // The relocate-or-stop offer for a vault whose folder cannot be found. Native dialogs, main-driven: the person
@@ -105,16 +135,29 @@ export async function relocateFolder(vaultId: string): Promise<void> {
   try {
     const dir = app.getPath('userData');
     let entry: SyncConfigEntry | null;
-    try { entry = storedConfig().find((e) => e.vaultId === vaultId) || null; } catch { entry = null; }
+    try {
+      entry = storedConfig().find((e) => e.vaultId === vaultId) || null;
+    } catch {
+      entry = null;
+    }
     if (!entry) return;
     const name = entry.vaultName || 'this vault';
     forgetFolderSearches();
     // One more look before asking — the folder may have come back (a drive plugged in, a rename undone).
     let found: ResolveResult | null;
-    try { found = await resolveFolderFor(entry); } catch { found = null; }
-    if (found && found.ok) { refreshTray(); notifyManageChanged(); void tickSync({ manual: true }); return; }
+    try {
+      found = await resolveFolderFor(entry);
+    } catch {
+      found = null;
+    }
+    if (found && found.ok) {
+      refreshTray();
+      notifyManageChanged();
+      void tickSync({ manual: true });
+      return;
+    }
     const reason = (found && found.reason) || 'folder-missing';
-    const candidates = (found && Array.isArray(found.folders)) ? found.folders : [];
+    const candidates = found && Array.isArray(found.folders) ? found.folders : [];
     const placement = (found && found.placement) || null;
     const findLabel = findVerb(reason);
     const detail = relocateDetail(name, entry.localFolder, reason, candidates, placement);
@@ -122,34 +165,79 @@ export async function relocateFolder(vaultId: string): Promise<void> {
       let res;
       try {
         res = await showMessageBox({
-          type: 'warning', title: `Where is ${name}'s folder?`, noLink: true,
-          message: `The folder for ${name} can't be synced right now`, detail,
-          buttons: ['Not now', 'Stop syncing here', findLabel], defaultId: 2, cancelId: 0,
+          type: 'warning',
+          title: `Where is ${name}'s folder?`,
+          noLink: true,
+          message: `The folder for ${name} can't be synced right now`,
+          detail,
+          buttons: ['Not now', 'Stop syncing here', findLabel],
+          defaultId: 2,
+          cancelId: 0,
         });
-      } catch { return; }
+      } catch {
+        return;
+      }
       if (!res || res.response === 0) return;
       if (res.response === 1) {
         // Stop: confirmed like the card's own button, then the local pointer goes; the files stay wherever they are.
         let sure;
         try {
           sure = await showMessageBox({
-            type: 'question', title: 'Stop syncing', noLink: true,
+            type: 'question',
+            title: 'Stop syncing',
+            noLink: true,
             message: `Stop syncing ${name} on this computer?`,
             detail: `The files stay where they are, and the vault on the server is untouched. To sync ${name} here again, run Set up sync… from the tray.`,
-            buttons: ['Cancel', 'Stop syncing'], defaultId: 0, cancelId: 0,
+            buttons: ['Cancel', 'Stop syncing'],
+            defaultId: 0,
+            cancelId: 0,
           });
-        } catch { return; }
+        } catch {
+          return;
+        }
         if (!sure || sure.response !== 1) continue;
-        try { syncConfigStore.saveConfig(safeStorage, dir, syncConfig.removeEntry(storedConfig(), vaultId)); }
-        catch (e) { await infoBox('Stop syncing', configWriteTrouble(e)); continue; }
+        try {
+          syncConfigStore.saveConfig(
+            safeStorage,
+            dir,
+            syncConfig.removeEntry(storedConfig(), vaultId),
+          );
+        } catch (e) {
+          await infoBox('Stop syncing', configWriteTrouble(e));
+          continue;
+        }
         // The marker belonged to this sync: take it off wherever the folder is known to be (the old place, or the copies found).
-        if (entry.syncId) for (const f of [entry.localFolder, ...candidates]) { try { folderMarker.removeMarker(f, entry.syncId); } catch { /* best-effort */ } }
+        if (entry.syncId)
+          for (const f of [entry.localFolder, ...candidates]) {
+            try {
+              folderMarker.removeMarker(f, entry.syncId);
+            } catch {
+              /* best-effort */
+            }
+          }
         forgetVaultHistory(vaultId);
-        try { deviceGrantStore.removeGrantMeta(safeStorage, dir, vaultId); } catch { /* best-effort */ }
-        try { devicePending.clearPending(safeStorage, dir, vaultId); } catch { /* best-effort */ }
-        try { if (appState.credCache) appState.credCache.clear(); } catch { /* best-effort */ }
-        try { if (appState.syncHub) appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* best-effort */ }
-        refreshTray(); notifyManageChanged();
+        try {
+          deviceGrantStore.removeGrantMeta(safeStorage, dir, vaultId);
+        } catch {
+          /* best-effort */
+        }
+        try {
+          devicePending.clearPending(safeStorage, dir, vaultId);
+        } catch {
+          /* best-effort */
+        }
+        try {
+          if (appState.credCache) appState.credCache.clear();
+        } catch {
+          /* best-effort */
+        }
+        try {
+          if (appState.syncHub) appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId));
+        } catch {
+          /* best-effort */
+        }
+        refreshTray();
+        notifyManageChanged();
         return;
       }
       // Find: the OS picker, then the marker must match. A refusal offers another try or a way out, without
@@ -157,40 +245,84 @@ export async function relocateFolder(vaultId: string): Promise<void> {
       for (;;) {
         let picked: string | null;
         try {
-          const r = await showOpenDialog({ title: `Choose ${name}'s folder`, ...(candidates[0] ? { defaultPath: candidates[0] } : {}), properties: ['openDirectory'] });
-          picked = (r.canceled || !r.filePaths || !r.filePaths[0]) ? null : r.filePaths[0];
-        } catch { picked = null; }
+          const r = await showOpenDialog({
+            title: `Choose ${name}'s folder`,
+            ...(candidates[0] ? { defaultPath: candidates[0] } : {}),
+            properties: ['openDirectory'],
+          });
+          picked = r.canceled || !r.filePaths || !r.filePaths[0] ? null : r.filePaths[0];
+        } catch {
+          picked = null;
+        }
         if (!picked) break; // back to the offer
         picked = realFolderPath(picked); // the real place, after any link — what set-up records too
-        const check = folderIdentity.checkRelocation(entry, picked, { readMarker: (f) => folderMarker.readMarker(f), markerIdentity: (f) => folderMarker.markerIdentity(f), classify: (f, v) => classifyFolderFor(f, v) });
+        const check = folderIdentity.checkRelocation(entry, picked, {
+          readMarker: (f) => folderMarker.readMarker(f),
+          markerIdentity: (f) => folderMarker.markerIdentity(f),
+          classify: (f, v) => classifyFolderFor(f, v),
+        });
         if (!check.ok) {
           const words = relocateRefusal(name, check.reason);
           let again;
           try {
-            again = await showMessageBox({ type: 'info', title: words.title, noLink: true, message: words.title, detail: words.detail, buttons: ['Not now', 'Try another folder'], defaultId: 1, cancelId: 0 });
-          } catch { return; }
+            again = await showMessageBox({
+              type: 'info',
+              title: words.title,
+              noLink: true,
+              message: words.title,
+              detail: words.detail,
+              buttons: ['Not now', 'Try another folder'],
+              defaultId: 1,
+              cancelId: 0,
+            });
+          } catch {
+            return;
+          }
           if (!again || again.response !== 1) return;
           continue;
         }
         try {
           // The old path rides along until a run completes at the new one, so the engine carries its listings over.
-          const next = { ...entry, localFolder: picked, movedFrom: entry.movedFrom || entry.localFolder };
+          const next = {
+            ...entry,
+            localFolder: picked,
+            movedFrom: entry.movedFrom || entry.localFolder,
+          };
           if (check.markerId) next.markerId = check.markerId; // the person confirmed this one: it is the folder from here on
           const list = syncConfig.upsertEntry(storedConfig(), syncConfig.makeConfigEntry(next));
           syncConfigStore.saveConfig(safeStorage, dir, list);
-        } catch (e) { await infoBox('Find the folder', configWriteTrouble(e)); return; }
+        } catch (e) {
+          await infoBox('Find the folder', configWriteTrouble(e));
+          return;
+        }
         // The copies that were NOT chosen stop being recognised as this sync's folder, so a stray copy is never followed later.
-        if (entry.syncId) for (const c of candidates) { if (realFolderPath(c) !== picked) { try { folderMarker.removeMarker(c, entry.syncId); } catch { /* best-effort */ } } }
-        refreshTray(); notifyManageChanged();
+        if (entry.syncId)
+          for (const c of candidates) {
+            if (realFolderPath(c) !== picked) {
+              try {
+                folderMarker.removeMarker(c, entry.syncId);
+              } catch {
+                /* best-effort */
+              }
+            }
+          }
+        refreshTray();
+        notifyManageChanged();
         void tickSync({ manual: true });
         return;
       }
     }
-  } finally { appState.syncFlowBusy = false; }
+  } finally {
+    appState.syncFlowBusy = false;
+  }
 }
 
 // A sync stopped here: the helper forgets the vault's run history and listings, so a later set-up starts with
 // a fresh baseline rather than a repair against state from a folder that is gone.
 export function forgetVaultHistory(vaultId: string): void {
-  try { if (appState.daemon) appState.daemon.forgetVault(vaultId); } catch { /* best-effort */ }
+  try {
+    if (appState.daemon) appState.daemon.forgetVault(vaultId);
+  } catch {
+    /* best-effort */
+  }
 }

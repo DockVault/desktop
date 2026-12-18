@@ -21,8 +21,19 @@ const { resolveBundledRclone, DEV_ROOT } = require('../../../built/main/utils/rc
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'bundled-helper-check.json');
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-bundled-'));
 const out = { scratch: SCRATCH };
-const watchdog = setTimeout(() => { out.fatal = 'watchdog-timeout'; dump(); app.exit(3); }, 60000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* ignore */ } }
+const watchdog = setTimeout(() => {
+  out.fatal = 'watchdog-timeout';
+  dump();
+  app.exit(3);
+}, 60000);
+function dump() {
+  try {
+    fs.mkdirSync(path.dirname(RESULT), { recursive: true });
+    fs.writeFileSync(RESULT, JSON.stringify(out, null, 2));
+  } catch {
+    /* ignore */
+  }
+}
 
 async function health(cfg) {
   const dir = fs.mkdtempSync(path.join(SCRATCH, 'ud-'));
@@ -36,32 +47,55 @@ async function health(cfg) {
   return st;
 }
 
-app.whenReady().then(async () => {
-  // Resolved as the app resolves it in a development checkout, with the environment override removed so the
-  // check always exercises the bundled path.
-  const cfg = resolveBundledRclone({ isPackaged: false, platform: process.platform, arch: process.arch, env: {} });
-  out.A_resolved = !!cfg && typeof cfg.version === 'string' && /^[0-9a-f]{64}$/.test(cfg.sha256 || '')
-    && path.resolve(cfg.bin).startsWith(path.resolve(DEV_ROOT) + path.sep) && fs.existsSync(cfg.bin);
-  out.version = cfg && cfg.version;
+app
+  .whenReady()
+  .then(async () => {
+    // Resolved as the app resolves it in a development checkout, with the environment override removed so the
+    // check always exercises the bundled path.
+    const cfg = resolveBundledRclone({
+      isPackaged: false,
+      platform: process.platform,
+      arch: process.arch,
+      env: {},
+    });
+    out.A_resolved =
+      !!cfg &&
+      typeof cfg.version === 'string' &&
+      /^[0-9a-f]{64}$/.test(cfg.sha256 || '') &&
+      path.resolve(cfg.bin).startsWith(path.resolve(DEV_ROOT) + path.sep) &&
+      fs.existsSync(cfg.bin);
+    out.version = cfg && cfg.version;
 
-  const st = out.A_resolved ? await health(cfg) : null;
-  out.B_healthOk = !!st && st.ok === true && st.version === cfg.version && !('error' in st);
-  out.B_reply = st && { ok: st.ok, version: st.version, sub: st.sub, reason: st.reason };
+    const st = out.A_resolved ? await health(cfg) : null;
+    out.B_healthOk = !!st && st.ok === true && st.version === cfg.version && !('error' in st);
+    out.B_reply = st && { ok: st.ok, version: st.version, sub: st.sub, reason: st.reason };
 
-  // A tampered copy: same version string inside, one extra byte — the hash check must refuse it.
-  let st2 = null;
-  if (out.A_resolved) {
-    const tampered = path.join(SCRATCH, path.basename(cfg.bin));
-    fs.copyFileSync(cfg.bin, tampered);
-    fs.appendFileSync(tampered, Buffer.from([0]));
-    st2 = await health({ ...cfg, bin: tampered });
-  }
-  out.C_tamperRefused = !!st2 && st2.ok === false && st2.sub === 'checksum-mismatch' && !('error' in st2);
+    // A tampered copy: same version string inside, one extra byte — the hash check must refuse it.
+    let st2 = null;
+    if (out.A_resolved) {
+      const tampered = path.join(SCRATCH, path.basename(cfg.bin));
+      fs.copyFileSync(cfg.bin, tampered);
+      fs.appendFileSync(tampered, Buffer.from([0]));
+      st2 = await health({ ...cfg, bin: tampered });
+    }
+    out.C_tamperRefused =
+      !!st2 && st2.ok === false && st2.sub === 'checksum-mismatch' && !('error' in st2);
 
-  out.ok = !!(out.A_resolved && out.B_healthOk && out.C_tamperRefused);
-  try { fs.rmSync(SCRATCH, { recursive: true, force: true }); } catch { /* ignore */ }
-  clearTimeout(watchdog);
-  dump();
-  process.stdout.write(`\nBUNDLED HELPER CHECK: ${out.ok ? 'PASS' : 'FAIL'}  (A resolved=${out.A_resolved}, B health=${out.B_healthOk} version=${out.version}, C tamper=${out.C_tamperRefused})\n  details: ${RESULT}\n`);
-  app.exit(out.ok ? 0 : 1);
-}).catch((e) => { out.fatal = String((e && e.stack) || e); dump(); app.exit(2); });
+    out.ok = !!(out.A_resolved && out.B_healthOk && out.C_tamperRefused);
+    try {
+      fs.rmSync(SCRATCH, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+    clearTimeout(watchdog);
+    dump();
+    process.stdout.write(
+      `\nBUNDLED HELPER CHECK: ${out.ok ? 'PASS' : 'FAIL'}  (A resolved=${out.A_resolved}, B health=${out.B_healthOk} version=${out.version}, C tamper=${out.C_tamperRefused})\n  details: ${RESULT}\n`,
+    );
+    app.exit(out.ok ? 0 : 1);
+  })
+  .catch((e) => {
+    out.fatal = String((e && e.stack) || e);
+    dump();
+    app.exit(2);
+  });

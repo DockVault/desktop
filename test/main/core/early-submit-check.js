@@ -36,8 +36,19 @@ const out = {};
 app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
-const watchdog = setTimeout(() => { out.fatal = 'timeout'; dump(); app.exit(3); }, 60000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
+const watchdog = setTimeout(() => {
+  out.fatal = 'timeout';
+  dump();
+  app.exit(3);
+}, 60000);
+function dump() {
+  try {
+    fs.mkdirSync(path.dirname(RESULT), { recursive: true });
+    fs.writeFileSync(RESULT, JSON.stringify(out, null, 2));
+  } catch {
+    /* best-effort */
+  }
+}
 
 // A copy of the pinned tree in which the main scripts have not run: they are served empty.
 function withheldTree(dir) {
@@ -53,12 +64,14 @@ function controlTree(dir) {
   const bootFile = path.join(dir, 'js', 'auth-boot.js');
   const boot = fs.readFileSync(bootFile, 'utf8');
   const guard = "document.addEventListener('submit', function (e) { e.preventDefault(); }, true);";
-  if (boot.split(guard).length !== 2) throw new Error('control: the guard line was not found exactly once');
+  if (boot.split(guard).length !== 2)
+    throw new Error('control: the guard line was not found exactly once');
   fs.writeFileSync(bootFile, boot.replace(guard, ''));
   const htmlFile = path.join(dir, 'index.html');
   const html = fs.readFileSync(htmlFile, 'utf8');
   const form = '<form id="login-form" method="post">';
-  if (html.split(form).length !== 2) throw new Error('control: the sign-in form tag was not found exactly once');
+  if (html.split(form).length !== 2)
+    throw new Error('control: the sign-in form tag was not found exactly once');
   fs.writeFileSync(htmlFile, html.replace(form, '<form id="login-form">'));
   return dir;
 }
@@ -66,41 +79,77 @@ function controlTree(dir) {
 async function trySignIn(name, root) {
   const ses = session.fromPartition(`early-submit-${name}`);
   schemeMod.installHandler(root, buildCsp(), () => null, ses);
-  const win = new BrowserWindow({ show: false, webPreferences: { partition: `early-submit-${name}`, contextIsolation: true, sandbox: true } });
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { partition: `early-submit-${name}`, contextIsolation: true, sandbox: true },
+  });
   await win.loadURL(`${APP_ORIGIN}/`);
   const navigations = [];
   win.webContents.on('did-start-navigation', (details, url) => {
     navigations.push(String((details && details.url) || url));
   });
   win.webContents.on('will-navigate', (_e, url) => navigations.push(String(url)));
-  const sent = await win.webContents.executeJavaScript(`(() => {
+  const sent = await win.webContents.executeJavaScript(
+    `(() => {
     const u = document.getElementById('username'), p = document.getElementById('password');
     if (!u || !p || !p.form) return 'no-form';
     u.value = 'someone'; p.value = ${JSON.stringify(PASSWORD)};
     p.form.requestSubmit();   // what Enter in the password field does
     return 'sent';
-  })()`, true);
+  })()`,
+    true,
+  );
   await new Promise((r) => setTimeout(r, 2000));
   let href;
-  try { href = await win.webContents.executeJavaScript('location.href', true); } catch (e) { href = `unreadable: ${e.message}`; }
+  try {
+    href = await win.webContents.executeJavaScript('location.href', true);
+  } catch (e) {
+    href = `unreadable: ${e.message}`;
+  }
   win.destroy();
   const leaked = navigations.concat(href || '').some((u) => u.includes(PASSWORD));
-  return { sent, navigations: navigations.map((u) => u.replace(PASSWORD, '<password>')), href: String(href).replace(PASSWORD, '<password>'), leaked };
+  return {
+    sent,
+    navigations: navigations.map((u) => u.replace(PASSWORD, '<password>')),
+    href: String(href).replace(PASSWORD, '<password>'),
+    leaked,
+  };
 }
 
-app.whenReady().then(async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-early-submit-'));
-  try {
-    out.bundle = await trySignIn('bundle', withheldTree(path.join(tmp, 'bundle')));
-    out.control = await trySignIn('control', controlTree(path.join(tmp, 'control')));
-  } finally {
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best-effort */ }
-  }
-  out.bundleStayed = out.bundle.sent === 'sent' && out.bundle.navigations.length === 0 && out.bundle.href === `${APP_ORIGIN}/` && !out.bundle.leaked;
-  out.controlShowsDefect = out.control.sent === 'sent' && out.control.leaked;
-  out.ok = out.bundleStayed && out.controlShowsDefect;
-  clearTimeout(watchdog);
-  dump();
-  console.log(JSON.stringify({ ok: out.ok, bundleStayed: out.bundleStayed, controlShowsDefect: out.controlShowsDefect }));
-  app.exit(out.ok ? 0 : 1);
-}).catch((e) => { out.fatal = String((e && e.stack) || e); dump(); app.exit(2); });
+app
+  .whenReady()
+  .then(async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-early-submit-'));
+    try {
+      out.bundle = await trySignIn('bundle', withheldTree(path.join(tmp, 'bundle')));
+      out.control = await trySignIn('control', controlTree(path.join(tmp, 'control')));
+    } finally {
+      try {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      } catch {
+        /* best-effort */
+      }
+    }
+    out.bundleStayed =
+      out.bundle.sent === 'sent' &&
+      out.bundle.navigations.length === 0 &&
+      out.bundle.href === `${APP_ORIGIN}/` &&
+      !out.bundle.leaked;
+    out.controlShowsDefect = out.control.sent === 'sent' && out.control.leaked;
+    out.ok = out.bundleStayed && out.controlShowsDefect;
+    clearTimeout(watchdog);
+    dump();
+    console.log(
+      JSON.stringify({
+        ok: out.ok,
+        bundleStayed: out.bundleStayed,
+        controlShowsDefect: out.controlShowsDefect,
+      }),
+    );
+    app.exit(out.ok ? 0 : 1);
+  })
+  .catch((e) => {
+    out.fatal = String((e && e.stack) || e);
+    dump();
+    app.exit(2);
+  });

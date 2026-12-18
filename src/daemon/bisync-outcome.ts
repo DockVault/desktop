@@ -31,7 +31,10 @@
 import { isVerdictLevel, recordLine, type LogRecord } from './rclone-log';
 
 /** What a failed file's outcome says about it: its base name and the size limit the server stated. */
-interface OutcomeDetail { file: string | null; maxBytes: number | null }
+interface OutcomeDetail {
+  file: string | null;
+  maxBytes: number | null;
+}
 
 /** The typed result of one bisync run. */
 interface BisyncOutcome {
@@ -57,7 +60,8 @@ interface BisyncOutcome {
 // logged it first on its own record, against the file it happened to, where the name IS a field.
 //
 // Anchored at the start of a message, which is the one place a name can never be.
-const QUOTES_A_CAUSE = /^(?:Bisync critical error|Attempt \d+\/\d+ failed with \d+ errors?(?: and)?|Failed to (?:bisync|copy|sync|check|move|delete)(?: with \d+ errors?)?(?:: last error was)?)\s*:/i;
+const QUOTES_A_CAUSE =
+  /^(?:Bisync critical error|Attempt \d+\/\d+ failed with \d+ errors?(?: and)?|Failed to (?:bisync|copy|sync|check|move|delete)(?: with \d+ errors?)?(?:: last error was)?)\s*:/i;
 function cutToItsOpener(rec: LogRecord): LogRecord {
   // Only where the tool named NO subject. A message that IS about a file carries the reason the server or
   // the filesystem gave for that file, which is real evidence and the only place it appears — and the name
@@ -69,23 +73,23 @@ function cutToItsOpener(rec: LogRecord): LogRecord {
 
 // Typed run-state `result` values. Green = a clean run; every other value is a non-green attention state.
 const RESULT = Object.freeze({
-  OK: 'ok',                                          // green: a clean incremental run
-  RESYNC_OK: 'resync-ok',                            // green: a clean, user-initiated resync
-  CONFLICT_KEEP_BOTH: 'conflict-keep-both',          // run completed, both sides kept, no byte lost — attention
-  ABORT_EXCESSIVE_DELETE: 'abort-excessive-delete',  // safety abort: too many DELETES; server copy intact; resync required
-  ABORT_ALL_CHANGED: 'abort-all-changed',            // safety abort: ALL files on one side changed (a different guard); resync required
-  NEEDS_RESYNC: 'needs-resync',                      // missing prior listing / critical error; resync required
-  HOST_KEY_MISMATCH: 'host-key-mismatch',            // pinned != presented (MITM signal) — block, no auto-TOFU
-  AUTH_FAILED: 'auth-failed',                        // SFTP auth refused (e.g. a lapsed credential) — sign-in-needed
-  CHANNEL_REFUSED: 'channel-refused',                // the door answered but refused the session channel (a spent credential, a limit, a busy server)
-  CONNECT_FAILED: 'connect-failed',                  // the SFTP door could not be reached at all (refused / timed out / no such host)
-  PATH_TOO_LONG: 'path-too-long',                    // a file skipped for OS path length — surface which one
+  OK: 'ok', // green: a clean incremental run
+  RESYNC_OK: 'resync-ok', // green: a clean, user-initiated resync
+  CONFLICT_KEEP_BOTH: 'conflict-keep-both', // run completed, both sides kept, no byte lost — attention
+  ABORT_EXCESSIVE_DELETE: 'abort-excessive-delete', // safety abort: too many DELETES; server copy intact; resync required
+  ABORT_ALL_CHANGED: 'abort-all-changed', // safety abort: ALL files on one side changed (a different guard); resync required
+  NEEDS_RESYNC: 'needs-resync', // missing prior listing / critical error; resync required
+  HOST_KEY_MISMATCH: 'host-key-mismatch', // pinned != presented (MITM signal) — block, no auto-TOFU
+  AUTH_FAILED: 'auth-failed', // SFTP auth refused (e.g. a lapsed credential) — sign-in-needed
+  CHANNEL_REFUSED: 'channel-refused', // the door answered but refused the session channel (a spent credential, a limit, a busy server)
+  CONNECT_FAILED: 'connect-failed', // the SFTP door could not be reached at all (refused / timed out / no such host)
+  PATH_TOO_LONG: 'path-too-long', // a file skipped for OS path length — surface which one
   // The three ways a file can fail to LAND on the server, kept apart because the honest sentence differs and
   // only the first two are knowable from what the server said:
-  FILE_TOO_LARGE: 'file-too-large',                  // the server refused a file for exceeding a size limit it named
-  SERVER_NO_SPACE: 'server-no-space',                // the server said it had no room to receive the file
-  UPLOAD_NOT_STORED: 'upload-not-stored',            // the bytes went up and the file was not there afterwards — cause not knowable here
-  ERROR: 'error',                                    // any other non-zero exit
+  FILE_TOO_LARGE: 'file-too-large', // the server refused a file for exceeding a size limit it named
+  SERVER_NO_SPACE: 'server-no-space', // the server said it had no room to receive the file
+  UPLOAD_NOT_STORED: 'upload-not-stored', // the bytes went up and the file was not there afterwards — cause not knowable here
+  ERROR: 'error', // any other non-zero exit
 });
 
 // Decided in the MAIN process, not here: an 'upload-not-stored'/'server-no-space' run whose vault record then
@@ -132,7 +136,8 @@ const IN_LOG_LINE = LOG_LINE + String.raw`[^\r\n]{0,500}?`;
 // exists to notice, and losing a baseline is far worse than naming a cause wrongly: the vault would go on
 // running delete-capable syncs with no repair ever latched. So anything opening with the run's own words is
 // left whole.
-const VERDICT_OPENER = /^\s*(?:Bisync critical error|Bisync aborted|Safety abort|Fatal error|Failed to create file system|NewFs)\s*$/i;
+const VERDICT_OPENER =
+  /^\s*(?:Bisync critical error|Bisync aborted|Safety abort|Fatal error|Failed to create file system|NewFs)\s*$/i;
 // ...but a FILE may be named after one of those words, and then it is still just a file. What separates them
 // is that the run's verdict is never a path: no folder in it, and no extension on the end.
 //
@@ -142,7 +147,8 @@ const VERDICT_OPENER = /^\s*(?:Bisync critical error|Bisync aborted|Safety abort
 // the verdict stripped: the exact loss this deny-list exists to prevent.
 // eslint-disable-next-line no-useless-escape -- kept as written
 const LOOKS_LIKE_A_PATH = /[\\\/]|\.[A-Za-z0-9]{1,8}$/;
-const subjectAsWritten = (line: unknown, lead: unknown) => String(line).slice(String(lead).length).split(': ')[0] ?? '';
+const subjectAsWritten = (line: unknown, lead: unknown) =>
+  String(line).slice(String(lead).length).split(': ')[0] ?? '';
 // Then either rule may take the name out: the message after it is one the tool writes ABOUT A FILE, or the
 // subject simply looks like a path. Two rules rather than one because neither is complete alone - the tool's
 // per-file vocabulary is long and keeps growing, and not every name looks like a path.
@@ -150,9 +156,11 @@ const subjectAsWritten = (line: unknown, lead: unknown) => String(line).slice(St
 // The subject is matched GREEDILY, which matters more than it looks. A name is free to contain the tool's own
 // per-file wording, and a lazy match would stop at the FIRST one - leaving everything the name said after it
 // sitting in the part that is kept. Taking the LAST split keeps the whole of the name on the name's side.
-const FILE_MESSAGE = /^(.*?(?:ERROR|CRITICAL|NOTICE|INFO|DEBUG)\s*:\s*)(.+): ((?:Failed to \w+|Couldn't \w+|Can't \w+|Not \w+|partial file rename failed|corrupted on transfer|error read\w*|sizes differ|md5 differ|hash differ|Duplicate object|Skipped|Removing|Update|Post request)\b.*)$/i;
-// eslint-disable-next-line no-useless-escape -- kept as written
-const FILE_SUBJECT = /^(.*?(?:ERROR|CRITICAL|NOTICE|INFO|DEBUG)\s*:\s*)([^\r\n]*?(?:[\\\/][^\r\n]*|\.[A-Za-z0-9]{1,8})): (.+)$/;
+const FILE_MESSAGE =
+  /^(.*?(?:ERROR|CRITICAL|NOTICE|INFO|DEBUG)\s*:\s*)(.+): ((?:Failed to \w+|Couldn't \w+|Can't \w+|Not \w+|partial file rename failed|corrupted on transfer|error read\w*|sizes differ|md5 differ|hash differ|Duplicate object|Skipped|Removing|Update|Post request)\b.*)$/i;
+const FILE_SUBJECT =
+  // eslint-disable-next-line no-useless-escape -- kept as written
+  /^(.*?(?:ERROR|CRITICAL|NOTICE|INFO|DEBUG)\s*:\s*)([^\r\n]*?(?:[\\\/][^\r\n]*|\.[A-Za-z0-9]{1,8})): (.+)$/;
 
 /**
  * The run's output with FILE NAMES taken out of the lines that are about a single file — the name replaced by a
@@ -184,12 +192,29 @@ function maskFileNames(text: unknown) {
 const SIG = Object.freeze({
   // "Safety abort: too many deletes (>50%, N of M) ... Run with --force if desired. Bisync aborted." NARROW to
   // the DELETE wording — the bare "safety abort" is shared with the all-changed guard below, a different abort.
-  excessiveDelete: new RegExp(`(?:${LINE_LEAD}Safety abort:` + String.raw`[^\r\n]{0,60}?too many deletes` + `)|(?:${LINE_LEAD}` + String.raw`max delete limit` + `)`, 'i'),
+  excessiveDelete: new RegExp(
+    `(?:${LINE_LEAD}Safety abort:` +
+      String.raw`[^\r\n]{0,60}?too many deletes` +
+      `)|(?:${LINE_LEAD}` +
+      String.raw`max delete limit` +
+      `)`,
+    'i',
+  ),
   // "Safety abort: all files were changed on Path1/Path2 ... Run with --force". A DIFFERENT safety guard than the
   // delete cap: every file on one side read as changed (here, mtime drift under set_modtime=false), NOT deletions.
-  allChanged: new RegExp(`${LINE_LEAD}Safety abort:` + String.raw`[^\r\n]{0,60}?all files (?:were )?changed`, 'i'),
+  allChanged: new RegExp(
+    `${LINE_LEAD}Safety abort:` + String.raw`[^\r\n]{0,60}?all files (?:were )?changed`,
+    'i',
+  ),
   // "cannot find prior Path1 or Path2 listings ... Must run --resync to recover." / a bisync critical error.
-  needsResync: new RegExp(`(?:${LINE_LEAD}Bisync critical error)|(?:${LINE_LEAD}` + String.raw`Bisync aborted\.[^\r\n]{0,60}?Must run --resync` + `)|(?:${IN_LOG_LINE}` + String.raw`cannot find prior Path\d` + `)`, 'i'),
+  needsResync: new RegExp(
+    `(?:${LINE_LEAD}Bisync critical error)|(?:${LINE_LEAD}` +
+      String.raw`Bisync aborted\.[^\r\n]{0,60}?Must run --resync` +
+      `)|(?:${IN_LOG_LINE}` +
+      String.raw`cannot find prior Path\d` +
+      `)`,
+    'i',
+  ),
   // NOT anchored to the start of a line, unlike the verdict signatures: this phrase is the ssh library's own
   // and turns up nowhere by accident, and a changed server identity is the one thing worth a false alarm over —
   // failing to NAME a real key change would leave a person staring at a generic error. Taking file names out of
@@ -198,15 +223,27 @@ const SIG = Object.freeze({
   // A pinned-host-key failure against the configured host_keys. Deliberately NARROW: it matches an actual
   // key MISMATCH ("knownhosts: key mismatch" matches via `key mismatch`), not a bare mention of knownhosts
   // — a false MITM alarm on a benign line desensitizes users to a real one (anti-cry-wolf).
-  hostKeyMismatch: new RegExp(String.raw`knownhosts: key mismatch|ssh: handshake failed:[^\r\n]{0,120}?key mismatch` + `|${IN_LOG_LINE}` + String.raw`host key[^\r\n]{0,40}?(?:has changed|does ?n[o']?t match)`, 'i'),
+  hostKeyMismatch: new RegExp(
+    String.raw`knownhosts: key mismatch|ssh: handshake failed:[^\r\n]{0,120}?key mismatch` +
+      `|${IN_LOG_LINE}` +
+      String.raw`host key[^\r\n]{0,40}?(?:has changed|does ?n[o']?t match)`,
+    'i',
+  ),
   // SFTP authentication refused — the ssh handshake got past host-key verification but auth failed (e.g. a
   // lapsed/rotated temp-cred): "ssh: unable to authenticate, attempted methods [none password] ...".
   // The same key-mismatch test, but pinned to a line the logger wrote. Used ONLY when the output actually
   // contains logged lines, so a file name that smuggles in a newline cannot forge the alarm; when a caller
   // hands over a bare error string instead (the connection-level check does), the loose one above still
   // applies and a real mismatch is never missed for want of a prefix.
-  hostKeyMismatchLogged: new RegExp(`${IN_LOG_LINE}` + String.raw`(?:handshake failed|couldn't connect ssh|NewFs)[^\r\n]{0,200}?(?:knownhosts: )?key mismatch` + `|${IN_LOG_LINE}` + String.raw`host key[^\r\n]{0,40}?(?:has changed|does ?n[o']?t match)`, 'i'),
-  authFailed: /unable to authenticate|no supported methods remain|permission denied \(publickey,?password/i,
+  hostKeyMismatchLogged: new RegExp(
+    `${IN_LOG_LINE}` +
+      String.raw`(?:handshake failed|couldn't connect ssh|NewFs)[^\r\n]{0,200}?(?:knownhosts: )?key mismatch` +
+      `|${IN_LOG_LINE}` +
+      String.raw`host key[^\r\n]{0,40}?(?:has changed|does ?n[o']?t match)`,
+    'i',
+  ),
+  authFailed:
+    /unable to authenticate|no supported methods remain|permission denied \(publickey,?password/i,
   // The server ANSWERED and then refused the session channel — the door's other way of turning this computer
   // away: a spent single-use credential, a credential or attempt limit, or simply a server with no session slots
   // left. The Go ssh library prefixes every channel-open rejection with this one literal ("ssh: rejected:
@@ -217,9 +254,14 @@ const SIG = Object.freeze({
   // The door could not be reached: "NewFs: couldn't connect SSH: dial tcp host:port: connectex: … actively refused
   // it." / "… i/o timeout" / "dial tcp: lookup host: no such host". Tested AFTER the mismatch and auth signatures:
   // rclone wraps both of those in the same "couldn't connect SSH" prefix, and each has its own honest state.
-  connectFailed: /couldn't connect ssh|dial tcp|connection refused|actively refused|i\/o timeout|no such host|network is unreachable|no route to host|connection reset by peer/i,
+  connectFailed:
+    /couldn't connect ssh|dial tcp|connection refused|actively refused|i\/o timeout|no such host|network is unreachable|no route to host|connection reset by peer/i,
   // An individual file rejected for path/name length (Windows and POSIX wordings).
-  pathTooLong: new RegExp(`${IN_LOG_LINE}` + String.raw`(?:path too long|file ?name too long|filename or extension is too long|name too long|ENAMETOOLONG)`, 'i'),
+  pathTooLong: new RegExp(
+    `${IN_LOG_LINE}` +
+      String.raw`(?:path too long|file ?name too long|filename or extension is too long|name too long|ENAMETOOLONG)`,
+    'i',
+  ),
   // A keep-both conflict rename (bisync's safe default): both copies preserved, neither overwritten.
   conflict: /\.conflict\d/i,
   // A file rejected for its SIZE by the SERVER. The vault's SFTP door refuses an over-limit upload in-stream
@@ -231,14 +273,16 @@ const SIG = Object.freeze({
   // classification exists to stop. NOTE the server's raw text also names the operator's own tuning settings —
   // it is a classification haystack ONLY and must never reach a person; the limit is re-stated from the
   // NUMBER extracted below, never by quoting the message.
-  fileTooLarge: /exceeds the \d+\s*[kmgt]?b\b[^\n]{0,40}limit|SSH_FX_FILE_TOO_LARGE|(?:sftp:|SSH_FX_)[^\n]{0,120}?(?:file (?:is )?too large|exceeds (?:the )?maximum (?:file )?size)/i,
+  fileTooLarge:
+    /exceeds the \d+\s*[kmgt]?b\b[^\n]{0,40}limit|SSH_FX_FILE_TOO_LARGE|(?:sftp:|SSH_FX_)[^\n]{0,120}?(?:file (?:is )?too large|exceeds (?:the )?maximum (?:file )?size)/i,
   // The SERVER said it had no ROOM: the vault door's full-staging-buffer refusal, or the protocol's own
   // out-of-space wordings — again only inside the remote wrapper, because "no space left on device" is
   // overwhelmingly the LOCAL disk filling up on a download, and telling someone their server is full while
   // their own disk is full would send them to the wrong place entirely. Distinct from a file being too big
   // for a stated limit (nothing about the file is wrong), and distinct from the VAULT's own allowance, which
   // this cannot tell apart and so never claims.
-  serverNoSpace: /staging buffer is full|SSH_FX_QUOTA_EXCEEDED|SSH_FX_NO_SPACE_ON_FILESYSTEM|(?:sftp:|SSH_FX_)[^\n]{0,120}?(?:quota exceeded|no space left on device|disk (?:quota|full)|insufficient (?:disk )?space)/i,
+  serverNoSpace:
+    /staging buffer is full|SSH_FX_QUOTA_EXCEEDED|SSH_FX_NO_SPACE_ON_FILESYSTEM|(?:sftp:|SSH_FX_)[^\n]{0,120}?(?:quota exceeded|no space left on device|disk (?:quota|full)|insufficient (?:disk )?space)/i,
   // The bytes were accepted and the file was NOT there afterwards. Observed against the real server: rclone
   // uploads to a temporary "<name>.<token>.partial" and renames it into place at the end, so when the vault's
   // door decides at close NOT to keep an upload (it is over the vault's allowance, or the deployment's) the
@@ -254,7 +298,8 @@ const SIG = Object.freeze({
   // An SFTP close cannot report a failure, so this silence is the ONLY signal the client ever gets, and WHY
   // it happened (the vault's allowance, the deployment's, a permission lost mid-transfer) is not decidable
   // here — the main process asks the server's own numbers before anything specific is claimed.
-  uploadNotStored: /partial file rename failed|rename failed: file does not exist|failed to copy: object not found|setmodtime stat failed: object not found/i,
+  uploadNotStored:
+    /partial file rename failed|rename failed: file does not exist|failed to copy: object not found|setmodtime stat failed: object not found/i,
 });
 
 /*
@@ -287,7 +332,8 @@ const JSON_SIG: Partial<Record<keyof typeof SIG, RegExp>> = Object.freeze({
 
 // The remote-relative path rclone names on the line that FAILED. Only the file's own name is kept (never the
 // folders above it), so what travels to the status layer is the one word a person needs to find the file.
-const FAILED_FILE_LINE = /(?:^|\n)[^\n]{0,60}?\b(?:ERROR|NOTICE)\s*:\s*([^\n]+?)\s*:\s*(?:Failed to copy|Failed to transfer|Failed to update|Failed to set modification time|partial file rename failed|error reading)/i;
+const FAILED_FILE_LINE =
+  /(?:^|\n)[^\n]{0,60}?\b(?:ERROR|NOTICE)\s*:\s*([^\n]+?)\s*:\s*(?:Failed to copy|Failed to transfer|Failed to update|Failed to set modification time|partial file rename failed|error reading)/i;
 // rclone uploads to a temporary sibling — "<name>.<random token>.partial" — and renames it into place at
 // the end, so the file it names on a rename failure is that temporary one. Show the name the person
 // actually has in their folder, not rclone's working name for it (which would be an internal string).
@@ -297,10 +343,17 @@ const PARTIAL_SUFFIX = /\.[0-9a-z]{6,12}\.partial$/i;
 // come from the remote side of a shared vault, and one that reverses the text around it must not be handed to
 // a menu), not a bare "." or "..", and bounded. Anything else is dropped and the copy falls back to its
 // no-name wording rather than rendering whatever an error line happened to hold.
-// eslint-disable-next-line no-control-regex -- control characters are rejected on purpose
-const SHOWABLE_NAME = /^(?!\.\.?$)[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff\\/:*?"<>|]{1,80}$/;
+const SHOWABLE_NAME =
+  // eslint-disable-next-line no-control-regex -- control characters are rejected on purpose
+  /^(?!\.\.?$)[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff\\/:*?"<>|]{1,80}$/;
 const MB = 1024 * 1024;
-const SIZE_UNIT: Readonly<Record<string, number>> = Object.freeze({ b: 1, k: 1024, m: MB, g: 1024 * MB, t: 1024 * 1024 * MB });
+const SIZE_UNIT: Readonly<Record<string, number>> = Object.freeze({
+  b: 1,
+  k: 1024,
+  m: MB,
+  g: 1024 * MB,
+  t: 1024 * 1024 * MB,
+});
 
 /**
  * The failing file's path RELATIVE to the sync root, as rclone named it, with its temporary upload suffix
@@ -313,7 +366,9 @@ const SIZE_UNIT: Readonly<Record<string, number>> = Object.freeze({ b: 1, k: 102
  * somewhere unintended.
  */
 function failedRelPath(text: unknown, sig?: RegExp) {
-  const m = FAILED_FILE_LINE.exec(String((sig && decidingLine(text, sig)) || (text == null ? '' : text)));
+  const m = FAILED_FILE_LINE.exec(
+    String((sig && decidingLine(text, sig)) || (text == null ? '' : text)),
+  );
   return m && m[1] ? safeRelPath(m[1]) : null;
 }
 
@@ -332,7 +387,8 @@ function safeRelPath(named: unknown) {
   // A colon inside a segment is not part of a file's name on Windows — it names an alternate data stream of
   // one ("notes.txt:hidden"), so reading a size there would be reading something other than the file that
   // failed. Refused rather than resolved; a name that legitimately contains one simply yields no size.
-  if (parts.some((seg) => seg === '' || seg === '.' || seg === '..' || seg.includes(':'))) return null;
+  if (parts.some((seg) => seg === '' || seg === '.' || seg === '..' || seg.includes(':')))
+    return null;
   return parts.join('/');
 }
 
@@ -352,7 +408,10 @@ function failedFileName(text: unknown) {
  * finding where a name ended inside a message — which is the thing that could never be done reliably.
  */
 function showableFileName(named: unknown) {
-  const leaf = String(named == null ? '' : named).split(/[\\/]/).pop()?.replace(PARTIAL_SUFFIX, '');
+  const leaf = String(named == null ? '' : named)
+    .split(/[\\/]/)
+    .pop()
+    ?.replace(PARTIAL_SUFFIX, '');
   if (!leaf || !SHOWABLE_NAME.test(leaf)) return null;
   return leaf;
 }
@@ -400,7 +459,7 @@ function outcomeDetail(text: unknown, sig?: RegExp): OutcomeDetail | null {
   const scope = (sig && decidingLine(text, sig)) || text;
   const file = failedFileName(scope);
   const maxBytes = statedLimitBytes(scope);
-  return (file || maxBytes) ? { file, maxBytes } : null;
+  return file || maxBytes ? { file, maxBytes } : null;
 }
 
 /**
@@ -424,7 +483,9 @@ function decidingRawLine(maskedText: unknown, rawText: unknown, sig: RegExp) {
   return null;
 }
 
-function haystack(stdout: unknown, stderr: unknown) { return String(stdout == null ? '' : stdout) + '\n' + String(stderr == null ? '' : stderr); }
+function haystack(stdout: unknown, stderr: unknown) {
+  return String(stdout == null ? '' : stdout) + '\n' + String(stderr == null ? '' : stderr);
+}
 
 /*
  * A NOTE ON WHAT IS DELIBERATELY *NOT* DONE HERE, because it was tried and it was wrong.
@@ -473,13 +534,23 @@ function readings(stdout: unknown, stderr: unknown, records: unknown) {
   // Flattened again here, defensively. A message is anchored at its START by the signatures above, and that
   // only means what it should while one message is one line. The parser guarantees that; this module is
   // where the guarantee is DEPENDED on, so a record that arrived by any other route is made to honour it too.
-  const recs: LogRecord[] = (Array.isArray(records) ? (records as LogRecord[]).filter((r) => r && typeof r.msg === 'string') : [])
-    .map((r) => (/[\r\n\u2028\u2029\u0085]/.test(r.msg) ? { ...r, msg: r.msg.replace(/[\r\n\u2028\u2029\u0085]/g, ' ') } : r));
+  const recs: LogRecord[] = (
+    Array.isArray(records)
+      ? (records as LogRecord[]).filter((r) => r && typeof r.msg === 'string')
+      : []
+  ).map((r) =>
+    /[\r\n\u2028\u2029\u0085]/.test(r.msg)
+      ? { ...r, msg: r.msg.replace(/[\r\n\u2028\u2029\u0085]/g, ' ') }
+      : r,
+  );
   const verdictRecs = recs.filter(isVerdictLevel).map(cutToItsOpener);
   const rawText = haystack(stdout, stderr);
   const textPart = maskFileNames(rawText);
   const join = (lines: string[]) => (lines.length ? `${lines.join('\n')}\n${textPart}` : textPart);
-  const reading = (list: LogRecord[]) => ({ lines: join(list.map(recordLine)), messages: list.map((r) => r.msg).join('\n') });
+  const reading = (list: LogRecord[]) => ({
+    lines: join(list.map(recordLine)),
+    messages: list.map((r) => r.msg).join('\n'),
+  });
   return {
     recs,
     verdictRecs,
@@ -544,7 +615,13 @@ function classifyConnectionFailure(stdout: unknown, stderr: unknown, records: un
  *   `detail` rides only on the file-level outcomes, and only ever carries the bounded pair outcomeDetail
  *   produces (a checked base file name, a stated maximum in bytes) — never a fragment of the raw output.
  */
-function classifyBisyncOutcome(o: { stdout?: unknown; stderr?: unknown; records?: unknown; code: number | null; resync?: boolean }): BisyncOutcome {
+function classifyBisyncOutcome(o: {
+  stdout?: unknown;
+  stderr?: unknown;
+  records?: unknown;
+  code: number | null;
+  resync?: boolean;
+}): BisyncOutcome {
   // The readings of one run (see `readings`): the structured records the tool logged, and whatever it wrote
   // that was not structured. `v.rawText` still carries the names verbatim, because naming the file to the
   // person is exactly what the detail extraction is for.
@@ -559,7 +636,10 @@ function classifyBisyncOutcome(o: { stdout?: unknown; stderr?: unknown; records?
     if (rec) {
       const file = showableFileName(rec.object);
       const maxBytes = statedLimitBytes(rec.msg);
-      return { detail: (file || maxBytes) ? { file, maxBytes } : null, failedPath: safeRelPath(rec.object) };
+      return {
+        detail: file || maxBytes ? { file, maxBytes } : null,
+        failedPath: safeRelPath(rec.object),
+      };
     }
     const line = decidingRawLine(text, rawText, SIG[name]) || rawText;
     return { detail: outcomeDetail(line), failedPath: failedRelPath(line) };
@@ -567,8 +647,9 @@ function classifyBisyncOutcome(o: { stdout?: unknown; stderr?: unknown; records?
   // What bisync said about the BASELINE, decided independently of which cause wins the result below. A file
   // the server refused is the honest cause of the run, but bisync may ALSO have aborted and owed a resync;
   // naming the real cause must never quietly drop that latch.
-  const owesResync = fires('needsResync', v) || fires('excessiveDelete', v) || fires('allChanged', v);
-  const baseline = () => (owesResync ? true : (o.code === 0 ? false : null));
+  const owesResync =
+    fires('needsResync', v) || fires('excessiveDelete', v) || fires('allChanged', v);
+  const baseline = () => (owesResync ? true : o.code === 0 ? false : null);
   // What a CONNECTION verdict must carry through instead of a flat `null`. A data-safety abort — a >50% delete,
   // or every file on one side reading as changed — latches the vault until a person deliberately repairs it, and
   // no connection phrase in the same output may take the result and drop that latch with it.
@@ -580,7 +661,8 @@ function classifyBisyncOutcome(o: { stdout?: unknown; stderr?: unknown; records?
   // classifies as needs-resync on its own, which latches honestly.
   // Only on a FAILED run: a run that exited green established its own baseline, and inventing a repair for it
   // would put a vault behind a manual Repair it never needed.
-  const safetyLatch = () => ((o.code !== 0 && (fires('excessiveDelete', v) || fires('allChanged', v))) ? true : null);
+  const safetyLatch = () =>
+    o.code !== 0 && (fires('excessiveDelete', v) || fires('allChanged', v)) ? true : null;
 
   // Most serious first: a changed server identity is the one signal that outranks even a data-safety abort —
   // it says the machine on the other end may not be the vault at all, and it must be the loud answer whatever
@@ -588,11 +670,18 @@ function classifyBisyncOutcome(o: { stdout?: unknown; stderr?: unknown; records?
   // mass delete keeps the repair that abort owes (see below: no verdict here may quietly drop that latch).
   // Where the output carries logged lines at all, the alarm must come from one of them (see the two signatures).
   const logged = new RegExp(LOG_LINE).test(v.runVoice.lines);
-  if (fires(logged ? 'hostKeyMismatchLogged' : 'hostKeyMismatch', v, v.runVoice)) return { result: RESULT.HOST_KEY_MISMATCH, resyncRequired: safetyLatch(), needsAttention: true };
-  if (fires('excessiveDelete', v)) return { result: RESULT.ABORT_EXCESSIVE_DELETE, resyncRequired: true, needsAttention: true };
+  if (fires(logged ? 'hostKeyMismatchLogged' : 'hostKeyMismatch', v, v.runVoice))
+    return {
+      result: RESULT.HOST_KEY_MISMATCH,
+      resyncRequired: safetyLatch(),
+      needsAttention: true,
+    };
+  if (fires('excessiveDelete', v))
+    return { result: RESULT.ABORT_EXCESSIVE_DELETE, resyncRequired: true, needsAttention: true };
   // A different safety abort than the delete cap — all files on one side read as changed. Must NOT be labelled as
   // a large DELETE (its own honest status); still a fail-closed abort requiring a deliberate resync.
-  if (fires('allChanged', v)) return { result: RESULT.ABORT_ALL_CHANGED, resyncRequired: true, needsAttention: true };
+  if (fires('allChanged', v))
+    return { result: RESULT.ABORT_ALL_CHANGED, resyncRequired: true, needsAttention: true };
 
   // A DOOR that refused the credential, refused the connection, or could not be reached at all, outranks
   // anything about a file. A connection dropping mid-transfer leaves both kinds of trace in one log, and reading
@@ -614,9 +703,12 @@ function classifyBisyncOutcome(o: { stdout?: unknown; stderr?: unknown; records?
   // belt-and-braces should that order ever be changed back. Where it genuinely does the work is the identity
   // check at the top, which must outrank even an abort to be the loud answer, and which without it would take
   // the verdict and drop the abort's repair with it.
-  if (o.code !== 0 && fires('authFailed', v)) return { result: RESULT.AUTH_FAILED, resyncRequired: safetyLatch(), needsAttention: true };
-  if (o.code !== 0 && fires('channelRefused', v)) return { result: RESULT.CHANNEL_REFUSED, resyncRequired: safetyLatch(), needsAttention: true };
-  if (o.code !== 0 && fires('connectFailed', v)) return { result: RESULT.CONNECT_FAILED, resyncRequired: safetyLatch(), needsAttention: true };
+  if (o.code !== 0 && fires('authFailed', v))
+    return { result: RESULT.AUTH_FAILED, resyncRequired: safetyLatch(), needsAttention: true };
+  if (o.code !== 0 && fires('channelRefused', v))
+    return { result: RESULT.CHANNEL_REFUSED, resyncRequired: safetyLatch(), needsAttention: true };
+  if (o.code !== 0 && fires('connectFailed', v))
+    return { result: RESULT.CONNECT_FAILED, resyncRequired: safetyLatch(), needsAttention: true };
 
   // A file the server would not take. Two orderings matter here.
   //
@@ -632,26 +724,78 @@ function classifyBisyncOutcome(o: { stdout?: unknown; stderr?: unknown; records?
   // Among themselves they run from the most specific thing the server said to the least: a size it stated, a
   // lack of room it stated, and last the case where it said nothing at all.
   if (o.code !== 0) {
-    if (fires('fileTooLarge', v)) return { result: RESULT.FILE_TOO_LARGE, resyncRequired: baseline(), needsAttention: true, ...decided('fileTooLarge') };
-    if (fires('serverNoSpace', v)) return { result: RESULT.SERVER_NO_SPACE, resyncRequired: baseline(), needsAttention: true, ...decided('serverNoSpace') };
-    if (fires('uploadNotStored', v)) return { result: RESULT.UPLOAD_NOT_STORED, resyncRequired: baseline(), needsAttention: true, ...decided('uploadNotStored') };
+    if (fires('fileTooLarge', v))
+      return {
+        result: RESULT.FILE_TOO_LARGE,
+        resyncRequired: baseline(),
+        needsAttention: true,
+        ...decided('fileTooLarge'),
+      };
+    if (fires('serverNoSpace', v))
+      return {
+        result: RESULT.SERVER_NO_SPACE,
+        resyncRequired: baseline(),
+        needsAttention: true,
+        ...decided('serverNoSpace'),
+      };
+    if (fires('uploadNotStored', v))
+      return {
+        result: RESULT.UPLOAD_NOT_STORED,
+        resyncRequired: baseline(),
+        needsAttention: true,
+        ...decided('uploadNotStored'),
+      };
   }
 
-  if (fires('needsResync', v)) return { result: RESULT.NEEDS_RESYNC, resyncRequired: true, needsAttention: true };
+  if (fires('needsResync', v))
+    return { result: RESULT.NEEDS_RESYNC, resyncRequired: true, needsAttention: true };
 
   if (o.code !== 0) {
     // A non-zero exit with no recognized safety signature: name path-too-long distinctly if that is the
     // cause, else a generic error. Neither changes the resync block (no new baseline was established).
-    if (fires('pathTooLong', v)) return { result: RESULT.PATH_TOO_LONG, resyncRequired: null, needsAttention: true, detail: decided('pathTooLong').detail };
+    if (fires('pathTooLong', v))
+      return {
+        result: RESULT.PATH_TOO_LONG,
+        resyncRequired: null,
+        needsAttention: true,
+        detail: decided('pathTooLong').detail,
+      };
     return { result: RESULT.ERROR, resyncRequired: null, needsAttention: true };
   }
 
   // code === 0: the run completed and established/refreshed the baseline (clears the resync block), but
   // it may still carry a non-green attention state that must not read as "clean".
-  if (fires('pathTooLong', v)) return { result: RESULT.PATH_TOO_LONG, resyncRequired: false, needsAttention: true, detail: decided('pathTooLong').detail };
-  if (fires('conflict', v, v.everything)) return { result: RESULT.CONFLICT_KEEP_BOTH, resyncRequired: false, needsAttention: true };
-  return { result: o.resync ? RESULT.RESYNC_OK : RESULT.OK, resyncRequired: false, needsAttention: false };
+  if (fires('pathTooLong', v))
+    return {
+      result: RESULT.PATH_TOO_LONG,
+      resyncRequired: false,
+      needsAttention: true,
+      detail: decided('pathTooLong').detail,
+    };
+  if (fires('conflict', v, v.everything))
+    return { result: RESULT.CONFLICT_KEEP_BOTH, resyncRequired: false, needsAttention: true };
+  return {
+    result: o.resync ? RESULT.RESYNC_OK : RESULT.OK,
+    resyncRequired: false,
+    needsAttention: false,
+  };
 }
 
 export type { OutcomeDetail, BisyncOutcome };
-export { classifyBisyncOutcome, maskFileNames, classifyConnectionFailure, outcomeDetail, failedFileName, failedRelPath, showableFileName, safeRelPath, readings, statedLimitBytes, RESULT, VAULT_FULL, HOST_KEY_UNVERIFIED, SIG, JSON_SIG };
+export {
+  classifyBisyncOutcome,
+  maskFileNames,
+  classifyConnectionFailure,
+  outcomeDetail,
+  failedFileName,
+  failedRelPath,
+  showableFileName,
+  safeRelPath,
+  readings,
+  statedLimitBytes,
+  RESULT,
+  VAULT_FULL,
+  HOST_KEY_UNVERIFIED,
+  SIG,
+  JSON_SIG,
+};

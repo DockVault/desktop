@@ -34,7 +34,8 @@ const { spawnSync } = require('node:child_process');
 if (process.platform === 'win32') {
   const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
   const tools = path.resolve((git.stdout || '').trim(), '..', '..', '..', 'usr', 'bin');
-  if (git.status === 0 && fs.existsSync(path.join(tools, 'bash.exe'))) process.env.PATH = `${tools}${path.delimiter}${process.env.PATH}`;
+  if (git.status === 0 && fs.existsSync(path.join(tools, 'bash.exe')))
+    process.env.PATH = `${tools}${path.delimiter}${process.env.PATH}`;
 }
 
 const root = path.resolve(__dirname, '..', '..', '..');
@@ -53,7 +54,10 @@ function blockAt(from, start) {
   const base = indentOf(from[start]);
   const out = [from[start]];
   for (let i = start + 1; i < from.length; i += 1) {
-    if (from[i].trim() === '') { out.push(from[i]); continue; }
+    if (from[i].trim() === '') {
+      out.push(from[i]);
+      continue;
+    }
     if (indentOf(from[i]) <= base) break;
     out.push(from[i]);
   }
@@ -113,8 +117,11 @@ function stepEnv(stepLines) {
 // something meaningless.
 function runStep(script, env, expressions = {}) {
   const found = new Set(script.match(/\$\{\{[^}]*\}\}/g) || []);
-  assert.deepEqual([...found].sort(), Object.keys(expressions).sort(),
-    'every workflow expression in this script is accounted for by the test');
+  assert.deepEqual(
+    [...found].sort(),
+    Object.keys(expressions).sort(),
+    'every workflow expression in this script is accounted for by the test',
+  );
   let text = script;
   for (const [expr, value] of Object.entries(expressions)) text = text.split(expr).join(value);
 
@@ -128,7 +135,10 @@ function runStep(script, env, expressions = {}) {
     for (const f of Object.values(files)) fs.writeFileSync(f, '');
     const file = path.join(dir, 'step.sh');
     fs.writeFileSync(file, text);
-    const r = spawnSync('bash', [file], { encoding: 'utf8', env: { PATH: process.env.PATH, ...files, ...env } });
+    const r = spawnSync('bash', [file], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ...files, ...env },
+    });
     assert.equal(r.error, undefined, 'bash is available to run the workflow script');
     const read = (f) => fs.readFileSync(f, 'utf8');
     return {
@@ -154,7 +164,11 @@ function dateVariable() {
   const assign = stampScript.match(/^\s*built=.*$/m);
   assert.ok(assign, 'the script assigns the date to `built`');
   const named = Object.keys(stampEnv).filter((k) => new RegExp(`\\$\\{?${k}\\b`).test(assign[0]));
-  assert.equal(named.length, 1, `exactly one of the step's environment values feeds \`built\`: ${assign[0].trim()}`);
+  assert.equal(
+    named.length,
+    1,
+    `exactly one of the step's environment values feeds \`built\`: ${assign[0].trim()}`,
+  );
   return named[0];
 }
 
@@ -171,26 +185,43 @@ const DATE_VAR = dateVariable();
 test('the date the installers are stamped with comes from something that really writes one', () => {
   const expr = stampEnv[DATE_VAR];
   const ref = expr.match(/^\$\{\{\s*needs\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}$/);
-  assert.ok(ref, `the date must come from another job's output, not a bare context property: got ${expr}`);
+  assert.ok(
+    ref,
+    `the date must come from another job's output, not a bare context property: got ${expr}`,
+  );
   const [, producerName, outputName] = ref;
 
   // The consuming job has to declare the dependency, or the output is empty at runtime.
-  assert.match(buildJob.join('\n'), new RegExp(`^\\s*needs: .*\\b${producerName}\\b`, 'm'),
-    `the build job declares needs: ${producerName}`);
+  assert.match(
+    buildJob.join('\n'),
+    new RegExp(`^\\s*needs: .*\\b${producerName}\\b`, 'm'),
+    `the build job declares needs: ${producerName}`,
+  );
 
   // That job has to publish the output, bound to a step of its own.
   const producer = job(producerName);
-  const declared = producer.join('\n').match(
-    new RegExp(`^\\s*${outputName}: \\$\\{\\{\\s*steps\\.([A-Za-z0-9_-]+)\\.outputs\\.([A-Za-z0-9_-]+)\\s*\\}\\}\\s*$`, 'm'));
-  assert.ok(declared, `job ${producerName} publishes an output ${outputName} from one of its steps`);
+  const declared = producer
+    .join('\n')
+    .match(
+      new RegExp(
+        `^\\s*${outputName}: \\$\\{\\{\\s*steps\\.([A-Za-z0-9_-]+)\\.outputs\\.([A-Za-z0-9_-]+)\\s*\\}\\}\\s*$`,
+        'm',
+      ),
+    );
+  assert.ok(
+    declared,
+    `job ${producerName} publishes an output ${outputName} from one of its steps`,
+  );
   const [, stepId, key] = declared;
 
   // ONE machine, not several. Everything else here proves the producer PRODUCES; this is the only thing
   // that proves it produces once. Give this job a matrix and you get three runners reading three clocks
   // and a job output merged from whichever finished last — the exact harm the constraint exists to
   // prevent, reintroduced at the one place nothing else looks.
-  assert.ok(!/^\s*strategy:/m.test(producer.join('\n')),
-    `job ${producerName} must be a single machine reading the clock once, not a matrix`);
+  assert.ok(
+    !/^\s*strategy:/m.test(producer.join('\n')),
+    `job ${producerName} must be a single machine reading the clock once, not a matrix`,
+  );
 
   const idAt = producer.findIndex((l) => new RegExp(`^\\s*id: ${stepId}\\s*$`).test(l));
   assert.notEqual(idAt, -1, `and a step with id ${stepId} exists`);
@@ -213,8 +244,15 @@ test('the date the installers are stamped with comes from something that really 
   // vacuous once: a comment was added to the producer step that quoted `date -u +%F` in prose, so the
   // regex matched the comment, and swapping the real call to a local-time `date +%F` kept it green. A
   // source-text assertion has to be aimed at the source that RUNS.
-  const producerCode = producerScript.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
-  assert.match(producerCode, /\bdate\s+-u\b/, 'the single clock read asks for UTC, not the runner local time');
+  const producerCode = producerScript
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('#'))
+    .join('\n');
+  assert.match(
+    producerCode,
+    /\bdate\s+-u\b/,
+    'the single clock read asks for UTC, not the runner local time',
+  );
 
   const opened = utcToday();
   const out = runStep(producerScript, {});
@@ -225,8 +263,10 @@ test('the date the installers are stamped with comes from something that really 
   // Separate claims, because "empty" is the one that actually shipped.
   assert.notEqual(wrote[1], '', 'what it writes is not the empty string');
   assert.match(wrote[1], /^\d{4}-\d{2}-\d{2}$/, 'and is shaped like a date');
-  assert.ok([opened, closed].includes(wrote[1]),
-    `and is TODAY in UTC, not merely date-shaped: got ${wrote[1]}, expected ${opened} or ${closed}`);
+  assert.ok(
+    [opened, closed].includes(wrote[1]),
+    `and is TODAY in UTC, not merely date-shaped: got ${wrote[1]}, expected ${opened} or ${closed}`,
+  );
 });
 
 // The producer's own refusal, run rather than read. A clock read that FAILS does not make the step fail
@@ -244,7 +284,11 @@ test('the producing step refuses when the clock cannot be read, rather than publ
   try {
     fs.writeFileSync(path.join(bin, 'date'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     const broken = runStep(script, { PATH: `${bin}${path.delimiter}${process.env.PATH}` });
-    assert.notEqual(broken.status, 0, 'a clock that cannot be read must stop the build, not pass an empty date on');
+    assert.notEqual(
+      broken.status,
+      0,
+      'a clock that cannot be read must stop the build, not pass an empty date on',
+    );
     assert.ok(!/^date=\s*$/m.test(broken.outputs), 'and must not publish an empty date');
   } finally {
     fs.rmSync(bin, { recursive: true, force: true });
@@ -263,7 +307,9 @@ test('one date for all three legs, so a run crossing midnight cannot ship two da
   // is being CALLED. A bare `$(date)` would slip through and is left to the guard, which refuses it for
   // not being a date at all.
   const legScripts = runScriptsIn(buildJob)
-    .split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('#'))
+    .join('\n');
   assert.ok(!/\bdate\s+[-+]/.test(legScripts), 'no leg reads a clock of its own, in any form');
   // The value reaching them is one job output, so the three cannot receive different text.
   assert.match(stampEnv[DATE_VAR], /^\$\{\{\s*needs\./);
@@ -307,22 +353,39 @@ test('the stamp step refuses a date that did not arrive, or arrived malformed', 
     // The step's own comment says the pattern is anchored over the WHOLE value to keep a newline out
     // of the $GITHUB_ENV writes, where one would define further variables. That is a claim about
     // behaviour, so it is asked rather than believed.
-    ['a second line that would define its own variable', '2026-09-09\nDOCKVAULT_BUILD_COMMIT=deadbee'],
+    [
+      'a second line that would define its own variable',
+      '2026-09-09\nDOCKVAULT_BUILD_COMMIT=deadbee',
+    ],
   ];
   for (const [what, value] of refused) {
     const r = asStamped(good({ [DATE_VAR]: value }));
     assert.notEqual(r.status, 0, `${what}: the build must refuse`);
-    assert.match(r.stdout, /::error::refusing to build: the build date is not a date/, `${what}: and say why`);
+    assert.match(
+      r.stdout,
+      /::error::refusing to build: the build date is not a date/,
+      `${what}: and say why`,
+    );
     assert.equal(r.exported.trim(), '', `${what}: and export nothing`);
   }
 });
 
 test('the stamp step refuses a commit that is not one, so no installer is named after nothing', () => {
-  const refused = [['empty', ''], ['a ref name', 'HEAD'], ['too short', '3d6bcc'], ['not hex', 'zzzzzzz'], ['a second line', `${FULL}\nEVIL=1`]];
+  const refused = [
+    ['empty', ''],
+    ['a ref name', 'HEAD'],
+    ['too short', '3d6bcc'],
+    ['not hex', 'zzzzzzz'],
+    ['a second line', `${FULL}\nEVIL=1`],
+  ];
   for (const [what, value] of refused) {
     const r = asStamped(good({ COMMIT: value }));
     assert.notEqual(r.status, 0, `${what}: the build must refuse`);
-    assert.match(r.stdout, /::error::refusing to build: the commit to stamp is not a commit id/, `${what}: and say why`);
+    assert.match(
+      r.stdout,
+      /::error::refusing to build: the commit to stamp is not a commit id/,
+      `${what}: and say why`,
+    );
     assert.equal(r.exported.trim(), '', `${what}: and export nothing`);
   }
 });
@@ -333,6 +396,10 @@ test('what the shell guard lets through is what the build configuration accepts'
   const { stampMetadata } = require('../../../built/main/core/build-stamp');
   for (const date of [GOOD_DATE, '2026-12-31', '2027-01-01']) {
     assert.equal(asStamped(good({ [DATE_VAR]: date })).status, 0, `${date}: the shell admits it`);
-    assert.equal(stampMetadata({ commit: FULL, date }).buildDate, date, `${date}: and the build keeps it`);
+    assert.equal(
+      stampMetadata({ commit: FULL, date }).buildDate,
+      date,
+      `${date}: and the build keeps it`,
+    );
   }
 });

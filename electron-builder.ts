@@ -34,8 +34,18 @@ const files = [
   // Only needed to compile the native module, which never happens here.
   '!node_modules/node-addon-api/**',
 ];
-const PREBUILDS = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64'];
-const forPlatform = (...keep) => files.concat(PREBUILDS.filter((p) => !keep.includes(p)).map((p) => `!${SQLITE}/prebuilds/${p}.node`));
+const PREBUILDS = [
+  'darwin-arm64',
+  'darwin-x64',
+  'linux-arm64',
+  'linux-x64',
+  'win32-arm64',
+  'win32-x64',
+];
+const forPlatform = (...keep) =>
+  files.concat(
+    PREBUILDS.filter((p) => !keep.includes(p)).map((p) => `!${SQLITE}/prebuilds/${p}.node`),
+  );
 
 // The sync helper (rclone) ships INSIDE the installer, next to the app archive as resources/rclone/:
 // the binary that scripts/fetch-rclone.mts downloaded and verified for this exact target (on Windows
@@ -68,7 +78,11 @@ const rcloneResources = (target, binary) => [
 // read back are then one rule, and cannot drift into a build that bakes in a value the app will refuse.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the stamp rules are read from the output of `npm run build`, which each dist script runs first
 const { stampMetadata } = require('./built/main/core/build-stamp');
-const stamp = () => stampMetadata({ commit: process.env.DOCKVAULT_BUILD_COMMIT, date: process.env.DOCKVAULT_BUILD_DATE });
+const stamp = () =>
+  stampMetadata({
+    commit: process.env.DOCKVAULT_BUILD_COMMIT,
+    date: process.env.DOCKVAULT_BUILD_DATE,
+  });
 
 module.exports = {
   appId: 'io.dockvault.desktop',
@@ -148,7 +162,10 @@ module.exports = {
     // only true because a portable run keeps its own data folder beside itself rather than opening
     // the installed app's (src/main/portable.js). Both targets pack the same app; only the wrapper
     // around it differs.
-    target: [{ target: 'nsis', arch: ['x64'] }, { target: 'portable', arch: ['x64'] }],
+    target: [
+      { target: 'nsis', arch: ['x64'] },
+      { target: 'portable', arch: ['x64'] },
+    ],
     artifactName: '${productName}-${version}-win-${arch}.${ext}',
     files: forPlatform('win32-x64'),
     extraResources: rcloneResources('win32-x64', 'rclone.exe'),
@@ -196,7 +213,10 @@ module.exports = {
     // package.json), so desktops associate the running window with its launcher entry.
     syncDesktopName: true,
     synopsis: 'Desktop client for DockVault, the self-hosted encrypted file vault',
-    target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }],
+    target: [
+      { target: 'AppImage', arch: ['x64'] },
+      { target: 'deb', arch: ['x64'] },
+    ],
     artifactName: '${productName}-${version}-linux-${arch}.${ext}',
     files: forPlatform('linux-x64'),
     extraResources: rcloneResources('linux-x64', 'rclone'),

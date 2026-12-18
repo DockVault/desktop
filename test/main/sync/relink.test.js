@@ -38,23 +38,37 @@ test('the same vault, the same folder: it resumes, and does not claim to reset a
   const folder = 'C:\\Users\\a\\Docs\\Photos';
   const v = classifyPick({ marker: marker(), vaultId: VAULT, folder, knownFolder: folder });
   assert.equal(v.kind, 'resume');
-  assert.equal(v.resetsBaseline, false, 'the prior listings are keyed by this same path, so they are found');
+  assert.equal(
+    v.resetsBaseline,
+    false,
+    'the prior listings are keyed by this same path, so they are found',
+  );
   assert.equal(v.keepsSyncId, true);
   assert.equal(v.takesOverMarker, false);
 
   const say = pickMessage(v, { vaultName: 'Photos' });
   assert.match(say.detail, /carry on from where that left off/);
-  assert.doesNotMatch(say.title, /resetting/i, 'this case must not say the baseline is reset — it is not');
+  assert.doesNotMatch(
+    say.title,
+    /resetting/i,
+    'this case must not say the baseline is reset — it is not',
+  );
   assert.match(say.detail, /nothing is deleted/i);
 });
 
 test('the same vault from a different place: it says the baseline is being reset', () => {
   const v = classifyPick({
-    marker: marker(), vaultId: VAULT,
-    folder: 'D:\\Moved\\Photos', knownFolder: 'C:\\Users\\a\\Docs\\Photos',
+    marker: marker(),
+    vaultId: VAULT,
+    folder: 'D:\\Moved\\Photos',
+    knownFolder: 'C:\\Users\\a\\Docs\\Photos',
   });
   assert.equal(v.kind, 'moved');
-  assert.equal(v.resetsBaseline, true, 'no listing exists for this path pair, so the first run rebuilds one');
+  assert.equal(
+    v.resetsBaseline,
+    true,
+    'no listing exists for this path pair, so the first run rebuilds one',
+  );
   assert.equal(v.keepsSyncId, true, 'it is still the same folder identity');
   assert.equal(v.takesOverMarker, false);
 
@@ -62,19 +76,35 @@ test('the same vault from a different place: it says the baseline is being reset
   assert.match(say.title, /resetting the sync baseline/i, 'the exact thing the person is owed');
   // A reset baseline is not data loss and must not read as one.
   assert.match(say.detail, /nothing is deleted/i);
-  assert.match(say.detail, /takes longer/i, 'and it explains the long first run, which is the visible symptom');
+  assert.match(
+    say.detail,
+    /takes longer/i,
+    'and it explains the long first run, which is the visible symptom',
+  );
 });
 
 test("another vault's folder is never taken over silently, and the warning says what it costs", () => {
-  const v = classifyPick({ marker: marker({ vaultId: OTHER }), vaultId: VAULT, folder: 'C:\\Users\\a\\Shared' });
+  const v = classifyPick({
+    marker: marker({ vaultId: OTHER }),
+    vaultId: VAULT,
+    folder: 'C:\\Users\\a\\Shared',
+  });
   assert.equal(v.kind, 'other-vault');
   assert.equal(v.takesOverMarker, true);
   assert.equal(v.resetsBaseline, true);
-  assert.equal(v.otherVaultId, OTHER, 'the caller can name the other vault instead of quoting an id');
+  assert.equal(
+    v.otherVaultId,
+    OTHER,
+    'the caller can name the other vault instead of quoting an id',
+  );
 
   const named = pickMessage(v, { vaultName: 'Photos', otherVaultName: 'Invoices' });
   assert.match(named.title, /Invoices/);
-  assert.match(named.detail, /no longer recognise this folder/i, 'the real cost to the other vault is stated');
+  assert.match(
+    named.detail,
+    /no longer recognise this folder/i,
+    'the real cost to the other vault is stated',
+  );
   assert.match(named.detail, /nothing is deleted/i);
 
   // A vault that is no longer configured has no name to give, and the copy must not invent one.
@@ -84,7 +114,11 @@ test("another vault's folder is never taken over silently, and the warning says 
 });
 
 test('a marker that cannot be read is replaced, but never assumed to be ours', () => {
-  const v = classifyPick({ marker: { kind: 'unreadable' }, vaultId: VAULT, folder: 'C:\\Users\\a\\Docs' });
+  const v = classifyPick({
+    marker: { kind: 'unreadable' },
+    vaultId: VAULT,
+    folder: 'C:\\Users\\a\\Docs',
+  });
   assert.equal(v.kind, 'unreadable');
   assert.equal(v.keepsSyncId, false, 'an unreadable marker is not evidence of an identity to keep');
   assert.equal(v.resetsBaseline, true);
@@ -107,23 +141,44 @@ test('every message says plainly that nothing is deleted, and none of them shows
   for (const v of shapes) {
     const say = pickMessage(v, { vaultName: 'Photos' });
     assert.ok(say && say.title && say.detail, `${v.kind}: has something to say`);
-    assert.match(say.detail, /nothing is deleted|nothing is re-uploaded and nothing is deleted/i, `${v.kind}: reassures`);
-    assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}/i.test(`${say.title} ${say.detail}`), `${v.kind}: no raw id`);
+    assert.match(
+      say.detail,
+      /nothing is deleted|nothing is re-uploaded and nothing is deleted/i,
+      `${v.kind}: reassures`,
+    );
+    assert.ok(
+      !/[0-9a-f]{8}-[0-9a-f]{4}/i.test(`${say.title} ${say.detail}`),
+      `${v.kind}: no raw id`,
+    );
     seen += 1;
   }
   assert.equal(seen, 4, 'all four talking shapes were exercised');
 });
 
 test('the same folder spelled differently is still the same folder', () => {
-  assert.equal(samePath('C:\\Users\\a\\Docs', 'C:\\Users\\a\\Docs\\', true), true, 'a trailing separator');
-  assert.equal(samePath('C:\\Users\\a\\Docs', 'c:\\users\\a\\docs', true), true, 'case, where the platform ignores it');
+  assert.equal(
+    samePath('C:\\Users\\a\\Docs', 'C:\\Users\\a\\Docs\\', true),
+    true,
+    'a trailing separator',
+  );
+  assert.equal(
+    samePath('C:\\Users\\a\\Docs', 'c:\\users\\a\\docs', true),
+    true,
+    'case, where the platform ignores it',
+  );
   assert.equal(samePath('C:\\Users\\a\\Docs', 'C:\\Users\\a\\Other', true), false);
   assert.equal(samePath('/home/a/docs', '/home/a/docs/', false), true);
   // Case matters where the platform says it does.
   assert.equal(samePath('/home/a/Docs', '/home/a/docs', false), false);
-  for (const bad of [null, undefined, '', 42]) assert.equal(samePath(bad, 'C:\\a'), false, String(bad));
+  for (const bad of [null, undefined, '', 42])
+    assert.equal(samePath(bad, 'C:\\a'), false, String(bad));
 
   // And it is what decides resume-vs-reset, so a spelling difference must not cause a needless full compare.
-  const v = classifyPick({ marker: marker(), vaultId: VAULT, folder: 'C:\\Users\\a\\Docs\\', knownFolder: 'C:\\Users\\a\\Docs' });
+  const v = classifyPick({
+    marker: marker(),
+    vaultId: VAULT,
+    folder: 'C:\\Users\\a\\Docs\\',
+    knownFolder: 'C:\\Users\\a\\Docs',
+  });
   assert.equal(v.kind, 'resume', 'a trailing separator is not a move');
 });

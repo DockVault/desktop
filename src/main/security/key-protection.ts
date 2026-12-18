@@ -30,31 +30,48 @@ const MODE = { HARDWARE: 'B', SOFTWARE: 'A', NONE: 'C' } as const;
 
 /** `hwProbe` is a verified hardware-backing signal (a later phase); absent => Mode A. */
 function detectMode(
-  safeStorage: Pick<SafeStorageLike, 'isEncryptionAvailable' | 'getSelectedStorageBackend'> | null | undefined,
+  safeStorage:
+    Pick<SafeStorageLike, 'isEncryptionAvailable' | 'getSelectedStorageBackend'> | null | undefined,
   platform: string,
   hwProbe?: (() => boolean) | null,
 ): KeyMode {
-  if (!safeStorage || typeof safeStorage.isEncryptionAvailable !== 'function' || !safeStorage.isEncryptionAvailable()) {
+  if (
+    !safeStorage ||
+    typeof safeStorage.isEncryptionAvailable !== 'function' ||
+    !safeStorage.isEncryptionAvailable()
+  ) {
     return MODE.NONE; // no OS encryption available at all -> hard refuse
   }
   if (platform === 'linux') {
     // The one Linux backend that is not real encryption is 'basic_text'. Hardware backing is never
     // asserted on Linux, so any real secret-service backend is Mode A.
     let backend: string | null | undefined;
-    try { backend = safeStorage.getSelectedStorageBackend && safeStorage.getSelectedStorageBackend(); } catch { backend = null; }
+    try {
+      backend = safeStorage.getSelectedStorageBackend && safeStorage.getSelectedStorageBackend();
+    } catch {
+      backend = null;
+    }
     if (backend === 'basic_text') return MODE.NONE;
     return MODE.SOFTWARE;
   }
   // Windows / macOS: DPAPI / Keychain is at least software-backed. Claim hardware ONLY on a verified
   // positive probe — never over-claim a protection the app cannot confirm.
   let hw: boolean;
-  try { hw = typeof hwProbe === 'function' && hwProbe() === true; } catch { hw = false; }
+  try {
+    hw = typeof hwProbe === 'function' && hwProbe() === true;
+  } catch {
+    hw = false;
+  }
   return hw ? MODE.HARDWARE : MODE.SOFTWARE;
 }
 
 // A real OS secret store exists (Mode A or B): at-rest persistence and background zero-knowledge sync
 // are allowed. Mode C has none, so those are refused (the app still runs, memory-only).
-function hasSecureStore(mode: KeyMode | null): boolean { return mode === MODE.HARDWARE || mode === MODE.SOFTWARE; }
-function isHardwareBacked(mode: KeyMode): boolean { return mode === MODE.HARDWARE; }
+function hasSecureStore(mode: KeyMode | null): boolean {
+  return mode === MODE.HARDWARE || mode === MODE.SOFTWARE;
+}
+function isHardwareBacked(mode: KeyMode): boolean {
+  return mode === MODE.HARDWARE;
+}
 
 export { MODE, detectMode, hasSecureStore, isHardwareBacked };

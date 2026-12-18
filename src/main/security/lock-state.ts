@@ -85,22 +85,28 @@ class LockState {
     this.rendererTimeoutMs = t.rendererTimeoutMs || DEFAULTS.rendererTimeoutMs;
     this.daemonTimeoutMs = t.daemonTimeoutMs || DEFAULTS.daemonTimeoutMs;
     this.daemonAttempts = t.daemonAttempts || DEFAULTS.daemonAttempts;
-    this.unlocked = false;      // ZK-KEY-PRESENT gate — no ZK key until an unlock flow (a later phase) provides one.
-                                // STRICTLY SEPARATE from appLocked below: nothing on the Standard-sync path reads this,
-                                // and appLocked never implies it. Standard-tier sync does NOT use the ZK key.
-    this.appLocked = false;     // ACCOUNT-TIER gate for Standard-vault sync: false = the app is active (signed-in +
-                                // not idle/OS/manually-locked) so account-tier sync may run; true = paused by a lock.
-                                // Standard sync gates on this (isAccountUsable), NEVER on `unlocked`. Distinct booleans
-                                // by design: a lock sets it true (alongside the ZK purge); a resume clears it WITHOUT
-                                // ever touching `unlocked`.
+    this.unlocked = false; // ZK-KEY-PRESENT gate — no ZK key until an unlock flow (a later phase) provides one.
+    // STRICTLY SEPARATE from appLocked below: nothing on the Standard-sync path reads this,
+    // and appLocked never implies it. Standard-tier sync does NOT use the ZK key.
+    this.appLocked = false; // ACCOUNT-TIER gate for Standard-vault sync: false = the app is active (signed-in +
+    // not idle/OS/manually-locked) so account-tier sync may run; true = paused by a lock.
+    // Standard sync gates on this (isAccountUsable), NEVER on `unlocked`. Distinct booleans
+    // by design: a lock sets it true (alongside the ZK purge); a resume clears it WITHOUT
+    // ever touching `unlocked`.
     this.lastReason = null;
-    this.locking = false;       // a lock() transaction is in flight
+    this.locking = false; // a lock() transaction is in flight
   }
 
-  isUnlocked(): boolean { return this.unlocked; }
+  isUnlocked(): boolean {
+    return this.unlocked;
+  }
 
   /** Called by the unlock flow (a later phase) once a ZK key is present. */
-  markUnlocked(): void { this.unlocked = true; this.lastReason = null; this.onChange('unlocked'); }
+  markUnlocked(): void {
+    this.unlocked = true;
+    this.lastReason = null;
+    this.onChange('unlocked');
+  }
 
   /**
    * The ACCOUNT-TIER gate Standard-vault sync dispatch + the credProvider read: true when the app is active for
@@ -108,7 +114,9 @@ class LockState {
    * (the ZK key), because Standard sync authenticates with the account session + the daemon-held DB key and never the
    * ZK key — so gating it on the ZK unlock would keep it dead for an account/Standard user forever.
    */
-  isAccountUsable(): boolean { return !this.appLocked; }
+  isAccountUsable(): boolean {
+    return !this.appLocked;
+  }
 
   /**
    * The reverse edge for the account tier: re-enable account-tier sync after a lock (an OS resume/unlock-screen, or a
@@ -117,7 +125,10 @@ class LockState {
    * DISTINCT 'account-active' event (NEVER the ZK 'unlocked') so the status glance clears "locked" and a sync is
    * kicked — otherwise a silent flip would leave the tray reading "locked" until the next routine tick.
    */
-  resumeAccount(): void { this.appLocked = false; this.onChange('account-active', this.lastReason); }
+  resumeAccount(): void {
+    this.appLocked = false;
+    this.onChange('account-active', this.lastReason);
+  }
 
   /**
    * Atomic dual-key purge. Async: closes the unlocked gate immediately, then confirms the renderer
@@ -129,9 +140,9 @@ class LockState {
    */
   async lock(reason?: string): Promise<boolean> {
     this.lastReason = reason || 'manual';
-    this.unlocked = false;          // gate closes now: no crypto op may use the ZK key once lock begins
-    this.appLocked = true;          // account-tier: pause Standard-vault sync (dispatch refuses; the cred is dropped
-                                    // by the existing onChange('locked') -> clearSftpCred hygiene). Cleared by resumeAccount().
+    this.unlocked = false; // gate closes now: no crypto op may use the ZK key once lock begins
+    this.appLocked = true; // account-tier: pause Standard-vault sync (dispatch refuses; the cred is dropped
+    // by the existing onChange('locked') -> clearSftpCred hygiene). Cleared by resumeAccount().
     this.locking = true;
     this.onChange('locking', this.lastReason); // honest transitional state; never "safe" mid-purge
 
@@ -140,7 +151,7 @@ class LockState {
 
     this.locking = false;
     if (rendererOk && daemonOk) {
-      this.onChange('locked', this.lastReason);   // "safe" ONLY after BOTH purges confirmed
+      this.onChange('locked', this.lastReason); // "safe" ONLY after BOTH purges confirmed
       return true;
     }
     // Fail-closed: at least one purge could not be confirmed — surface the error, never report "safe".
@@ -154,17 +165,20 @@ class LockState {
   // P1 nor destroy the window.
   private async _purgeRenderer(): Promise<boolean> {
     const win = this.getWindow && this.getWindow();
-    if (!win || win.isDestroyed()) return true;   // tray case: already destroyed = hard-purged (P2)
+    if (!win || win.isDestroyed()) return true; // tray case: already destroyed = hard-purged (P2)
     try {
-      await this._withTimeout(win.webContents.executeJavaScript(RENDERER_PURGE_JS, true), this.rendererTimeoutMs);
-      return true;                                 // P1 confirmed: the purge JS ran (references nulled)
+      await this._withTimeout(
+        win.webContents.executeJavaScript(RENDERER_PURGE_JS, true),
+        this.rendererTimeoutMs,
+      );
+      return true; // P1 confirmed: the purge JS ran (references nulled)
     } catch {
       // Cannot confirm P1 -> fail-closed escalation to P2: destroy the renderer (hard purge).
       try {
         if (!win.isDestroyed() && typeof win.destroy === 'function') win.destroy();
         return true;
       } catch {
-        return false;                              // neither confirmed nor destroyed -> not clean
+        return false; // neither confirmed nor destroyed -> not clean
       }
     }
   }
@@ -176,7 +190,11 @@ class LockState {
     if (!daemon || typeof daemon.zkLock !== 'function') return true; // no daemon wired -> nothing to purge
     for (let attempt = 0; attempt < this.daemonAttempts; attempt += 1) {
       let ok: boolean;
-      try { ok = await daemon.zkLock(this.daemonTimeoutMs); } catch { ok = false; }
+      try {
+        ok = await daemon.zkLock(this.daemonTimeoutMs);
+      } catch {
+        ok = false;
+      }
       if (ok) return true;
     }
     return false;
@@ -188,13 +206,21 @@ class LockState {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('purge-timeout')), ms);
       Promise.resolve(promise).then(
-        (v) => { clearTimeout(timer); resolve(v); },
-        (e) => { clearTimeout(timer); reject(e); },
+        (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
       );
     });
   }
 
-  snapshot(): { unlocked: boolean; appLocked: boolean; reason: string | null } { return { unlocked: this.unlocked, appLocked: this.appLocked, reason: this.lastReason }; }
+  snapshot(): { unlocked: boolean; appLocked: boolean; reason: string | null } {
+    return { unlocked: this.unlocked, appLocked: this.appLocked, reason: this.lastReason };
+  }
 }
 
 export { LockState, RENDERER_PURGE_JS };

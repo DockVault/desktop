@@ -15,8 +15,17 @@
  */
 
 // Headers that must not be copied verbatim to the upstream request.
-const HOP_BY_HOP = new Set(['host', 'connection', 'keep-alive', 'proxy-authenticate',
-  'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
+const HOP_BY_HOP = new Set([
+  'host',
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+]);
 
 /** The slice of Electron's `net` the proxy calls. */
 export interface NetFetch {
@@ -35,13 +44,21 @@ function buildTargetUrl(requestUrl: string, serverOrigin: string): string {
  * @param {{fetch: Function}} netModule Electron's `net` (injectable for tests)
  * @returns {Promise<Response>}
  */
-async function proxyRequest(request: Request, serverOrigin: string, netModule: NetFetch): Promise<Response> {
+async function proxyRequest(
+  request: Request,
+  serverOrigin: string,
+  netModule: NetFetch,
+): Promise<Response> {
   const target = buildTargetUrl(request.url, serverOrigin);
 
   const headers = new Headers(request.headers);
   for (const h of HOP_BY_HOP) headers.delete(h);
 
-  const init: RequestInit & { duplex?: 'half' } = { method: request.method, headers, redirect: 'manual' };
+  const init: RequestInit & { duplex?: 'half' } = {
+    method: request.method,
+    headers,
+    redirect: 'manual',
+  };
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     init.body = request.body;
     init.duplex = 'half'; // required when streaming a request body

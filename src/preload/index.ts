@@ -26,22 +26,45 @@
  * answer. Only the shell's own wizard page, in its own window, passes the sender gate for these channels.
  */
 
-import { contextBridge, ipcRenderer as electronIpc, type IpcRenderer, type IpcRendererEvent } from 'electron';
+import {
+  contextBridge,
+  ipcRenderer as electronIpc,
+  type IpcRenderer,
+  type IpcRendererEvent,
+} from 'electron';
 import type { DockvaultApi, IpcEvents, IpcRequests, Unsubscribe } from './types';
 
 // Electron's own object, narrowed to the messages in ./types: a channel that is not listed there, or is sent
 // the wrong thing, does not compile.
 const ipcRenderer: Pick<IpcRenderer, 'on' | 'removeListener'> & {
-  invoke<C extends keyof IpcRequests>(channel: C, ...args: Parameters<IpcRequests[C]>): Promise<ReturnType<IpcRequests[C]>>;
+  invoke<C extends keyof IpcRequests>(
+    channel: C,
+    ...args: Parameters<IpcRequests[C]>
+  ): Promise<ReturnType<IpcRequests[C]>>;
 } = electronIpc;
 
 // Enumerated event channels the renderer may subscribe to (main -> renderer). No wildcard.
-const EVENT_CHANNELS: readonly (keyof IpcEvents)[] = Object.freeze(['deeplink', 'lockstate', 'syncstatus', 'wizard', 'manage']);
+const EVENT_CHANNELS: readonly (keyof IpcEvents)[] = Object.freeze([
+  'deeplink',
+  'lockstate',
+  'syncstatus',
+  'wizard',
+  'manage',
+]);
 
-function subscribe<E extends keyof IpcEvents>(channel: E, cb: (payload: IpcEvents[E]) => void): Unsubscribe {
+function subscribe<E extends keyof IpcEvents>(
+  channel: E,
+  cb: (payload: IpcEvents[E]) => void,
+): Unsubscribe {
   if (!EVENT_CHANNELS.includes(channel)) throw new Error('unknown event channel');
   if (typeof cb !== 'function') throw new Error('callback required');
-  const listener = (_event: IpcRendererEvent, payload: IpcEvents[E]) => { try { cb(payload); } catch { /* a renderer callback error is not ours to handle */ } };
+  const listener = (_event: IpcRendererEvent, payload: IpcEvents[E]) => {
+    try {
+      cb(payload);
+    } catch {
+      /* a renderer callback error is not ours to handle */
+    }
+  };
   ipcRenderer.on(`dockvault:evt:${channel}`, listener);
   return () => ipcRenderer.removeListener(`dockvault:evt:${channel}`, listener);
 }
@@ -77,14 +100,23 @@ const api: DockvaultApi = Object.freeze({
     // address for its host key (no other URL or port is ever contacted). Writes nothing. Returns
     // { api: { kind, host? }, sync: { kind }, sftp: { kind, host, port, fingerprint? }, proceed } — kinds
     // and hosts only, never an error, a key, or a credential.
-    check: (input, sftp) => ipcRenderer.invoke('dockvault:server.check', { input: String(input == null ? '' : input), sftp: String(sftp == null ? '' : sftp) }),
+    check: (input, sftp) =>
+      ipcRenderer.invoke('dockvault:server.check', {
+        input: String(input == null ? '' : input),
+        sftp: String(sftp == null ? '' : sftp),
+      }),
     // Hand the typed address and SFTP address to the main process, which verifies them again (it never
     // trusts the page's lights) and saves them only when both verified. The renderer never touches the
     // file. Returns the typed outcome { kind, origin?, host?, verify }; kind 'needs-confirm' means a saved
     // setting exists that could not be read and the person must confirm replacing it (replaceUnreadable:
     // true) before anything is written; 'not-verified' means the SFTP door did not check out. On
     // ok/degraded, main then loads the sign-in page from the new server; the page just shows "Connected".
-    connect: (input, sftp, options) => ipcRenderer.invoke('dockvault:server.connect', { input: String(input == null ? '' : input), sftp: String(sftp == null ? '' : sftp), replaceUnreadable: !!(options && options.replaceUnreadable) }),
+    connect: (input, sftp, options) =>
+      ipcRenderer.invoke('dockvault:server.connect', {
+        input: String(input == null ? '' : input),
+        sftp: String(sftp == null ? '' : sftp),
+        replaceUnreadable: !!(options && options.replaceUnreadable),
+      }),
   }),
   sync: Object.freeze<DockvaultApi['sync']>({
     // Read the current computed sync status on demand. Cred-free: { state, label, reason, vaults[],
@@ -120,7 +152,12 @@ const api: DockvaultApi = Object.freeze({
     // revoke-grant | revoke-computer | remove-computer | stop-sync | sync-now | relocate-folder. Main checks the ids' shape and
     // decides; the server is the authority. Resolves { ok, reason?, retryInSec? } (retryInSec rides with a sync-now turned
     // away for its cooldown or the server's refusal back-off).
-    act: (action: { kind?: unknown; deviceId?: unknown; vaultId?: unknown }) => ipcRenderer.invoke('dockvault:manage.act', { kind: String(action && action.kind), deviceId: action && action.deviceId != null ? String(action.deviceId) : undefined, vaultId: action && action.vaultId != null ? String(action.vaultId) : undefined }),
+    act: (action: { kind?: unknown; deviceId?: unknown; vaultId?: unknown }) =>
+      ipcRenderer.invoke('dockvault:manage.act', {
+        kind: String(action && action.kind),
+        deviceId: action && action.deviceId != null ? String(action.deviceId) : undefined,
+        vaultId: action && action.vaultId != null ? String(action.vaultId) : undefined,
+      }),
     // Open the sync setup wizard (the app's own window), and close this one.
     openSetup: () => ipcRenderer.invoke('dockvault:manage.open-setup'),
     // Open the dedicated sync-status window (main owns it; this only asks).
@@ -164,7 +201,8 @@ const api: DockvaultApi = Object.freeze({
     openServerSetup: () => ipcRenderer.invoke('dockvault:troubleshoot.open-server-setup'),
     // Point DockVault at a synced folder again, or stop syncing it — the same confirmed flow the tray
     // offers. The page names only a vault id a check gave it; main checks its shape and owns the flow.
-    relocateFolder: (vaultId) => ipcRenderer.invoke('dockvault:troubleshoot.relocate', { vaultId: String(vaultId) }),
+    relocateFolder: (vaultId) =>
+      ipcRenderer.invoke('dockvault:troubleshoot.relocate', { vaultId: String(vaultId) }),
     close: () => ipcRenderer.invoke('dockvault:troubleshoot.close'),
   }),
 });

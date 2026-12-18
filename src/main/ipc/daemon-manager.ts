@@ -14,7 +14,14 @@
 import { utilityProcess, safeStorage } from 'electron';
 import type { UtilityProcess } from 'electron';
 import path from 'node:path';
-import type { ChildMessage, ParentMessage, RunStateEntry, SafeDetail, SftpCredBundle, SyncRunSpec } from '../../daemon/protocol';
+import type {
+  ChildMessage,
+  ParentMessage,
+  RunStateEntry,
+  SafeDetail,
+  SftpCredBundle,
+  SyncRunSpec,
+} from '../../daemon/protocol';
 import * as stateDb from '../utils/state-db';
 
 /** The rclone this app ships with, or null when it has none. */
@@ -79,7 +86,9 @@ export interface DaemonEvents {
 }
 
 /** Authorises and mints one credential for a step of the run in flight. */
-export type CredProvider = (vault: string) => Promise<{ ok: boolean; reason?: string | null } | null | undefined>;
+export type CredProvider = (
+  vault: string,
+) => Promise<{ ok: boolean; reason?: string | null } | null | undefined>;
 
 interface Waiter<T> {
   resolve: (value: T) => void;
@@ -99,13 +108,21 @@ const CRASH_WINDOW_MS = 3 * 60 * 1000;
 const MAX_CRED_REQUESTS_PER_RUN = 512;
 
 // The progress fields, each re-coerced: a finite number or null; the per-file list to at most 8 integers 0..100.
-function progressFields(m: Partial<Extract<ChildMessage, { type: 'sync-progress' }>> | null | undefined) {
-  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  const list = Array.isArray(m && m.fileProgress) ? (m?.fileProgress ?? []).filter((x) => Number.isInteger(x) && x >= 0 && x <= 100).slice(0, 8) : [];
+function progressFields(
+  m: Partial<Extract<ChildMessage, { type: 'sync-progress' }>> | null | undefined,
+) {
+  const num = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? v : null;
+  const list = Array.isArray(m && m.fileProgress)
+    ? (m?.fileProgress ?? []).filter((x) => Number.isInteger(x) && x >= 0 && x <= 100).slice(0, 8)
+    : [];
   return {
-    files: num(m && m.files), filesTotal: num(m && m.filesTotal),
-    bytes: num(m && m.bytes), bytesTotal: num(m && m.bytesTotal),
-    percent: num(m && m.percent), transferring: num(m && m.transferring) || 0,
+    files: num(m && m.files),
+    filesTotal: num(m && m.filesTotal),
+    bytes: num(m && m.bytes),
+    bytesTotal: num(m && m.bytesTotal),
+    percent: num(m && m.percent),
+    transferring: num(m && m.transferring) || 0,
     fileProgress: list,
   };
 }
@@ -122,11 +139,14 @@ const RUN_DETAIL_MAX_BYTES = 1024 ** 5;
 function runDetail(raw: unknown): SafeDetail | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const d = raw as { [K in keyof SafeDetail]?: unknown };
-  const size = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= RUN_DETAIL_MAX_BYTES ? v : null);
+  const size = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= RUN_DETAIL_MAX_BYTES
+      ? v
+      : null;
   const file = typeof d.file === 'string' && RUN_DETAIL_NAME.test(d.file) ? d.file : null;
   const maxBytes = size(d.maxBytes);
   const bytes = size(d.bytes);
-  return (file || maxBytes || bytes) ? { file, maxBytes, bytes } : null;
+  return file || maxBytes || bytes ? { file, maxBytes, bytes } : null;
 }
 
 class DaemonManager {
@@ -159,7 +179,11 @@ class DaemonManager {
   private _credProvider: CredProvider | null;
   private _credRequestsThisRun: number;
 
-  constructor(userDataDir: string, rcloneConfig: RcloneConfig | null = null, opts: DaemonManagerOptions = {}) {
+  constructor(
+    userDataDir: string,
+    rcloneConfig: RcloneConfig | null = null,
+    opts: DaemonManagerOptions = {},
+  ) {
     this.dir = userDataDir;
     this.rcloneConfig = rcloneConfig; // { bin, version, sha256 } for standard-vault sync, or null
     this.child = null;
@@ -203,9 +227,14 @@ class DaemonManager {
    * the in-flight-vault, unlock and account checks and then mint+send (it returns { ok, reason }). The per-run
    * COUNT bound is enforced here, in main, independently of anything the helper says.
    */
-  setCredProvider(fn: CredProvider | null): void { this._credProvider = fn; }
+  setCredProvider(fn: CredProvider | null): void {
+    this._credProvider = fn;
+  }
 
-  start(): this { if (!this.child) this._spawn(); return this; }
+  start(): this {
+    if (!this.child) this._spawn();
+    return this;
+  }
 
   private _spawn(): void {
     this.status = 'starting';
@@ -217,13 +246,21 @@ class DaemonManager {
     // 'message' (an ack, a status, or a 'need-sftp-cred') route into the new child's pending maps — a phantom
     // resolve, or a phantom mint on the old child's behalf. A genuine event from the CURRENT child still runs
     // (its handle IS this.child).
-    child.on('message', (m: ChildMessage | null) => { if (this.child !== child) return; this._onMessage(m || ({} as ChildMessage)); });
-    child.on('exit', (code) => { if (this.child !== child) return; this._onExit(code); });
+    child.on('message', (m: ChildMessage | null) => {
+      if (this.child !== child) return;
+      this._onMessage(m || ({} as ChildMessage));
+    });
+    child.on('exit', (code) => {
+      if (this.child !== child) return;
+      this._onExit(code);
+    });
   }
 
   private _onMessage(m: ChildMessage): void {
     switch (m.type) {
-      case 'hello': this._sendInit(); break;
+      case 'hello':
+        this._sendInit();
+        break;
       case 'ready':
         this.status = m.encrypted ? 'ready' : 'ready-no-store';
         // A clean start breaks any crash loop: forget the recent-exit history and the backoff.
@@ -233,34 +270,82 @@ class DaemonManager {
         this._emit('ready', m);
         break;
       case 'pong': {
-        const r = this._pending.get(m.t); if (r) { this._pending.delete(m.t); r(true); }
+        const r = this._pending.get(m.t);
+        if (r) {
+          this._pending.delete(m.t);
+          r(true);
+        }
         break;
       }
       case 'zk-locked': {
         const e = this._lockPending.get(m.id);
-        if (e) { this._lockPending.delete(m.id); clearTimeout(e.timer); e.resolve(true); }
+        if (e) {
+          this._lockPending.delete(m.id);
+          clearTimeout(e.timer);
+          e.resolve(true);
+        }
         break;
       }
       case 'sync-status': {
         const e = this._statusPending.get(m.id);
-        if (e) { this._statusPending.delete(m.id); clearTimeout(e.timer); e.resolve({ ok: !!m.ok, version: m.version || null, sub: m.sub || null, installed: m.installed || null, pinned: m.pinned || null }); }
+        if (e) {
+          this._statusPending.delete(m.id);
+          clearTimeout(e.timer);
+          e.resolve({
+            ok: !!m.ok,
+            version: m.version || null,
+            sub: m.sub || null,
+            installed: m.installed || null,
+            pinned: m.pinned || null,
+          });
+        }
         break;
       }
       case 'sftp-cred-ack': {
         const e = this._credPending.get(m.id);
         // Carry the typed reason enum (`sub`) plus the non-secret version strings (installed/pinned, for the
         // "update the sync helper X→Y" remedy) — NEVER a free-text error (which could carry a host or path).
-        if (e) { this._credPending.delete(m.id); clearTimeout(e.timer); e.resolve({ ok: !!m.ok, sub: m.sub || null, installed: m.installed || null, pinned: m.pinned || null }); }
+        if (e) {
+          this._credPending.delete(m.id);
+          clearTimeout(e.timer);
+          e.resolve({
+            ok: !!m.ok,
+            sub: m.sub || null,
+            installed: m.installed || null,
+            pinned: m.pinned || null,
+          });
+        }
         break;
       }
       case 'sync-run-result': {
         const e = this._syncPending.get(m.id);
         if (e) {
-          this._syncPending.delete(m.id); clearTimeout(e.timer);
-          const tok = (v: unknown, re: RegExp): string | null => (typeof v === 'string' && re.test(v) ? v : null); // bounded bare tokens only — never a message or a path
+          this._syncPending.delete(m.id);
+          clearTimeout(e.timer);
+          const tok = (v: unknown, re: RegExp): string | null =>
+            typeof v === 'string' && re.test(v) ? v : null; // bounded bare tokens only — never a message or a path
           const diag: Pick<RunReply, 'errorName' | 'errorCode' | 'errorSub'> = {}; // a failed run's error class / platform code / typed sub — bounded bare tokens, only when present
-          for (const [k, re] of [['errorName', /^[A-Za-z]{1,40}$/], ['errorCode', /^[A-Z][A-Z0-9_]{1,31}$/], ['errorSub', /^[a-z-]{1,40}$/]] as const) { const v = tok(m[k], re); if (v) diag[k] = v; }
-          e.resolve({ ok: !!m.ok, ran: !!m.ran, result: m.result || null, reason: m.reason || null, resyncRequired: !!m.resyncRequired, needsAttention: !!m.needsAttention, code: typeof m.code === 'number' ? m.code : null, preserved: typeof m.preserved === 'number' ? m.preserved : null, refused: m.refused || null, detail: runDetail(m.detail), ...diag });
+          for (const [k, re] of [
+            ['errorName', /^[A-Za-z]{1,40}$/],
+            ['errorCode', /^[A-Z][A-Z0-9_]{1,31}$/],
+            ['errorSub', /^[a-z-]{1,40}$/],
+          ] as const) {
+            const v = tok(m[k], re);
+            if (v) diag[k] = v;
+          }
+          e.resolve({
+            ok: !!m.ok,
+            ran: !!m.ran,
+            result: m.result || null,
+            reason: m.reason || null,
+            resyncRequired: !!m.resyncRequired,
+            needsAttention: !!m.needsAttention,
+            code: typeof m.code === 'number' ? m.code : null,
+            preserved: typeof m.preserved === 'number' ? m.preserved : null,
+            refused: m.refused || null,
+            detail: runDetail(m.detail),
+            ...diag,
+          });
         }
         break;
       }
@@ -268,22 +353,35 @@ class DaemonManager {
       // percentages) for a vault. Emitted as an event for the status hub. It is not a reply (no id) and carries no
       // path — every field is re-coerced here so nothing but a number, null, or a short list of integers can pass
       // on, whatever the helper sent.
-      case 'sync-progress': this._emit('sync-progress', { vault: m.vault, ...progressFields(m) }); break;
+      case 'sync-progress':
+        this._emit('sync-progress', { vault: m.vault, ...progressFields(m) });
+        break;
       // The helper asks main to mint+send a fresh single-use credential for the CURRENT resync's next process.
-      case 'need-sftp-cred': void this._onNeedSftpCred(m); break;
+      case 'need-sftp-cred':
+        void this._onNeedSftpCred(m);
+        break;
       case 'run-state-result': {
         const e = this._runStatePending.get(m.id);
-        if (e) { this._runStatePending.delete(m.id); clearTimeout(e.timer); e.resolve({ ok: true, states: (m.states && typeof m.states === 'object') ? m.states : {} }); }
+        if (e) {
+          this._runStatePending.delete(m.id);
+          clearTimeout(e.timer);
+          e.resolve({ ok: true, states: m.states && typeof m.states === 'object' ? m.states : {} });
+        }
         break;
       }
       case 'error':
         // Surface the FACT of a daemon-side error for diagnosis — the op only, never the message (which can
         // carry a path or host). Init failures no longer arrive here (they come back as a typed ready reply);
         // this catches the rest so none is silently dropped.
-        try { console.error('[sync] daemon error op=' + ((m && m.op) || 'unknown')); } catch { /* ignore */ }
+        try {
+          console.error('[sync] daemon error op=' + ((m && m.op) || 'unknown'));
+        } catch {
+          /* ignore */
+        }
         this._emit('error', m);
         break;
-      default: break;
+      default:
+        break;
     }
   }
 
@@ -292,8 +390,9 @@ class DaemonManager {
   private _sendInit(): void {
     let dbk: Buffer | null = null;
     let keyReason: string | null = null; // a bounded reason when a wrapped key exists but could not be unwrapped
-    try { dbk = stateDb.loadOrMintDBK(safeStorage, this.dir); }
-    catch (e) {
+    try {
+      dbk = stateDb.loadOrMintDBK(safeStorage, this.dir);
+    } catch (e) {
       // A wrapped key exists on disk but did not unwrap (a transient keychain error, or a corrupt/rotated
       // key). loadOrMintDBK deliberately did NOT overwrite it — the existing database is intact but locked.
       // Start the daemon WITHOUT a key and carry the typed reason so it reports an honest, non-retrying
@@ -301,8 +400,15 @@ class DaemonManager {
       keyReason = (e as { reason?: string } | null)?.reason || 'db-key-unreadable';
     }
     const view = dbk ? new Uint8Array(dbk) : null;
-    try { this.child?.postMessage({ type: 'init', dir: this.dir, dbk: view, keyReason, rclone: this.rcloneConfig } satisfies ParentMessage); }
-    finally {
+    try {
+      this.child?.postMessage({
+        type: 'init',
+        dir: this.dir,
+        dbk: view,
+        keyReason,
+        rclone: this.rcloneConfig,
+      } satisfies ParentMessage);
+    } finally {
       if (dbk) dbk.fill(0);
       if (view) view.fill(0);
     }
@@ -316,22 +422,40 @@ class DaemonManager {
   private _drainPending(): void {
     for (const r of this._pending.values()) r(false);
     this._pending.clear();
-    for (const e of this._lockPending.values()) { clearTimeout(e.timer); e.resolve(true); }
+    for (const e of this._lockPending.values()) {
+      clearTimeout(e.timer);
+      e.resolve(true);
+    }
     this._lockPending.clear();
-    for (const e of this._statusPending.values()) { clearTimeout(e.timer); e.resolve({ ok: false, version: null, reason: 'daemon-exited' }); }
+    for (const e of this._statusPending.values()) {
+      clearTimeout(e.timer);
+      e.resolve({ ok: false, version: null, reason: 'daemon-exited' });
+    }
     this._statusPending.clear();
-    for (const e of this._credPending.values()) { clearTimeout(e.timer); e.resolve({ ok: false, reason: 'daemon-exited' }); }
+    for (const e of this._credPending.values()) {
+      clearTimeout(e.timer);
+      e.resolve({ ok: false, reason: 'daemon-exited' });
+    }
     this._credPending.clear();
-    for (const e of this._syncPending.values()) { clearTimeout(e.timer); e.resolve({ ok: false, ran: false, reason: 'daemon-exited' }); }
+    for (const e of this._syncPending.values()) {
+      clearTimeout(e.timer);
+      e.resolve({ ok: false, ran: false, reason: 'daemon-exited' });
+    }
     this._syncPending.clear();
-    for (const e of this._runStatePending.values()) { clearTimeout(e.timer); e.resolve({ ok: false }); }
+    for (const e of this._runStatePending.values()) {
+      clearTimeout(e.timer);
+      e.resolve({ ok: false });
+    }
     this._runStatePending.clear();
   }
 
   private _onExit(code: number): void {
     this.child = null;
     this._drainPending();
-    if (this.stopping) { this.status = 'stopped'; return; }
+    if (this.stopping) {
+      this.status = 'stopped';
+      return;
+    }
     // Record this exit and keep only those inside the window. Once too many land in the window the
     // ceiling is hit: stop restarting, latch the stuck state, and surface it — never a silent storm.
     const now = this._now();
@@ -347,7 +471,9 @@ class DaemonManager {
     const backoff = Math.min(MAX_BACKOFF_MS, 500 * 2 ** this.restarts);
     this.restarts += 1;
     this._emit('exit', { code, backoff });
-    this._restartTimer = setTimeout(() => { if (!this.stopping) this._spawn(); }, backoff);
+    this._restartTimer = setTimeout(() => {
+      if (!this.stopping) this._spawn();
+    }, backoff);
     if (this._restartTimer.unref) this._restartTimer.unref();
   }
 
@@ -370,12 +496,21 @@ class DaemonManager {
     // daemon or route a stray 'need-sftp-cred' into the new one.
     this.stopping = true;
     this._drainPending();
-    if (old) { try { old.kill(); } catch { /* ignore */ } }
+    if (old) {
+      try {
+        old.kill();
+      } catch {
+        /* ignore */
+      }
+    }
     this.stopping = false;
     this.crashLoopLatched = false;
     this.restarts = 0;
     this._restartTimes = [];
-    if (this._restartTimer) { clearTimeout(this._restartTimer); this._restartTimer = null; }
+    if (this._restartTimer) {
+      clearTimeout(this._restartTimer);
+      this._restartTimer = null;
+    }
     this._emit('resume', {});
     this._spawn(); // exactly one fresh helper — its handle becomes this.child, so the old one's late events drop
     return true;
@@ -387,8 +522,15 @@ class DaemonManager {
       if (!this.child) return resolve(false);
       const t = ++this._pingSeq;
       this._pending.set(t, resolve);
-      try { this.child.postMessage({ type: 'ping', t } satisfies ParentMessage); } catch { this._pending.delete(t); return resolve(false); }
-      const timer = setTimeout(() => { if (this._pending.delete(t)) resolve(false); }, timeoutMs);
+      try {
+        this.child.postMessage({ type: 'ping', t } satisfies ParentMessage);
+      } catch {
+        this._pending.delete(t);
+        return resolve(false);
+      }
+      const timer = setTimeout(() => {
+        if (this._pending.delete(t)) resolve(false);
+      }, timeoutMs);
       if (timer.unref) timer.unref();
     });
   }
@@ -406,10 +548,17 @@ class DaemonManager {
       const id = ++this._lockSeq;
       // The timeout stays ref'd for its bounded window: a lock purge is a foreground security
       // operation we actively wait on. It is cleared the instant an ack (or exit) settles the purge.
-      const timer = setTimeout(() => { if (this._lockPending.delete(id)) resolve(false); }, timeoutMs);
+      const timer = setTimeout(() => {
+        if (this._lockPending.delete(id)) resolve(false);
+      }, timeoutMs);
       this._lockPending.set(id, { resolve, timer });
-      try { this.child.postMessage({ type: 'zk-lock', id } satisfies ParentMessage); }
-      catch { this._lockPending.delete(id); clearTimeout(timer); return resolve(false); }
+      try {
+        this.child.postMessage({ type: 'zk-lock', id } satisfies ParentMessage);
+      } catch {
+        this._lockPending.delete(id);
+        clearTimeout(timer);
+        return resolve(false);
+      }
     });
   }
 
@@ -424,11 +573,19 @@ class DaemonManager {
     return new Promise((resolve) => {
       if (!this.child) return resolve({ ok: false, version: null, reason: 'no-daemon' });
       const id = ++this._statusSeq;
-      const timer = setTimeout(() => { if (this._statusPending.delete(id)) resolve({ ok: false, version: null, reason: 'timeout' }); }, timeoutMs);
+      const timer = setTimeout(() => {
+        if (this._statusPending.delete(id))
+          resolve({ ok: false, version: null, reason: 'timeout' });
+      }, timeoutMs);
       if (timer.unref) timer.unref();
       this._statusPending.set(id, { resolve, timer });
-      try { this.child.postMessage({ type: 'sync-status', id } satisfies ParentMessage); }
-      catch { this._statusPending.delete(id); clearTimeout(timer); return resolve({ ok: false, version: null, reason: 'send-failed' }); }
+      try {
+        this.child.postMessage({ type: 'sync-status', id } satisfies ParentMessage);
+      } catch {
+        this._statusPending.delete(id);
+        clearTimeout(timer);
+        return resolve({ ok: false, version: null, reason: 'send-failed' });
+      }
     });
   }
 
@@ -438,11 +595,21 @@ class DaemonManager {
    */
   forgetVault(vault: string): void {
     if (!this.child || typeof vault !== 'string' || !vault) return;
-    try { this.child.postMessage({ type: 'sync-forget', id: ++this._statusSeq, vault } satisfies ParentMessage); } catch { /* best-effort */ }
+    try {
+      this.child.postMessage({
+        type: 'sync-forget',
+        id: ++this._statusSeq,
+        vault,
+      } satisfies ParentMessage);
+    } catch {
+      /* best-effort */
+    }
   }
 
   /** The current child epoch — bumped on every spawn; a credential is bound to the epoch it was minted for. */
-  currentEpoch(): number { return this._epoch; }
+  currentEpoch(): number {
+    return this._epoch;
+  }
 
   /**
    * Hand the daemon a per-run scoped SFTP credential bundle over the PRIVATE parent<->child channel
@@ -452,7 +619,11 @@ class DaemonManager {
    * the child was replaced since the credential was minted for it (boundEpoch mismatch -> 'daemon-exited'). A
    * helper-answered prepare failure carries a typed `sub`; a transport/binding failure carries a bounded `reason`.
    */
-  sendSftpCred(bundle: SftpCredBundle, timeoutMs = 12000, boundEpoch: number | null = null): Promise<CredReply> {
+  sendSftpCred(
+    bundle: SftpCredBundle,
+    timeoutMs = 12000,
+    boundEpoch: number | null = null,
+  ): Promise<CredReply> {
     return new Promise((resolve) => {
       // A credential is bound to the child epoch it was minted for. If a restart replaced that child (this._epoch
       // moved on) before we could deliver, DO NOT hand the NEW child a credential minted for the OLD one: zeroize
@@ -463,11 +634,18 @@ class DaemonManager {
       }
       if (!this.child) return resolve({ ok: false, reason: 'no-daemon' });
       const id = ++this._credSeq;
-      const timer = setTimeout(() => { if (this._credPending.delete(id)) resolve({ ok: false, reason: 'timeout' }); }, timeoutMs);
+      const timer = setTimeout(() => {
+        if (this._credPending.delete(id)) resolve({ ok: false, reason: 'timeout' });
+      }, timeoutMs);
       if (timer.unref) timer.unref();
       this._credPending.set(id, { resolve, timer });
-      try { this.child.postMessage({ type: 'sftp-cred', id, bundle } satisfies ParentMessage); }
-      catch { this._credPending.delete(id); clearTimeout(timer); return resolve({ ok: false, reason: 'send-failed' }); }
+      try {
+        this.child.postMessage({ type: 'sftp-cred', id, bundle } satisfies ParentMessage);
+      } catch {
+        this._credPending.delete(id);
+        clearTimeout(timer);
+        return resolve({ ok: false, reason: 'send-failed' });
+      }
     });
   }
 
@@ -480,11 +658,18 @@ class DaemonManager {
     return new Promise((resolve) => {
       if (!this.child) return resolve({ ok: true }); // no daemon => nothing is held; the clear is vacuously done
       const id = ++this._credSeq;
-      const timer = setTimeout(() => { if (this._credPending.delete(id)) resolve({ ok: false, reason: 'timeout' }); }, timeoutMs);
+      const timer = setTimeout(() => {
+        if (this._credPending.delete(id)) resolve({ ok: false, reason: 'timeout' });
+      }, timeoutMs);
       if (timer.unref) timer.unref();
       this._credPending.set(id, { resolve, timer });
-      try { this.child.postMessage({ type: 'sftp-cred-clear', id } satisfies ParentMessage); }
-      catch { this._credPending.delete(id); clearTimeout(timer); return resolve({ ok: false, reason: 'send-failed' }); }
+      try {
+        this.child.postMessage({ type: 'sftp-cred-clear', id } satisfies ParentMessage);
+      } catch {
+        this._credPending.delete(id);
+        clearTimeout(timer);
+        return resolve({ ok: false, reason: 'send-failed' });
+      }
     });
   }
 
@@ -507,11 +692,18 @@ class DaemonManager {
       // the supervisor's crash-loop/restart never fires and syncStatus may still answer green). It must ESCALATE,
       // never collapse into the calm keep-last-state skip — so it stays on the error lane (an `error`, not a
       // transport `reason`). The daemon-GONE cases (no-daemon / daemon-exited / send-failed) self-recover and skip.
-      const timer = setTimeout(() => { if (this._syncPending.delete(id)) resolve({ ok: false, ran: false, error: 'timeout' }); }, timeoutMs);
+      const timer = setTimeout(() => {
+        if (this._syncPending.delete(id)) resolve({ ok: false, ran: false, error: 'timeout' });
+      }, timeoutMs);
       if (timer.unref) timer.unref();
       this._syncPending.set(id, { resolve, timer });
-      try { this.child.postMessage({ type: 'sync-run', id, spec } satisfies ParentMessage); }
-      catch { this._syncPending.delete(id); clearTimeout(timer); return resolve({ ok: false, ran: false, reason: 'send-failed' }); }
+      try {
+        this.child.postMessage({ type: 'sync-run', id, spec } satisfies ParentMessage);
+      } catch {
+        this._syncPending.delete(id);
+        clearTimeout(timer);
+        return resolve({ ok: false, ran: false, reason: 'send-failed' });
+      }
     });
   }
 
@@ -520,25 +712,49 @@ class DaemonManager {
   // injected provider re-checks that `vault` is the in-flight one and that the app is unlocked with a live
   // account before it mints. The reply carries NO credential — only { ok, reason }; the credential itself
   // travels on the existing sftp-cred -> sftp-cred-ack path, which the helper confirms arrived before it uses it.
-  private async _onNeedSftpCred(m: Extract<ChildMessage, { type: 'need-sftp-cred' }>): Promise<void> {
+  private async _onNeedSftpCred(
+    m: Extract<ChildMessage, { type: 'need-sftp-cred' }>,
+  ): Promise<void> {
     const epoch = this._epoch; // the REQUESTING child's epoch — the result (and the minted cred) are bound to it
     const id = m && m.id;
     const vault = m && typeof m.vault === 'string' && m.vault ? m.vault : null;
     // Post the result ONLY while the requesting child is still current. After a restart the request belongs to a
     // child that is gone (its run was drained), so a late result must not reach the fresh child in its place.
-    const done = (ok: boolean, reason?: string | null): void => { if (this._epoch !== epoch) return; try { if (this.child) this.child.postMessage({ type: 'need-sftp-cred-result', id, ok: !!ok, reason: reason || null } satisfies ParentMessage); } catch { /* child gone */ } };
+    const done = (ok: boolean, reason?: string | null): void => {
+      if (this._epoch !== epoch) return;
+      try {
+        if (this.child)
+          this.child.postMessage({
+            type: 'need-sftp-cred-result',
+            id,
+            ok: !!ok,
+            reason: reason || null,
+          } satisfies ParentMessage);
+      } catch {
+        /* child gone */
+      }
+    };
     if (id == null || !vault) return done(false, 'bad-request');
     this._credRequestsThisRun += 1;
     if (this._credRequestsThisRun > MAX_CRED_REQUESTS_PER_RUN) return done(false, 'cap-exceeded');
     if (!this._credProvider) return done(false, 'no-provider');
     let r: Awaited<ReturnType<CredProvider>>;
-    try { r = await this._credProvider(vault); }
-    catch (err) {
+    try {
+      r = await this._credProvider(vault);
+    } catch (err) {
       const e = err as { name?: string; code?: unknown } | null;
       // The provider itself threw (a code error, not a mint/network failure). Do NOT swallow it as the
       // generic retryable 'mint-failed' — that hid a real bug behind an endless per-tick retry. Surface a
       // DISTINCT typed reason and note the error class only (leak-safe: class/code, never a message/path).
-      try { console.error('[sync] credential provider error:', (e && e.name) || 'Error', (e && e.code) || ''); } catch { /* ignore */ }
+      try {
+        console.error(
+          '[sync] credential provider error:',
+          (e && e.name) || 'Error',
+          (e && e.code) || '',
+        );
+      } catch {
+        /* ignore */
+      }
       r = { ok: false, reason: 'provider-error' };
     }
     return done(!!(r && r.ok), r && r.reason);
@@ -558,11 +774,22 @@ class DaemonManager {
     return new Promise((resolve) => {
       if (!this.child) return resolve({ ok: false });
       const id = ++this._runStateSeq;
-      const timer = setTimeout(() => { if (this._runStatePending.delete(id)) resolve({ ok: false }); }, timeoutMs);
+      const timer = setTimeout(() => {
+        if (this._runStatePending.delete(id)) resolve({ ok: false });
+      }, timeoutMs);
       if (timer.unref) timer.unref();
       this._runStatePending.set(id, { resolve, timer });
-      try { this.child.postMessage({ type: 'run-state', id, vaults: Array.isArray(vaults) ? vaults : [] } satisfies ParentMessage); }
-      catch { this._runStatePending.delete(id); clearTimeout(timer); return resolve({ ok: false }); }
+      try {
+        this.child.postMessage({
+          type: 'run-state',
+          id,
+          vaults: Array.isArray(vaults) ? vaults : [],
+        } satisfies ParentMessage);
+      } catch {
+        this._runStatePending.delete(id);
+        clearTimeout(timer);
+        return resolve({ ok: false });
+      }
     });
   }
 
@@ -570,15 +797,35 @@ class DaemonManager {
     this.stopping = true;
     if (this._restartTimer) clearTimeout(this._restartTimer);
     if (this.child) {
-      try { this.child.postMessage({ type: 'shutdown' } satisfies ParentMessage); } catch { /* ignore */ }
-      try { this.child.kill(); } catch { /* ignore */ }
+      try {
+        this.child.postMessage({ type: 'shutdown' } satisfies ParentMessage);
+      } catch {
+        /* ignore */
+      }
+      try {
+        this.child.kill();
+      } catch {
+        /* ignore */
+      }
       this.child = null;
     }
     this.status = 'stopped';
   }
 
-  on<K extends keyof DaemonEvents>(event: K, cb: (data: DaemonEvents[K]) => void): this { this._listeners.push([event, cb as (data: unknown) => void]); return this; }
-  private _emit<K extends keyof DaemonEvents>(event: K, data: DaemonEvents[K]): void { for (const [e, cb] of this._listeners) if (e === event) { try { cb(data); } catch { /* listener error is not ours */ } } }
+  on<K extends keyof DaemonEvents>(event: K, cb: (data: DaemonEvents[K]) => void): this {
+    this._listeners.push([event, cb as (data: unknown) => void]);
+    return this;
+  }
+  private _emit<K extends keyof DaemonEvents>(event: K, data: DaemonEvents[K]): void {
+    for (const [e, cb] of this._listeners)
+      if (e === event) {
+        try {
+          cb(data);
+        } catch {
+          /* listener error is not ours */
+        }
+      }
+  }
 }
 
 export { DaemonManager, DAEMON_ENTRY };

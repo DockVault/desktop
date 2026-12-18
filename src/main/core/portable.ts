@@ -113,7 +113,7 @@ const PORTABLE_APP_ENV = 'PORTABLE_EXECUTABLE_APP_FILENAME';
 // anyone looking at the folder. The wart, stated because it is the sort of thing that surprises someone
 // months later: this ties the data to the FILE NAME. Renaming the .exe starts it fresh, and renaming it back
 // finds the old data again. The fallback below already makes that same trade, and the alternative is the bug.
-const DATA_DIR_NAME = 'DockVault-data';   // only when the launcher did not name the executable
+const DATA_DIR_NAME = 'DockVault-data'; // only when the launcher did not name the executable
 function besideDirName(exeFile: unknown): string {
   const base = path.basename(String(exeFile || ''), '.exe').trim();
   return base ? `${base}-data` : DATA_DIR_NAME;
@@ -141,7 +141,11 @@ function canonical(p: unknown, fs: PortableFs): string | null {
   let cur = path.resolve(p);
   const tail: string[] = [];
   for (let i = 0; i < 64; i += 1) {
-    try { return path.join(fs.realpathSync.native(cur), ...tail.reverse()); } catch { /* keep walking up */ }
+    try {
+      return path.join(fs.realpathSync.native(cur), ...tail.reverse());
+    } catch {
+      /* keep walking up */
+    }
     const parent = path.dirname(cur);
     if (parent === cur) return path.resolve(p);
     tail.push(path.basename(cur));
@@ -151,16 +155,19 @@ function canonical(p: unknown, fs: PortableFs): string | null {
 }
 
 const sameDir = (a: unknown, b: unknown, fs: PortableFs): boolean => {
-  const ca = canonical(a, fs); const cb = canonical(b, fs);
+  const ca = canonical(a, fs);
+  const cb = canonical(b, fs);
   return !!ca && !!cb && ca.toLowerCase() === cb.toLowerCase();
 };
 
 // Is `child` the same directory as `parent`, or inside it? Compared on canonical paths, and on whole
 // segments so that `...\dockvault-desktop-other` is not read as being inside `...\dockvault-desktop`.
 function insideOrSame(child: unknown, parent: unknown, fs: PortableFs): boolean {
-  const c = canonical(child, fs); const p = canonical(parent, fs);
+  const c = canonical(child, fs);
+  const p = canonical(parent, fs);
   if (!c || !p) return false;
-  const cl = c.toLowerCase(); const pl = p.toLowerCase();
+  const cl = c.toLowerCase();
+  const pl = p.toLowerCase();
   if (cl === pl) return true;
   return cl.startsWith(pl.endsWith(path.sep) ? pl : pl + path.sep);
 }
@@ -239,7 +246,21 @@ function looksInstalled(runDir: string, fs: PortableFs): 'installed' | 'no' | 'u
  * @returns `why` names the check that
  *          failed, for a log line; a failure means "treat this as an ordinary run", never an error.
  */
-function portableLaunch({ env, fs, execPath, platform, appName, isPackaged = true }: { env: PortableEnv | undefined; fs: PortableFs; execPath: unknown; platform: string | undefined; appName: string | null | undefined; isPackaged?: boolean | undefined }): PortableLaunch {
+function portableLaunch({
+  env,
+  fs,
+  execPath,
+  platform,
+  appName,
+  isPackaged = true,
+}: {
+  env: PortableEnv | undefined;
+  fs: PortableFs;
+  execPath: unknown;
+  platform: string | undefined;
+  appName: string | null | undefined;
+  isPackaged?: boolean | undefined;
+}): PortableLaunch {
   const dir = str(env && env[PORTABLE_ENV]);
   if (dir === '') return { portable: false, exeDir: null, why: null }; // the ordinary case: not set
   const fail = (why: string): PortableLaunch => ({ portable: false, exeDir: null, why });
@@ -273,7 +294,8 @@ function portableLaunch({ env, fs, execPath, platform, appName, isPackaged = tru
   const runDir = typeof execPath === 'string' && execPath ? path.dirname(execPath) : '';
   if (!runDir) return fail('there is no way to tell where this program is running from');
   const installed = looksInstalled(runDir, fs);
-  if (installed === 'installed') return fail('this program is the installed app, not a portable copy');
+  if (installed === 'installed')
+    return fail('this program is the installed app, not a portable copy');
   if (installed === 'unknown') return fail('this program cannot see where it is running from');
 
   // Corroboration — REQUIRED, not optional, and that distinction is the whole point of this block.
@@ -293,9 +315,13 @@ function portableLaunch({ env, fs, execPath, platform, appName, isPackaged = tru
   }
   const file = str(env && env[PORTABLE_FILE_ENV]);
   if (file === '') return fail('the launcher did not name the executable that was run');
-  try { if (!fs.statSync(file).isFile()) return fail('the launcher executable is not a file'); }
-  catch { return fail('the launcher executable does not exist'); }
-  if (!sameDir(path.dirname(file), dir, fs)) return fail('the launcher executable is not in the directory it names');
+  try {
+    if (!fs.statSync(file).isFile()) return fail('the launcher executable is not a file');
+  } catch {
+    return fail('the launcher executable does not exist');
+  }
+  if (!sameDir(path.dirname(file), dir, fs))
+    return fail('the launcher executable is not in the directory it names');
   return { portable: true, exeDir: dir, why: null };
 }
 
@@ -328,7 +354,21 @@ function isRemote(dir: unknown): boolean {
   return false;
 }
 
-function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWrite = () => true }: { exeDir: string; exeFile?: unknown; installedDir: string; localAppData?: string | null | undefined; fs: PortableFs; canWrite?: (dir: string) => boolean }): DataDirDecision {
+function chooseDataDir({
+  exeDir,
+  exeFile,
+  installedDir,
+  localAppData,
+  fs,
+  canWrite = () => true,
+}: {
+  exeDir: string;
+  exeFile?: unknown;
+  installedDir: string;
+  localAppData?: string | null | undefined;
+  fs: PortableFs;
+  canWrite?: (dir: string) => boolean;
+}): DataDirDecision {
   // NAMED AFTER THE EXECUTABLE, not a fixed "DockVault-data", for the reason the fallback is: Electron keys
   // its single-instance lock on the data folder. Two portable builds downloaded into one Downloads folder —
   // the ordinary way of comparing two builds, and the use this feature exists for — would otherwise get the
@@ -339,24 +379,29 @@ function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWri
   // Not merely "is not the installed folder" — not INSIDE it either, and not a parent of it. An .exe run from
   // within the installed profile would otherwise nest its data where an uninstall's opt-in data removal would
   // take it with the rest.
-  const clear = (candidate: string): boolean => !!installedDir
-    && !insideOrSame(candidate, installedDir, fs)
-    && !insideOrSame(installedDir, candidate, fs);
+  const clear = (candidate: string): boolean =>
+    !!installedDir &&
+    !insideOrSame(candidate, installedDir, fs) &&
+    !insideOrSame(installedDir, candidate, fs);
   // AND NEVER INSIDE THE PROGRAM DIRECTORY, which is a different folder from the profile above and is
   // destroyed on a far commoner event. The uninstaller does `RMDir /r $INSTDIR` on every uninstall AND on
   // every in-place upgrade, unconditionally — where deleting the roaming profile is an unticked box the person
   // has to choose. So a portable copy sitting in the install directory would have its data taken by the next
   // routine upgrade, silently, with no one having asked for anything to be deleted.
   const inProgramDir = looksInstalled(exeDir, fs) === 'installed';
-  if (beside && !inProgramDir && clear(beside) && canWrite(beside)) return { dir: beside, where: 'beside-exe', refused: null };
-  const fallback = localAppData && !isRemote(localAppData)
-    ? path.join(localAppData, fallbackDirName(exeFile || exeDir, fs))
-    : null;
-  if (fallback && clear(fallback) && canWrite(fallback)) return { dir: fallback, where: 'fallback', refused: null };
+  if (beside && !inProgramDir && clear(beside) && canWrite(beside))
+    return { dir: beside, where: 'beside-exe', refused: null };
+  const fallback =
+    localAppData && !isRemote(localAppData)
+      ? path.join(localAppData, fallbackDirName(exeFile || exeDir, fs))
+      : null;
+  if (fallback && clear(fallback) && canWrite(fallback))
+    return { dir: fallback, where: 'fallback', refused: null };
   return {
     dir: null,
     where: null,
-    refused: 'no writable folder of its own; a portable run will not share the installed app\'s data',
+    refused:
+      "no writable folder of its own; a portable run will not share the installed app's data",
   };
 }
 
@@ -372,18 +417,62 @@ function chooseDataDir({ exeDir, exeFile, installedDir, localAppData, fs, canWri
  *
  * Never throws: a portable run that cannot be isolated is reported, not crashed.
  */
-function applyDataDir(app: PortableApp, { env, fs, localAppData, appName, roamingDir, platform, isPackaged, execPath = process.execPath }: { env: PortableEnv | undefined; fs: PortableFs; localAppData?: string | null | undefined; appName: string | null | undefined; roamingDir?: string | null | undefined; platform: string | undefined; isPackaged?: boolean | undefined; execPath?: unknown }): ApplyResult {
-  const nothing: ApplyResult = { portable: false, dir: null, where: null, refused: null, applied: false, why: null };
+function applyDataDir(
+  app: PortableApp,
+  {
+    env,
+    fs,
+    localAppData,
+    appName,
+    roamingDir,
+    platform,
+    isPackaged,
+    execPath = process.execPath,
+  }: {
+    env: PortableEnv | undefined;
+    fs: PortableFs;
+    localAppData?: string | null | undefined;
+    appName: string | null | undefined;
+    roamingDir?: string | null | undefined;
+    platform: string | undefined;
+    isPackaged?: boolean | undefined;
+    execPath?: unknown;
+  },
+): ApplyResult {
+  const nothing: ApplyResult = {
+    portable: false,
+    dir: null,
+    where: null,
+    refused: null,
+    applied: false,
+    why: null,
+  };
   const launch = portableLaunch({ env, fs, execPath, platform, appName, isPackaged });
   if (!launch.portable) return { ...nothing, why: launch.why };
   const installedDir = appName && roamingDir ? path.join(roamingDir, appName) : '';
   const canWrite = (dir: string): boolean => {
-    try { fs.mkdirSync(dir, { recursive: true }); fs.accessSync(dir, fs.constants.W_OK); return true; }
-    catch { return false; }
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.accessSync(dir, fs.constants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
   };
-  const decision = chooseDataDir({ exeDir: launch.exeDir as string, exeFile: str(env && env[PORTABLE_FILE_ENV]), installedDir, localAppData, fs, canWrite });
+  const decision = chooseDataDir({
+    exeDir: launch.exeDir as string,
+    exeFile: str(env && env[PORTABLE_FILE_ENV]),
+    installedDir,
+    localAppData,
+    fs,
+    canWrite,
+  });
   if (!decision.dir) return { ...decision, portable: true, applied: false, why: null };
-  try { app.setPath('userData', decision.dir); } catch { return { ...decision, portable: true, applied: false, why: null }; }
+  try {
+    app.setPath('userData', decision.dir);
+  } catch {
+    return { ...decision, portable: true, applied: false, why: null };
+  }
   return { ...decision, portable: true, applied: true, why: null };
 }
 
@@ -429,7 +518,9 @@ function notice(result: { portable?: boolean; why?: unknown } | null | undefined
  * modal error would say something worse than what happened. It states what it is using, so the person can
  * tell whether that is what they wanted.
  */
-function demotionMessage(result: { portable?: boolean; why?: unknown } | null | undefined): { title: string; body: string } | null {
+function demotionMessage(
+  result: { portable?: boolean; why?: unknown } | null | undefined,
+): { title: string; body: string } | null {
   if (!notice(result)) return null;
   return {
     title: 'DockVault is running as your installed copy',
@@ -437,15 +528,36 @@ function demotionMessage(result: { portable?: boolean; why?: unknown } | null | 
   };
 }
 
-function reportDemotion(result: { portable?: boolean; why?: unknown } | null | undefined, warn: (line: string) => void): boolean {
+function reportDemotion(
+  result: { portable?: boolean; why?: unknown } | null | undefined,
+  warn: (line: string) => void,
+): boolean {
   const line = notice(result);
   if (!line) return false;
-  try { warn(`[portable] ${line}`); } catch { /* a log that throws must not stop the launch */ }
+  try {
+    warn(`[portable] ${line}`);
+  } catch {
+    /* a log that throws must not stop the launch */
+  }
   return true;
 }
 
 export {
-  portableLaunch, chooseDataDir, applyDataDir, insideOrSame, canonical,
-  fallbackDirName, besideDirName, notice, demotionMessage, reportDemotion, isRemote, UNINSTALLER,
-  PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV, DATA_DIR_NAME, FALLBACK_DIR_NAME,
+  portableLaunch,
+  chooseDataDir,
+  applyDataDir,
+  insideOrSame,
+  canonical,
+  fallbackDirName,
+  besideDirName,
+  notice,
+  demotionMessage,
+  reportDemotion,
+  isRemote,
+  UNINSTALLER,
+  PORTABLE_ENV,
+  PORTABLE_FILE_ENV,
+  PORTABLE_APP_ENV,
+  DATA_DIR_NAME,
+  FALLBACK_DIR_NAME,
 };

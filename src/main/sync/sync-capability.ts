@@ -20,11 +20,19 @@ export interface SyncCapability {
   kind: 'supported' | 'unsupported' | 'unknown';
 }
 
-async function probeSyncCapability(serverOrigin: string, { httpJson }: { httpJson: HttpJson }): Promise<SyncCapability> {
+async function probeSyncCapability(
+  serverOrigin: string,
+  { httpJson }: { httpJson: HttpJson },
+): Promise<SyncCapability> {
   let res: HttpJsonResponse;
   try {
-    res = await httpJson(`${serverOrigin}/devices`, { method: 'GET', headers: { Accept: 'application/json' } });
-  } catch { return { kind: 'unknown' }; }
+    res = await httpJson(`${serverOrigin}/devices`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    return { kind: 'unknown' };
+  }
   const s = (res && res.status) || 0;
   if (s === 401 || s === 403) return { kind: 'supported' };
   if (s === 404) return { kind: 'unsupported' };
@@ -33,8 +41,15 @@ async function probeSyncCapability(serverOrigin: string, { httpJson }: { httpJso
     // route being there is still the fact asked for. Anything else answering 200 (an index page, a captive
     // front) is not a signal either way.
     let body: { devices?: unknown } | null;
-    try { body = (await res.json()) as { devices?: unknown } | null; } catch { body = null; }
-    return { kind: body && typeof body === 'object' && Array.isArray(body.devices) ? 'supported' : 'unknown' };
+    try {
+      body = (await res.json()) as { devices?: unknown } | null;
+    } catch {
+      body = null;
+    }
+    return {
+      kind:
+        body && typeof body === 'object' && Array.isArray(body.devices) ? 'supported' : 'unknown',
+    };
   }
   return { kind: 'unknown' };
 }

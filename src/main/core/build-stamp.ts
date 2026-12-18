@@ -55,7 +55,8 @@ const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 // person beside the commit, so a shape check alone is not enough: a permissive class would accept
 // `1-800-555-0199`, which is every character a version may contain and is not a version. Numbered
 // parts, dots between them, and at most a pre-release and a build tail.
-const VERSION = /^\d{1,6}\.\d{1,6}(\.\d{1,6})?(-[0-9A-Za-z][0-9A-Za-z.-]{0,23})?(\+[0-9A-Za-z][0-9A-Za-z.-]{0,23})?$/;
+const VERSION =
+  /^\d{1,6}\.\d{1,6}(\.\d{1,6})?(-[0-9A-Za-z][0-9A-Za-z.-]{0,23})?(\+[0-9A-Za-z][0-9A-Za-z.-]{0,23})?$/;
 // How much of the commit a person is shown. Enough to name one commit in this repository, short
 // enough to read back over a call or paste into a report — and the length `git show` accepts.
 const SHORT = 7;
@@ -83,7 +84,10 @@ function readStamp(meta: unknown): Stamp {
   return {
     version: VERSION.test(rawVersion) ? rawVersion : null,
     commit: COMMIT.test(rawCommit) ? rawCommit.slice(0, SHORT) : null,
-    date: dateParts && isRealDate(Number(dateParts[1]), Number(dateParts[2]), Number(dateParts[3])) ? rawDate : null,
+    date:
+      dateParts && isRealDate(Number(dateParts[1]), Number(dateParts[2]), Number(dateParts[3]))
+        ? rawDate
+        : null,
     // The COMMIT is what identifies a build; the date is a convenience beside it. A build that named
     // its commit is stamped even if its date did not survive the shape check.
     stamped: COMMIT.test(rawCommit),
@@ -94,7 +98,12 @@ function readStamp(meta: unknown): Stamp {
 // disagree — a footer reading "build not stamped" under an About box that explains nothing, or the
 // reverse, would be the label and the payload contradicting each other on one screen. readStamp keeps
 // `stamped` and a present `commit` in step; this holds for any stamp object, however it was composed.
-const isStamped = (s: unknown): boolean => !!(s && typeof (s as { commit?: unknown }).commit === 'string' && (s as { commit: string }).commit);
+const isStamped = (s: unknown): boolean =>
+  !!(
+    s &&
+    typeof (s as { commit?: unknown }).commit === 'string' &&
+    (s as { commit: string }).commit
+  );
 
 /**
  * The one line that identifies this build, for anywhere a person reads it — a window footer, an
@@ -106,7 +115,9 @@ function stampLine(stamp: unknown): string {
   const parts = ['DockVault'];
   if (s.version) parts.push(s.version);
   const tail = isStamped(s)
-    ? (s.date ? `build ${s.commit} · ${s.date}` : `build ${s.commit}`)
+    ? s.date
+      ? `build ${s.commit} · ${s.date}`
+      : `build ${s.commit}`
     : 'build not stamped';
   return `${parts.join(' ')} · ${tail}`;
 }
@@ -147,7 +158,11 @@ export interface AboutDialog {
  * almost always to put its contents somewhere else.
  */
 function aboutDialog(stamp: unknown, env: unknown): AboutDialog {
-  const e = (env && typeof env === 'object' ? env : {}) as { platform?: unknown; arch?: unknown; electron?: unknown };
+  const e = (env && typeof env === 'object' ? env : {}) as {
+    platform?: unknown;
+    arch?: unknown;
+    electron?: unknown;
+  };
   const lines: string[] = [stampLine(stamp)];
   const platform = typeof e.platform === 'string' && e.platform ? e.platform : null;
   const arch = typeof e.arch === 'string' && e.arch ? e.arch : null;
@@ -188,7 +203,10 @@ function aboutDialog(stamp: unknown, env: unknown): AboutDialog {
  *          not is ABSENT rather than empty, so nothing downstream has to defend against a blank.
  */
 function stampMetadata(values: unknown): { buildCommit?: string; buildDate?: string } {
-  const v = (values && typeof values === 'object' ? values : {}) as { commit?: unknown; date?: unknown };
+  const v = (values && typeof values === 'object' ? values : {}) as {
+    commit?: unknown;
+    date?: unknown;
+  };
   const commit = typeof v.commit === 'string' ? v.commit.trim().toLowerCase() : '';
   const date = typeof v.date === 'string' ? v.date.trim() : '';
   const meta: { buildCommit?: string; buildDate?: string } = {};

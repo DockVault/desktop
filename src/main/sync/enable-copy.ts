@@ -26,11 +26,14 @@ export interface DeviceStepCopy {
 
 // Refusal reasons (from the folder classifier) → a short, non-blaming, actionable sentence.
 const REFUSE_COPY: Readonly<Record<string, string>> = Object.freeze({
-  'filesystem-root': "That's a whole drive. Pick a folder inside it instead, like a folder in Documents.",
-  'home-root-or-above': "That's your whole home folder — pick a folder inside it instead, like Documents.",
+  'filesystem-root':
+    "That's a whole drive. Pick a folder inside it instead, like a folder in Documents.",
+  'home-root-or-above':
+    "That's your whole home folder — pick a folder inside it instead, like Documents.",
   'app-data-dir': 'That folder belongs to DockVault. Pick a folder of your own.',
   'system-location': "That's a system folder. Pick a folder in your own space, like Documents.",
-  'overlaps-another-sync': 'Another vault already syncs to that folder (or one inside it). Pick a separate folder — two vaults sharing a folder would overwrite each other.',
+  'overlaps-another-sync':
+    'Another vault already syncs to that folder (or one inside it). Pick a separate folder — two vaults sharing a folder would overwrite each other.',
   'not-absolute': "That folder can't be used. Pick a folder on this computer.",
   'no-folder': 'No folder was chosen.',
 });
@@ -60,9 +63,14 @@ function cloudWarnMessage(service: string): string {
 // Two-way consent: this is a bidirectional sync, so the person must know BOTH directions — vault
 // files are copied here readable, AND anything in this folder is uploaded into the (server-readable)
 // vault. When the folder already holds files, say plainly that those existing files will be uploaded.
-function consentMessage(vaultName: string, folder: string, opts: { nonEmpty?: boolean } = {}): string {
+function consentMessage(
+  vaultName: string,
+  folder: string,
+  opts: { nonEmpty?: boolean } = {},
+): string {
   let m = `DockVault will sync ${vaultName} with ${folder} on this computer, both ways: files in your vault are kept here as readable copies, and files you put in this folder are uploaded into the vault.`;
-  if (opts && opts.nonEmpty) m += ` ${folder} already contains files — those will be uploaded into ${vaultName}.`;
+  if (opts && opts.nonEmpty)
+    m += ` ${folder} already contains files — those will be uploaded into ${vaultName}.`;
   return m;
 }
 
@@ -88,7 +96,10 @@ const cap = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) :
  * @param {{vaultName?:string, otherServer?:string, hasPassword?:boolean}} [ctx]
  * @returns {{tone:'ok'|'info'|'todo'|'sign-in', message:string}}
  */
-function deviceOutcomeCopy(result: DeviceStepResult | null | undefined, ctx: DeviceStepContext = {}): DeviceStepCopy {
+function deviceOutcomeCopy(
+  result: DeviceStepResult | null | undefined,
+  ctx: DeviceStepContext = {},
+): DeviceStepCopy {
   const r: DeviceStepResult = result || {};
   const vault = (ctx && ctx.vaultName) || 'this vault';
   const trailing = `It ${SYNCS_ON}.`; // a self-contained sentence; "it" = the vault, so no name is required
@@ -98,8 +109,14 @@ function deviceOutcomeCopy(result: DeviceStepResult | null | undefined, ctx: Dev
       // Success says what happens now. The privacy fact — the vault's password was proven once and is not kept
       // anywhere — is worth a sentence only for a vault that HAS a password, and it is phrased as the reassurance
       // it is, never as something that "wasn't saved" (which reads like a failure under a green light).
-      const pw = ctx && ctx.hasPassword ? ' Its password stays with you: DockVault used it once to set this up and does not keep it.' : '';
-      return { tone: 'ok', message: `${cap(vault)} is set up to sync on this computer — on its own, even while DockVault or the screen is locked. The first sync starts now; the tray shows its status.${pw}` };
+      const pw =
+        ctx && ctx.hasPassword
+          ? ' Its password stays with you: DockVault used it once to set this up and does not keep it.'
+          : '';
+      return {
+        tone: 'ok',
+        message: `${cap(vault)} is set up to sync on this computer — on its own, even while DockVault or the screen is locked. The first sync starts now; the tray shows its status.${pw}`,
+      };
     }
 
     case 'granted-not-recorded':
@@ -107,51 +124,88 @@ function deviceOutcomeCopy(result: DeviceStepResult | null | undefined, ctx: Dev
       // the OS secret store is full, locked, or refusing. Not a failure and not a dead end: it ${SYNCS_ON}
       // meanwhile and the details save on their own once the cause clears. Honest about the one thing the person
       // could act on (free up space / unlock the keychain), never blaming.
-      return { tone: 'todo', message: `${cap(vault)} is set up to sync on this computer, but this computer couldn't save the setup details just now — its storage may be full or locked. It ${SYNCS_ON} meanwhile, and finishes saving on its own once that clears.` };
+      return {
+        tone: 'todo',
+        message: `${cap(vault)} is set up to sync on this computer, but this computer couldn't save the setup details just now — its storage may be full or locked. It ${SYNCS_ON} meanwhile, and finishes saving on its own once that clears.`,
+      };
 
     case 'sign-in':
-      return { tone: 'sign-in', message: `Sign in again to finish setting up sync — ${vault} will start syncing once you do.` };
+      return {
+        tone: 'sign-in',
+        message: `Sign in again to finish setting up sync — ${vault} will start syncing once you do.`,
+      };
 
     case 'grant-deferred':
       // The mechanism is opening the vault (its password is proven once from the unlock state), NOT typing a
       // password into a box — the resume sweep completes the grant on the next pass once the vault is open.
-      return { tone: 'todo', message: `Almost there — open ${vault} once to finish setting it up on this computer. Until then, it ${SYNCS_ON}.` };
+      return {
+        tone: 'todo',
+        message: `Almost there — open ${vault} once to finish setting it up on this computer. Until then, it ${SYNCS_ON}.`,
+      };
 
     case 'grant-failed':
       if (r.reason === 'wrong-password')
-        return { tone: 'todo', message: `That password didn't match, so ${vault} isn't set up on this computer yet. ${trailing} Try again when you're ready.` };
-      return { tone: 'info', message: `Couldn't finish setting up ${vault} on this computer. ${trailing} You can try again.` };
+        return {
+          tone: 'todo',
+          message: `That password didn't match, so ${vault} isn't set up on this computer yet. ${trailing} Try again when you're ready.`,
+        };
+      return {
+        tone: 'info',
+        message: `Couldn't finish setting up ${vault} on this computer. ${trailing} You can try again.`,
+      };
 
     case 'register-cancelled':
-      return { tone: 'info', message: `No problem — this computer wasn't set up for sync. ${trailing}` };
+      return {
+        tone: 'info',
+        message: `No problem — this computer wasn't set up for sync. ${trailing}`,
+      };
 
     case 'switch-declined':
-      return { tone: 'info', message: `Left as it is — this computer stays set up with its current server. ${trailing}` };
+      return {
+        tone: 'info',
+        message: `Left as it is — this computer stays set up with its current server. ${trailing}`,
+      };
 
     case 'register-failed': {
       // `switched` means the forget already removed this computer from the other server (the ordering guarantee
       // in runDeviceSetup): say so, so the person isn't left thinking nothing changed.
       const other = (ctx && ctx.otherServer) || 'its previous server';
       const lead = r.switched ? `This computer is no longer set up with ${other}. ` : '';
-      const why = r.reason === 'device-cap-reached'
-        ? "You've reached this server's limit of synced computers, so it couldn't be added here."
-        : "Setting up this computer for sync didn't finish.";
+      const why =
+        r.reason === 'device-cap-reached'
+          ? "You've reached this server's limit of synced computers, so it couldn't be added here."
+          : "Setting up this computer for sync didn't finish.";
       return { tone: 'info', message: `${lead}${why} ${trailing} You can try again.` };
     }
 
     case 'account-only':
       switch (r.reason) {
         case 'server-too-old':
-          return { tone: 'info', message: `This server doesn't support syncing individual computers yet. ${trailing}` };
+          return {
+            tone: 'info',
+            message: `This server doesn't support syncing individual computers yet. ${trailing}`,
+          };
         case 'no-secure-store':
-          return { tone: 'info', message: `This computer can't store a sync key securely, so it can't sync on its own. ${trailing}` };
+          return {
+            tone: 'info',
+            message: `This computer can't store a sync key securely, so it can't sync on its own. ${trailing}`,
+          };
         case 'identity-stale':
-          return { tone: 'info', message: `This computer's sync identity is being re-checked right now. ${trailing}` };
+          return {
+            tone: 'info',
+            message: `This computer's sync identity is being re-checked right now. ${trailing}`,
+          };
         case 'identity-unreadable':
-          return { tone: 'info', message: `This computer's sync identity can't be read right now — this often clears on its own. ${trailing}` };
+          return {
+            tone: 'info',
+            message: `This computer's sync identity can't be read right now — this often clears on its own. ${trailing}`,
+          };
         case 'indeterminate':
         default:
-          return { tone: 'info', message: `Couldn't check whether this computer can sync on its own right now. ${trailing} You can try again later.` };
+          return {
+            tone: 'info',
+            message: `Couldn't check whether this computer can sync on its own right now. ${trailing} You can try again later.`,
+          };
       }
 
     default:
@@ -161,6 +215,11 @@ function deviceOutcomeCopy(result: DeviceStepResult | null | undefined, ctx: Dev
 }
 
 export {
-  refuseMessage, cloudServiceName, cloudWarnMessage, consentMessage, REFUSE_COPY,
-  deviceOutcomeCopy, LOCK_DISCLOSURE,
+  refuseMessage,
+  cloudServiceName,
+  cloudWarnMessage,
+  consentMessage,
+  REFUSE_COPY,
+  deviceOutcomeCopy,
+  LOCK_DISCLOSURE,
 };

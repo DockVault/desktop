@@ -49,17 +49,37 @@ export interface FolderIdentityIo {
   markerIdentity?(folder: string): string | null;
   writeMarker(folder: string, ids: MarkerIds): void;
   repoint(entry: FolderEntry, change: RepointChange): void;
-  find(query: { syncId: string; vaultId: string; lastPath: string }): FindResult | Promise<FindResult>;
+  find(query: {
+    syncId: string;
+    vaultId: string;
+    lastPath: string;
+  }): FindResult | Promise<FindResult>;
   classify(folder: string, vaultId: unknown): Placement | null | undefined;
 }
 
 export type ResolveResult =
-  | { ok: true; folder: string; syncId: string; adopted?: boolean; moved?: { from: string; to: string } }
+  | {
+      ok: true;
+      folder: string;
+      syncId: string;
+      adopted?: boolean;
+      moved?: { from: string; to: string };
+    }
   | { ok: false; reason: string; folders?: string[]; placement?: string };
 
 type Failure = { ok: false; reason: string };
 
-const NO_FOLDER_REASONS = new Set(['folder-missing', 'folder-marker-missing', 'folder-other-vault', 'folder-marker-unreadable', 'folder-ambiguous', 'folder-moved-rejected', 'folder-found-elsewhere', 'folder-marker-unwritable', 'config-unwritable']);
+const NO_FOLDER_REASONS = new Set([
+  'folder-missing',
+  'folder-marker-missing',
+  'folder-other-vault',
+  'folder-marker-unreadable',
+  'folder-ambiguous',
+  'folder-moved-rejected',
+  'folder-found-elsewhere',
+  'folder-marker-unwritable',
+  'config-unwritable',
+]);
 
 /**
  * @param {{ vaultId: string, localFolder: string, syncId?: string, markerId?: string, movedFrom?: string }} entry
@@ -79,18 +99,42 @@ async function resolveSyncFolder(entry: FolderEntry, io: FolderIdentityIo): Prom
   const vaultId = String(entry.vaultId).toLowerCase();
   const at = entry.localFolder;
   const m = io.readMarker(at);
-  const identity = (folder: string): string | null => { try { return io.markerIdentity ? io.markerIdentity(folder) : null; } catch { return null; } };
+  const identity = (folder: string): string | null => {
+    try {
+      return io.markerIdentity ? io.markerIdentity(folder) : null;
+    } catch {
+      return null;
+    }
+  };
   // A write that fails (a read-only folder, a config that cannot be saved) is its own typed pause, never a raw error.
-  const write = (folder: string, ids: MarkerIds): Failure | null => { try { io.writeMarker(folder, ids); return null; } catch { return { ok: false, reason: 'folder-marker-unwritable' }; } };
-  const repoint = (change: RepointChange): Failure | null => { try { io.repoint(entry, change); return null; } catch { return { ok: false, reason: 'config-unwritable' }; } };
+  const write = (folder: string, ids: MarkerIds): Failure | null => {
+    try {
+      io.writeMarker(folder, ids);
+      return null;
+    } catch {
+      return { ok: false, reason: 'folder-marker-unwritable' };
+    }
+  };
+  const repoint = (change: RepointChange): Failure | null => {
+    try {
+      io.repoint(entry, change);
+      return null;
+    } catch {
+      return { ok: false, reason: 'config-unwritable' };
+    }
+  };
 
   // A config that predates markers: adopt.
   if (!entry.syncId) {
     if (m.kind === 'folder-missing') return { ok: false, reason: 'folder-missing' };
-    if (m.kind === 'ok' && m.vaultId !== vaultId) return { ok: false, reason: 'folder-other-vault' };
+    if (m.kind === 'ok' && m.vaultId !== vaultId)
+      return { ok: false, reason: 'folder-other-vault' };
     if (m.kind === 'unreadable') return { ok: false, reason: 'folder-marker-unreadable' };
     const syncId = m.kind === 'ok' ? m.syncId : newSyncId();
-    if (m.kind !== 'ok') { const w = write(at, { syncId, vaultId }); if (w) return w; }
+    if (m.kind !== 'ok') {
+      const w = write(at, { syncId, vaultId });
+      if (w) return w;
+    }
     const r = repoint({ localFolder: at, syncId, markerId: identity(at) || undefined });
     if (r) return r;
     return { ok: true, folder: at, syncId, adopted: true };
@@ -99,32 +143,64 @@ async function resolveSyncFolder(entry: FolderEntry, io: FolderIdentityIo): Prom
   const syncId = String(entry.syncId).toLowerCase();
   if (m.kind === 'ok' && m.syncId === syncId && m.vaultId === vaultId) {
     // In place. A config that has not recorded the marker's identity yet learns it now (once).
-    if (!entry.markerId) { const id = identity(at); if (id) { const r = repoint({ localFolder: at, syncId, markerId: id }); if (r) return r; } }
+    if (!entry.markerId) {
+      const id = identity(at);
+      if (id) {
+        const r = repoint({ localFolder: at, syncId, markerId: id });
+        if (r) return r;
+      }
+    }
     return { ok: true, folder: at, syncId };
   }
 
   // The remembered path no longer holds this sync's folder. What sits there decides the words if the
   // folder cannot be found elsewhere; the search decides whether it can.
-  const whyHere = m.kind === 'folder-missing' ? 'folder-missing'
-    : m.kind === 'absent' ? 'folder-marker-missing'
-      : m.kind === 'unreadable' ? 'folder-marker-unreadable'
-        : 'folder-other-vault'; // a marker, but not this sync's
+  const whyHere =
+    m.kind === 'folder-missing'
+      ? 'folder-missing'
+      : m.kind === 'absent'
+        ? 'folder-marker-missing'
+        : m.kind === 'unreadable'
+          ? 'folder-marker-unreadable'
+          : 'folder-other-vault'; // a marker, but not this sync's
   let f: FindResult;
-  try { f = await io.find({ syncId, vaultId, lastPath: at }); } catch { f = { kind: 'not-found', exhausted: false }; }
+  try {
+    f = await io.find({ syncId, vaultId, lastPath: at });
+  } catch {
+    f = { kind: 'not-found', exhausted: false };
+  }
   if (!f || f.kind === 'not-found') return { ok: false, reason: whyHere };
   if (f.kind === 'ambiguous') return { ok: false, reason: 'folder-ambiguous', folders: f.folders };
   // Found once. Only the same marker FILE — renamed or moved along with its folder, not copied — is followed
   // on its own; a copy (or a move across volumes) looks the same by content, so the person is asked first.
   // Fail closed when the identity was never recorded or cannot be read now.
   const id = identity(f.folder);
-  if (!entry.markerId || !id || id !== entry.markerId) return { ok: false, reason: 'folder-found-elsewhere', folders: [f.folder] };
+  if (!entry.markerId || !id || id !== entry.markerId)
+    return { ok: false, reason: 'folder-found-elsewhere', folders: [f.folder] };
   // The same placement rules as at set-up. A cloud-synced place is only a warning there, asked about in
   // person; followed silently it would put two sync engines over one tree, so here it counts as refused.
   const cl = io.classify(f.folder, entry.vaultId);
-  if (!cl || !cl.ok) return { ok: false, reason: 'folder-moved-rejected', folders: [f.folder], placement: (cl && cl.reason) || 'folder-rejected' };
-  if (cl.warn === 'inside-cloud-sync') return { ok: false, reason: 'folder-moved-rejected', folders: [f.folder], placement: 'inside-cloud-sync' };
+  if (!cl || !cl.ok)
+    return {
+      ok: false,
+      reason: 'folder-moved-rejected',
+      folders: [f.folder],
+      placement: (cl && cl.reason) || 'folder-rejected',
+    };
+  if (cl.warn === 'inside-cloud-sync')
+    return {
+      ok: false,
+      reason: 'folder-moved-rejected',
+      folders: [f.folder],
+      placement: 'inside-cloud-sync',
+    };
   // The FIRST old path since the last completed run is what the engine's listings are still keyed by.
-  const r = repoint({ localFolder: f.folder, syncId, markerId: id, movedFrom: entry.movedFrom || at });
+  const r = repoint({
+    localFolder: f.folder,
+    syncId,
+    markerId: id,
+    movedFrom: entry.movedFrom || at,
+  });
   if (r) return r;
   return { ok: true, folder: f.folder, syncId, moved: { from: at, to: f.folder } };
 }
@@ -134,16 +210,29 @@ async function resolveSyncFolder(entry: FolderEntry, io: FolderIdentityIo): Prom
  * THIS sync's marker is accepted — a look-alike is refused with the reason, so a wrong folder is never synced.
  * @returns {{ ok: true, markerId: (string|null) } | { ok: false, reason: 'no-marker' | 'other-sync' | 'folder-missing' | 'marker-unreadable' | string }}
  */
-function checkRelocation(entry: FolderEntry, folder: string, io: Pick<FolderIdentityIo, 'readMarker' | 'markerIdentity' | 'classify'>): { ok: true; markerId: string | null } | { ok: false; reason: string } {
+function checkRelocation(
+  entry: FolderEntry,
+  folder: string,
+  io: Pick<FolderIdentityIo, 'readMarker' | 'markerIdentity' | 'classify'>,
+): { ok: true; markerId: string | null } | { ok: false; reason: string } {
   const m = io.readMarker(folder);
   if (m.kind === 'folder-missing') return { ok: false, reason: 'folder-missing' };
   if (m.kind === 'absent') return { ok: false, reason: 'no-marker' };
   if (m.kind === 'unreadable') return { ok: false, reason: 'marker-unreadable' };
-  if (!entry.syncId || m.syncId !== String(entry.syncId).toLowerCase() || m.vaultId !== String(entry.vaultId).toLowerCase()) return { ok: false, reason: 'other-sync' };
+  if (
+    !entry.syncId ||
+    m.syncId !== String(entry.syncId).toLowerCase() ||
+    m.vaultId !== String(entry.vaultId).toLowerCase()
+  )
+    return { ok: false, reason: 'other-sync' };
   const cl = io.classify(folder, entry.vaultId);
   if (!cl || !cl.ok) return { ok: false, reason: (cl && cl.reason) || 'folder-rejected' };
   let markerId: string | null;
-  try { markerId = io.markerIdentity ? io.markerIdentity(folder) : null; } catch { markerId = null; }
+  try {
+    markerId = io.markerIdentity ? io.markerIdentity(folder) : null;
+  } catch {
+    markerId = null;
+  }
   return { ok: true, markerId };
 }
 

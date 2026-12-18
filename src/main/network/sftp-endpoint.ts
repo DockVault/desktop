@@ -23,8 +23,7 @@ export interface SftpEndpoint {
 }
 
 export type ParsedSftpEndpoint =
-  | { kind: 'empty' | 'malformed' }
-  | { kind: 'ok'; host: string; port: number };
+  { kind: 'empty' | 'malformed' } | { kind: 'ok'; host: string; port: number };
 
 // The port a standard DockVault install PUBLISHES SFTP on (its SFTP_HOST_PORT default). 2222 is the
 // port inside the container, which no client can reach. A bare host typed without a port, and the
@@ -32,12 +31,19 @@ export type ParsedSftpEndpoint =
 const DEFAULT_SFTP_PORT = 2322;
 
 // A hostname or IPv4 literal (labels of letters, digits, hyphens), matching what the mint accepts.
-const HOST_SHAPE = /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/;
+const HOST_SHAPE =
+  /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/;
 
-function validPort(n: unknown): boolean { return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 65535; }
+function validPort(n: unknown): boolean {
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 65535;
+}
 // A bracket-free IPv6 literal must be a real address, so a stray trailing colon ("1.2.3.4:22:") is not
 // mistaken for one and blamed on the network later.
-function validHost(h: unknown): boolean { return typeof h === 'string' && h.length > 0 && h.length <= 253 && (HOST_SHAPE.test(h) || isIPv6(h)); }
+function validHost(h: unknown): boolean {
+  return (
+    typeof h === 'string' && h.length > 0 && h.length <= 253 && (HOST_SHAPE.test(h) || isIPv6(h))
+  );
+}
 
 /**
  * Parse what was typed. Accepts "host", "host:port", "[v6]:port", "[v6]", and tolerates a pasted
@@ -49,19 +55,28 @@ function validHost(h: unknown): boolean { return typeof h === 'string' && h.leng
 function parseSftpEndpoint(input: unknown): ParsedSftpEndpoint {
   let s = String(input == null ? '' : input).trim();
   if (!s) return { kind: 'empty' };
-  s = s.replace(/^sftp:\/\//i, '').replace(/^ssh:\/\//i, '').replace(/\/+$/, '');
+  s = s
+    .replace(/^sftp:\/\//i, '')
+    .replace(/^ssh:\/\//i, '')
+    .replace(/\/+$/, '');
   if (!s || /\s/.test(s) || /\//.test(s)) return { kind: 'malformed' };
-  let host: string; let portText: string | null = null;
+  let host: string;
+  let portText: string | null = null;
   const bracket = s.match(/^\[([^\]]+)\](?::(\d{1,5}))?$/);
   if (bracket) {
     if (!isIPv6(bracket[1] ?? '')) return { kind: 'malformed' }; // brackets are for an IPv6 literal only
-    host = (bracket[1] ?? '').toLowerCase(); portText = bracket[2] == null ? null : bracket[2];
-  }
-  else {
+    host = (bracket[1] ?? '').toLowerCase();
+    portText = bracket[2] == null ? null : bracket[2];
+  } else {
     const colons = (s.match(/:/g) || []).length;
-    if (colons > 1) { host = s; }                                    // a bare IPv6 literal, no port
-    else if (colons === 1) { const i = s.lastIndexOf(':'); host = s.slice(0, i); portText = s.slice(i + 1); }
-    else host = s;
+    if (colons > 1) {
+      host = s;
+    } // a bare IPv6 literal, no port
+    else if (colons === 1) {
+      const i = s.lastIndexOf(':');
+      host = s.slice(0, i);
+      portText = s.slice(i + 1);
+    } else host = s;
     host = toAsciiHost(host);
   }
   if (!validHost(host)) return { kind: 'malformed' };
@@ -75,7 +90,9 @@ function parseSftpEndpoint(input: unknown): ParsedSftpEndpoint {
 }
 
 /** "host:port" (an IPv6 host in brackets), exactly as it is connected to: the ASCII form. */
-function formatSftpEndpoint(endpoint: { host?: unknown; port?: unknown } | null | undefined): string {
+function formatSftpEndpoint(
+  endpoint: { host?: unknown; port?: unknown } | null | undefined,
+): string {
   if (!endpoint || !validHost(endpoint.host) || !validPort(endpoint.port)) return '';
   const host = endpoint.host as string;
   const h = host.includes(':') ? `[${host}]` : host;
@@ -91,13 +108,24 @@ function displaySftpEndpoint(endpoint: SftpEndpoint): string {
 
 /** A saved endpoint read back from disk is used only when it is whole and well-formed. */
 function isSftpEndpoint(value: unknown): value is SftpEndpoint {
-  return !!(value && typeof value === 'object' && validHost((value as SftpEndpoint).host) && validPort((value as SftpEndpoint).port));
+  return !!(
+    value &&
+    typeof value === 'object' &&
+    validHost((value as SftpEndpoint).host) &&
+    validPort((value as SftpEndpoint).port)
+  );
 }
 
 /** The endpoint to suggest for a server address: its hostname on the default SFTP port. */
 function suggestSftpEndpoint(serverOrigin: unknown): SftpEndpoint | null {
-  try { return { host: new URL(serverOrigin as string).hostname.replace(/^\[|\]$/g, ''), port: DEFAULT_SFTP_PORT }; }
-  catch { return null; }
+  try {
+    return {
+      host: new URL(serverOrigin as string).hostname.replace(/^\[|\]$/g, ''),
+      port: DEFAULT_SFTP_PORT,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -108,7 +136,10 @@ function suggestSftpEndpoint(serverOrigin: unknown): SftpEndpoint | null {
  * anything actually changed. With no saved endpoint the bundle is left as-is and `overridden` is false,
  * so set-ups made before the endpoint existed keep working.
  */
-function applySftpEndpoint<B extends { host?: unknown; port?: unknown }>(bundle: B, endpoint: unknown): { bundle: B; advertised: { host: unknown; port: unknown }; overridden: boolean } {
+function applySftpEndpoint<B extends { host?: unknown; port?: unknown }>(
+  bundle: B,
+  endpoint: unknown,
+): { bundle: B; advertised: { host: unknown; port: unknown }; overridden: boolean } {
   if (!bundle || typeof bundle !== 'object') throw new TypeError('a credential bundle is required');
   const advertised = { host: bundle.host, port: bundle.port };
   if (!isSftpEndpoint(endpoint)) return { bundle, advertised, overridden: false };
@@ -118,4 +149,12 @@ function applySftpEndpoint<B extends { host?: unknown; port?: unknown }>(bundle:
   return { bundle, advertised, overridden };
 }
 
-export { parseSftpEndpoint, formatSftpEndpoint, displaySftpEndpoint, isSftpEndpoint, suggestSftpEndpoint, applySftpEndpoint, DEFAULT_SFTP_PORT };
+export {
+  parseSftpEndpoint,
+  formatSftpEndpoint,
+  displaySftpEndpoint,
+  isSftpEndpoint,
+  suggestSftpEndpoint,
+  applySftpEndpoint,
+  DEFAULT_SFTP_PORT,
+};

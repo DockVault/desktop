@@ -34,18 +34,56 @@ const LABEL_SHAPE = /^[\p{L}\p{M}\p{N}-]+$/u;
 // digits and the hyphen go with any script. A script not listed here is shown in the ASCII form: less readable,
 // never misleading.
 const SCRIPTS = [
-  'Latin', 'Greek', 'Cyrillic', 'Armenian', 'Georgian', 'Hebrew', 'Arabic', 'Syriac', 'Thaana', 'Nko',
-  'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala',
-  'Thai', 'Lao', 'Tibetan', 'Myanmar', 'Khmer', 'Mongolian', 'Ethiopic', 'Cherokee', 'Canadian_Aboriginal',
-  'Tifinagh', 'Hangul', 'Hiragana', 'Katakana', 'Bopomofo', 'Han', 'Yi',
+  'Latin',
+  'Greek',
+  'Cyrillic',
+  'Armenian',
+  'Georgian',
+  'Hebrew',
+  'Arabic',
+  'Syriac',
+  'Thaana',
+  'Nko',
+  'Devanagari',
+  'Bengali',
+  'Gurmukhi',
+  'Gujarati',
+  'Oriya',
+  'Tamil',
+  'Telugu',
+  'Kannada',
+  'Malayalam',
+  'Sinhala',
+  'Thai',
+  'Lao',
+  'Tibetan',
+  'Myanmar',
+  'Khmer',
+  'Mongolian',
+  'Ethiopic',
+  'Cherokee',
+  'Canadian_Aboriginal',
+  'Tifinagh',
+  'Hangul',
+  'Hiragana',
+  'Katakana',
+  'Bopomofo',
+  'Han',
+  'Yi',
 ];
-const SCRIPT_MIXES = [['Han', 'Hiragana', 'Katakana'], ['Hangul', 'Han']];
-const SCRIPT_SETS = [...SCRIPTS.map((s) => [s]), ...SCRIPT_MIXES]
-  .map((set) => new RegExp(`^[0-9\\-${set.map((s) => `\\p{scx=${s}}`).join('')}]+$`, 'u'));
+const SCRIPT_MIXES = [
+  ['Han', 'Hiragana', 'Katakana'],
+  ['Hangul', 'Han'],
+];
+const SCRIPT_SETS = [...SCRIPTS.map((s) => [s]), ...SCRIPT_MIXES].map(
+  (set) => new RegExp(`^[0-9\\-${set.map((s) => `\\p{scx=${s}}`).join('')}]+$`, 'u'),
+);
 
 /** Whether one decoded label may be shown readable: the right shape, and every character from one script set. */
 function isReadableLabel(label: unknown): boolean {
-  return typeof label === 'string' && LABEL_SHAPE.test(label) && SCRIPT_SETS.some((re) => re.test(label));
+  return (
+    typeof label === 'string' && LABEL_SHAPE.test(label) && SCRIPT_SETS.some((re) => re.test(label))
+  );
 }
 
 /**
@@ -57,7 +95,11 @@ function toAsciiHost(name: unknown): string {
   if (!s) return '';
   if (!NON_ASCII.test(s)) return s.toLowerCase();
   let ascii: string;
-  try { ascii = domainToASCII(s); } catch { ascii = ''; }
+  try {
+    ascii = domainToASCII(s);
+  } catch {
+    ascii = '';
+  }
   return typeof ascii === 'string' && !NON_ASCII.test(ascii) ? ascii : '';
 }
 
@@ -70,7 +112,11 @@ function toDisplayHost(name: unknown): string {
   const s = String(name == null ? '' : name);
   if (!ENCODED_LABEL.test(s)) return s;
   let readable: string;
-  try { readable = domainToUnicode(s); } catch { readable = ''; }
+  try {
+    readable = domainToUnicode(s);
+  } catch {
+    readable = '';
+  }
   if (!readable || typeof readable !== 'string') return s;
   if (!readable.split('.').every(isReadableLabel)) return s;
   return toAsciiHost(readable) === s.toLowerCase() ? readable : s;
@@ -81,7 +127,9 @@ function toDisplayHost(name: unknown): string {
 function splitAddress(address: unknown): { host: string; port: string; whole: boolean } {
   const s = String(address == null ? '' : address);
   const m = s && !s.startsWith('[') ? s.match(/^(.*?)(:\d{1,5})?$/) : null;
-  return m ? { host: m[1] ?? '', port: m[2] || '', whole: false } : { host: s, port: '', whole: true };
+  return m
+    ? { host: m[1] ?? '', port: m[2] || '', whole: false }
+    : { host: s, port: '', whole: true };
 }
 
 /**

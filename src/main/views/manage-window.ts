@@ -28,7 +28,11 @@ import { APP_ICON, UI_PARTITION, PRELOAD, STATUS_PAGE, MANAGE_PAGE } from '../co
 import { storedConfig, resolveAccountToken, mainHttpJson } from '../core/main-io';
 import { refreshSessionBeforeOpening } from '../core/main-window';
 import { forgetVaultHistory, relocateFolder } from '../folder/synced-folder';
-import { syncIdentityChanged, deviceIdentityLive, invalidateMigrationView } from '../device/device-setup';
+import {
+  syncIdentityChanged,
+  deviceIdentityLive,
+  invalidateMigrationView,
+} from '../device/device-setup';
 import { syncVaultNow, tickSync } from '../sync/sync-runner';
 import { refreshTray } from './tray';
 
@@ -41,7 +45,11 @@ export function withReasonText(safe: PublicStatus, model: SyncStatus) {
   const io = manageReasonIo || (manageReasonIo = buildManageIo());
   if (!io || typeof io.reasonText !== 'function') return safe;
   let names: Record<string, string> = {};
-  try { for (const e of storedConfig()) names[e.vaultId] = e.vaultName; } catch { names = {}; }
+  try {
+    for (const e of storedConfig()) names[e.vaultId] = e.vaultName;
+  } catch {
+    names = {};
+  }
   const byId = new Map((model.vaults || []).map((v) => [v.vault, v]));
   return {
     ...safe,
@@ -49,7 +57,11 @@ export function withReasonText(safe: PublicStatus, model: SyncStatus) {
       const full = byId.get(v.vault);
       if (!full || !full.reason) return { ...v, reasonText: null };
       let text: string | null;
-      try { text = io.reasonText(full, names[v.vault] || null); } catch { text = null; }
+      try {
+        text = io.reasonText(full, names[v.vault] || null);
+      } catch {
+        text = null;
+      }
       return { ...v, reasonText: text || null };
     }),
   };
@@ -82,24 +94,44 @@ export function statusModel() {
       // off for that folder and says so nowhere; this is the one surface where that becomes visible.
       watchedLive: () => (appState.folderWatch ? appState.folderWatch.watching() : null),
     }).model();
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 export function closeManageView(): void {
   const win = appState.manageWindow;
-  if (win && !win.isDestroyed()) { try { win.close(); } catch { /* gone */ } }
+  if (win && !win.isDestroyed()) {
+    try {
+      win.close();
+    } catch {
+      /* gone */
+    }
+  }
 }
-export function manageModel() { return manageInstance ? manageInstance.model() : null; }
-export async function manageAct(args: Partial<ManageRequest> | null | undefined): Promise<ManageResult> {
+export function manageModel() {
+  return manageInstance ? manageInstance.model() : null;
+}
+export async function manageAct(
+  args: Partial<ManageRequest> | null | undefined,
+): Promise<ManageResult> {
   if (!manageInstance) return { ok: false, reason: 'refused' };
   const kind = args && args.kind;
-  const touchesIdentity = kind === 'revoke-grant' || kind === 'revoke-computer' || kind === 'remove-computer' || kind === 'stop-sync';
+  const touchesIdentity =
+    kind === 'revoke-grant' ||
+    kind === 'revoke-computer' ||
+    kind === 'remove-computer' ||
+    kind === 'stop-sync';
   if (!touchesIdentity) return manageInstance.act(args);
   // The same single-flight the wizard and the other sync flows share: a revoke never runs while a set-up is
   // between registering and recording, and vice versa.
   if (appState.syncFlowBusy) return { ok: false, reason: 'busy' };
   appState.syncFlowBusy = true;
-  try { return await manageInstance.act(args); } finally { appState.syncFlowBusy = false; }
+  try {
+    return await manageInstance.act(args);
+  } finally {
+    appState.syncFlowBusy = false;
+  }
 }
 // Tell an open Computers window that what it shows may have changed (a sync ran, a set-up finished).
 export function notifyManageChanged(): void {
@@ -109,7 +141,13 @@ export function notifyManageChanged(): void {
   // it polls: the claim is what stops anyone looking.
   const at = Date.now();
   for (const win of [appState.manageWindow, appState.statusWindow]) {
-    if (win && !win.isDestroyed()) { try { win.webContents.send('dockvault:evt:manage', { at }); } catch { /* gone */ } }
+    if (win && !win.isDestroyed()) {
+      try {
+        win.webContents.send('dockvault:evt:manage', { at });
+      } catch {
+        /* gone */
+      }
+    }
   }
 }
 
@@ -126,41 +164,91 @@ export function notifyManageChanged(): void {
  */
 export async function openStatusView(): Promise<void> {
   const existing = appState.statusWindow;
-  if (existing && !existing.isDestroyed()) { try { existing.show(); existing.focus(); } catch { /* gone */ } return; }
+  if (existing && !existing.isDestroyed()) {
+    try {
+      existing.show();
+      existing.focus();
+    } catch {
+      /* gone */
+    }
+    return;
+  }
   let win: BrowserWindow | null = null;
   try {
     win = new BrowserWindow({
-      width: 620, height: 640, minWidth: 460, minHeight: 360, show: false,
-      title: 'DockVault — Sync status', icon: APP_ICON, backgroundColor: '#0a0f18', autoHideMenuBar: true,
+      width: 620,
+      height: 640,
+      minWidth: 460,
+      minHeight: 360,
+      show: false,
+      title: 'DockVault — Sync status',
+      icon: APP_ICON,
+      backgroundColor: '#0a0f18',
+      autoHideMenuBar: true,
       webPreferences: {
-        partition: UI_PARTITION, preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false,
-        nodeIntegrationInWorker: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false,
+        partition: UI_PARTITION,
+        preload: PRELOAD,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        spellcheck: false,
       },
     });
     appState.statusWindow = win;
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
-    win.on('closed', () => { if (appState.statusWindow === win) appState.statusWindow = null; });
+    win.on('closed', () => {
+      if (appState.statusWindow === win) appState.statusWindow = null;
+    });
     await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, STATUS_PAGE));
     win.show();
   } catch {
-    try { if (win && !win.isDestroyed()) win.close(); } catch { /* best-effort */ }
+    try {
+      if (win && !win.isDestroyed()) win.close();
+    } catch {
+      /* best-effort */
+    }
   }
 }
 
 export async function openManageView(): Promise<void> {
   await refreshSessionBeforeOpening();
   const existing = appState.manageWindow;
-  if (existing && !existing.isDestroyed()) { try { existing.show(); existing.focus(); } catch { /* gone */ } return; }
+  if (existing && !existing.isDestroyed()) {
+    try {
+      existing.show();
+      existing.focus();
+    } catch {
+      /* gone */
+    }
+    return;
+  }
   let win: BrowserWindow | null = null;
   try {
     win = new BrowserWindow({
-      width: 760, height: 720, minWidth: 560, minHeight: 480, show: false,
-      title: 'DockVault — Computers & synced folders', icon: APP_ICON, backgroundColor: '#0a0f18', autoHideMenuBar: true,
+      width: 760,
+      height: 720,
+      minWidth: 560,
+      minHeight: 480,
+      show: false,
+      title: 'DockVault — Computers & synced folders',
+      icon: APP_ICON,
+      backgroundColor: '#0a0f18',
+      autoHideMenuBar: true,
       webPreferences: {
-        partition: UI_PARTITION, preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false,
-        nodeIntegrationInWorker: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false,
+        partition: UI_PARTITION,
+        preload: PRELOAD,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        spellcheck: false,
       },
     });
     appState.manageWindow = win;
@@ -168,35 +256,73 @@ export async function openManageView(): Promise<void> {
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
-    win.on('closed', () => { if (appState.manageWindow === win) { appState.manageWindow = null; manageInstance = null; } });
+    win.on('closed', () => {
+      if (appState.manageWindow === win) {
+        appState.manageWindow = null;
+        manageInstance = null;
+      }
+    });
     await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, MANAGE_PAGE));
     win.show();
   } catch {
-    try { if (win && !win.isDestroyed()) win.close(); } catch { /* best-effort */ }
+    try {
+      if (win && !win.isDestroyed()) win.close();
+    } catch {
+      /* best-effort */
+    }
   }
 }
 
 function buildManageIo(): ManageViewIo {
   const dir = app.getPath('userData');
   const origin = () => serverConfig.readServerOrigin(dir);
-  const metaDeviceId = () => { try { const m = deviceSecretStore.readIdentityMeta(safeStorage, dir); return m && typeof m.deviceId === 'string' ? m.deviceId : null; } catch { return null; } };
-  const hasIdentityBlob = () => { try { return !!deviceSecretStore.readDeviceIdHint(dir); } catch { return false; } }; // the advisory sidecar survives an undecryptable blob
-  const accountCall = async (method: string, pathname: string): Promise<{ ok: boolean; reason?: string }> => {
+  const metaDeviceId = () => {
+    try {
+      const m = deviceSecretStore.readIdentityMeta(safeStorage, dir);
+      return m && typeof m.deviceId === 'string' ? m.deviceId : null;
+    } catch {
+      return null;
+    }
+  };
+  const hasIdentityBlob = () => {
+    try {
+      return !!deviceSecretStore.readDeviceIdHint(dir);
+    } catch {
+      return false;
+    }
+  }; // the advisory sidecar survives an undecryptable blob
+  const accountCall = async (
+    method: string,
+    pathname: string,
+  ): Promise<{ ok: boolean; reason?: string }> => {
     const o = origin();
     const token = await resolveAccountToken();
     if (!o || !token) return { ok: false, reason: 'no-session' };
     let res;
-    try { res = await mainHttpJson(`${o}${pathname}`, deviceRegister.accountInit(token, method)); } catch { return { ok: false, reason: 'network' }; }
+    try {
+      res = await mainHttpJson(`${o}${pathname}`, deviceRegister.accountInit(token, method));
+    } catch {
+      return { ok: false, reason: 'network' };
+    }
     const s = (res && res.status) || 0;
     if (s === 200) {
       // Only a 200 carrying the route's JSON object confirms the change: a front that answers 200 with a page for
       // a route it does not know must never be read as "revoked" (the same rule the capability probe applies).
       let body: unknown;
-      try { body = await res.json(); } catch { body = null; }
-      return body && typeof body === 'object' && !Array.isArray(body) ? { ok: true } : { ok: false, reason: 'indeterminate' };
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      return body && typeof body === 'object' && !Array.isArray(body)
+        ? { ok: true }
+        : { ok: false, reason: 'indeterminate' };
     }
     if (s >= 200 && s < 300) return { ok: false, reason: 'indeterminate' };
-    return { ok: false, reason: s === 404 ? 'not-found' : (s === 401 || s === 403 ? 'auth' : 'refused') };
+    return {
+      ok: false,
+      reason: s === 404 ? 'not-found' : s === 401 || s === 403 ? 'auth' : 'refused',
+    };
   };
   const dropLocalVault = (vaultId: string) => {
     // The local pointer: the sync entry (may throw CONFIG_UNREADABLE rather than clobber), the grant record,
@@ -204,19 +330,50 @@ function buildManageIo(): ManageViewIo {
     // which belonged to this sync and goes with it (only when it is this sync's own; best-effort).
     const gone = storedConfig().find((e) => e.vaultId === vaultId);
     syncConfigStore.saveConfig(safeStorage, dir, syncConfig.removeEntry(storedConfig(), vaultId));
-    if (gone && gone.syncId) { try { folderMarker.removeMarker(gone.localFolder, gone.syncId); } catch { /* best-effort */ } }
+    if (gone && gone.syncId) {
+      try {
+        folderMarker.removeMarker(gone.localFolder, gone.syncId);
+      } catch {
+        /* best-effort */
+      }
+    }
     forgetVaultHistory(vaultId);
-    try { deviceGrantStore.removeGrantMeta(safeStorage, dir, vaultId); } catch { /* best-effort */ }
-    try { devicePending.clearPending(safeStorage, dir, vaultId); } catch { /* best-effort */ }
-    try { if (appState.credCache) appState.credCache.clear(); } catch { /* best-effort */ }
+    try {
+      deviceGrantStore.removeGrantMeta(safeStorage, dir, vaultId);
+    } catch {
+      /* best-effort */
+    }
+    try {
+      devicePending.clearPending(safeStorage, dir, vaultId);
+    } catch {
+      /* best-effort */
+    }
+    try {
+      if (appState.credCache) appState.credCache.clear();
+    } catch {
+      /* best-effort */
+    }
   };
   return {
-    signedIn: () => { try { return !!(origin() && ((appState.sessionBundle && appState.sessionBundle.authToken) || (tokenStore.loadSession(safeStorage, dir) || {}).authToken)); } catch { return false; } },
+    signedIn: () => {
+      try {
+        return !!(
+          origin() &&
+          ((appState.sessionBundle && appState.sessionBundle.authToken) ||
+            (tokenStore.loadSession(safeStorage, dir) || {}).authToken)
+        );
+      } catch {
+        return false;
+      }
+    },
     listDevices: async () => {
       const o = origin();
       const token = await resolveAccountToken();
       if (!o || !token) return { ok: false, reason: 'auth' };
-      const r = await deviceRegister.checkDeviceSyncSupported({ serverOrigin: o, accountToken: token }, mainHttpJson);
+      const r = await deviceRegister.checkDeviceSyncSupported(
+        { serverOrigin: o, accountToken: token },
+        mainHttpJson,
+      );
       if (!r.supported) return { ok: false, reason: r.reason };
       appState.deviceMigrateSupport = { origin: o, reason: 'ok' };
       return { ok: true, devices: r.devices ?? [] };
@@ -227,19 +384,28 @@ function buildManageIo(): ManageViewIo {
       const o = origin();
       if (!o) return { status: 'absent', deviceId: null };
       try {
-        if (deviceSecretStore.hasRotatingMarker(dir)) return { status: 'rechecking', deviceId: metaDeviceId() };
-        if (deviceSecretStore.isMarkedStale(dir) || appState.deviceIdentityStale) return { status: 'stale', deviceId: metaDeviceId() };
+        if (deviceSecretStore.hasRotatingMarker(dir))
+          return { status: 'rechecking', deviceId: metaDeviceId() };
+        if (deviceSecretStore.isMarkedStale(dir) || appState.deviceIdentityStale)
+          return { status: 'stale', deviceId: metaDeviceId() };
         const meta = deviceSecretStore.readIdentityMeta(safeStorage, dir);
         if (!meta) return { status: hasIdentityBlob() ? 'unreadable' : 'absent', deviceId: null };
-        if (!deviceSecretStore.sameOrigin(meta.serverOrigin, o)) return { status: 'absent-for-this-server', deviceId: null };
+        if (!deviceSecretStore.sameOrigin(meta.serverOrigin, o))
+          return { status: 'absent-for-this-server', deviceId: null };
         return { status: 'ok', deviceId: typeof meta.deviceId === 'string' ? meta.deviceId : null };
-      } catch { return { status: 'unreadable', deviceId: null }; }
+      } catch {
+        return { status: 'unreadable', deviceId: null };
+      }
     },
     grantRecord: () => {
       const gm = deviceGrantStore.readGrantMeta(safeStorage, dir);
-      if (deviceGrantStore.isUnreadable(gm.status)) return { status: 'unreadable', has: () => false };
+      if (deviceGrantStore.isUnreadable(gm.status))
+        return { status: 'unreadable', has: () => false };
       const meta = (gm && gm.meta) || {};
-      return { status: gm.status === 'absent' ? 'absent' : 'ok', has: (id) => Object.prototype.hasOwnProperty.call(meta, id) };
+      return {
+        status: gm.status === 'absent' ? 'absent' : 'ok',
+        has: (id) => Object.prototype.hasOwnProperty.call(meta, id),
+      };
     },
     reasonText: (live, name) => {
       // The card's sentence comes from the SAME copy source as the tray, so the two can never tell different
@@ -252,10 +418,24 @@ function buildManageIo(): ManageViewIo {
       //      leaving a calm restatement while the tray offers the next step.
       //   3. the short glance suffix, as a sentence.
       // A reason with none of the three yields null and the card simply shows no note — never a raw token.
-      const rich = trayPresentation.reasonSentence(live.reason, { name, detail: live.detail, retryAt: live.retryAt, repairOwed: !!live.resyncRequired });
+      const rich = trayPresentation.reasonSentence(live.reason, {
+        name,
+        detail: live.detail,
+        retryAt: live.retryAt,
+        repairOwed: !!live.resyncRequired,
+      });
       if (rich) return rich;
       if (live.state === 'needs-decision' || live.state === 'sync-problem') {
-        const item = trayPresentation.itemForVault({ vault: live.vault, reason: live.reason, detail: live.detail, retryAt: live.retryAt, resyncRequired: live.resyncRequired }, name ? { [live.vault]: name } : {});
+        const item = trayPresentation.itemForVault(
+          {
+            vault: live.vault,
+            reason: live.reason,
+            detail: live.detail,
+            retryAt: live.retryAt,
+            resyncRequired: live.resyncRequired,
+          },
+          name ? { [live.vault]: name } : {},
+        );
         if (item && item.label) return item.label;
       }
       const detail = trayPresentation.REASON_DETAIL[live.reason ?? ''];
@@ -265,39 +445,105 @@ function buildManageIo(): ManageViewIo {
     myGrants: async () => {
       if (appState.deviceIdentityStale) return { ok: false, reason: 'device-secret-stale' };
       let id;
-      try { id = deviceSecretStore.readDeviceSecret(safeStorage, dir, origin()); } catch { return { ok: false, reason: 'device-secret-unreadable' }; }
-      if (!id || id.status !== 'ok') { if (id && id.secret) { try { deviceSecretStore.zeroizeSecret(id.secret); } catch { /* best-effort */ } id.secret = null; } return { ok: false, reason: 'device-identity-missing' }; }
-      try { return await deviceGrant.listMyGrants({ serverOrigin: origin(), deviceSecret: id.secret, dir, safeStorage }, { fetchFn: mainHttpJson }); }
-      finally { try { deviceSecretStore.zeroizeSecret(id.secret); } catch { /* best-effort */ } id.secret = null; }
+      try {
+        id = deviceSecretStore.readDeviceSecret(safeStorage, dir, origin());
+      } catch {
+        return { ok: false, reason: 'device-secret-unreadable' };
+      }
+      if (!id || id.status !== 'ok') {
+        if (id && id.secret) {
+          try {
+            deviceSecretStore.zeroizeSecret(id.secret);
+          } catch {
+            /* best-effort */
+          }
+          id.secret = null;
+        }
+        return { ok: false, reason: 'device-identity-missing' };
+      }
+      try {
+        return await deviceGrant.listMyGrants(
+          { serverOrigin: origin(), deviceSecret: id.secret, dir, safeStorage },
+          { fetchFn: mainHttpJson },
+        );
+      } finally {
+        try {
+          deviceSecretStore.zeroizeSecret(id.secret);
+        } catch {
+          /* best-effort */
+        }
+        id.secret = null;
+      }
     },
-    configured: () => storedConfig().map((e) => ({ vaultId: e.vaultId, vaultName: e.vaultName, localFolder: e.localFolder, enabled: e.enabled !== false })),
+    configured: () =>
+      storedConfig().map((e) => ({
+        vaultId: e.vaultId,
+        vaultName: e.vaultName,
+        localFolder: e.localFolder,
+        enabled: e.enabled !== false,
+      })),
     liveStatus: () => (appState.syncHub ? appState.syncHub.current() : { vaults: [] }),
     // The ASCII forms, as saved: the Computers page shows each readable with its ASCII form beside it (manage-view.js).
     endpoint: () => {
       const o = origin();
-      return { serverHost: o ? serverProbe.hostOf(o) : '', sftp: serverConfig.readSftpEndpoint(dir) || null };
+      return {
+        serverHost: o ? serverProbe.hostOf(o) : '',
+        sftp: serverConfig.readSftpEndpoint(dir) || null,
+      };
     },
-    remotePathFor: (vaultId, via, vaultName) => (via === 'device' ? deviceRemotePath(vaultId) : (vaultName ? syncConfig.remotePathForVault(vaultName) : null)),
-    revokeGrant: (deviceId, vaultId) => accountCall('POST', `/devices/${encodeURIComponent(deviceId)}/grants/${encodeURIComponent(vaultId)}/revoke`),
-    revokeDevice: (deviceId) => accountCall('POST', `/devices/${encodeURIComponent(deviceId)}/revoke`),
+    remotePathFor: (vaultId, via, vaultName) =>
+      via === 'device'
+        ? deviceRemotePath(vaultId)
+        : vaultName
+          ? syncConfig.remotePathForVault(vaultName)
+          : null,
+    revokeGrant: (deviceId, vaultId) =>
+      accountCall(
+        'POST',
+        `/devices/${encodeURIComponent(deviceId)}/grants/${encodeURIComponent(vaultId)}/revoke`,
+      ),
+    revokeDevice: (deviceId) =>
+      accountCall('POST', `/devices/${encodeURIComponent(deviceId)}/revoke`),
     deleteDevice: (deviceId) => accountCall('DELETE', `/devices/${encodeURIComponent(deviceId)}`),
     dropLocalVault,
-    relocateFolder: (vaultId) => { void relocateFolder(vaultId); },
+    relocateFolder: (vaultId) => {
+      void relocateFolder(vaultId);
+    },
     dropLocalIdentity: () => {
       // This computer's identity ended on the server: it can never be presented again, so clear it here along with
       // the records that belong to it. The sync entries stay (the honest "removed — set it up again" state), the
       // synced files are untouched.
-      try { deviceSecretStore.clearDeviceSecret(dir); } catch { /* best-effort */ }
-      try { devicePending.clearAllPending(safeStorage, dir); } catch { /* best-effort */ }
-      try { if (appState.credCache) appState.credCache.clear(); } catch { /* best-effort */ }
+      try {
+        deviceSecretStore.clearDeviceSecret(dir);
+      } catch {
+        /* best-effort */
+      }
+      try {
+        devicePending.clearAllPending(safeStorage, dir);
+      } catch {
+        /* best-effort */
+      }
+      try {
+        if (appState.credCache) appState.credCache.clear();
+      } catch {
+        /* best-effort */
+      }
       appState.deviceIdentityStale = false;
       appState.deviceUnreadableStreak = 0;
       syncIdentityChanged();
     },
     syncNow: (vaultId) => syncVaultNow(vaultId),
     afterChange: () => {
-      try { if (appState.syncHub) appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId)); } catch { /* config unreadable */ }
-      try { if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive()); } catch { /* best-effort */ }
+      try {
+        if (appState.syncHub) appState.syncHub.setVaults(storedConfig().map((e) => e.vaultId));
+      } catch {
+        /* config unreadable */
+      }
+      try {
+        if (appState.syncHub) appState.syncHub.setDeviceLive(deviceIdentityLive());
+      } catch {
+        /* best-effort */
+      }
       invalidateMigrationView();
       refreshTray();
       void tickSync();

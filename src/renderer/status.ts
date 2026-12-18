@@ -25,8 +25,19 @@
   const headlineEl = document.getElementById('headline') as HTMLElement;
   const footEl = document.getElementById('foot') as HTMLElement;
 
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const clear = (node: Node) => { while (node.firstChild) node.removeChild(node.firstChild); };
+  const el = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    cls?: string | null,
+    text?: string | null,
+  ): HTMLElementTagNameMap[K] => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const clear = (node: Node) => {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  };
 
   type Face = readonly [text: string, tone: string];
   // The state, as a person reads it. One phrase and one tone each; an unknown state never leaks its raw
@@ -50,19 +61,27 @@
   function bytes(n: number | null) {
     if (typeof n !== 'number' || !(n > 0)) return null;
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let v = n; let i = 0;
-    while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
-    return `${(i === 0 || v >= 10) ? Math.round(v) : Math.round(v * 10) / 10} ${units[i]}`;
+    let v = n;
+    let i = 0;
+    while (v >= 1024 && i < units.length - 1) {
+      v /= 1024;
+      i += 1;
+    }
+    return `${i === 0 || v >= 10 ? Math.round(v) : Math.round(v * 10) / 10} ${units[i]}`;
   }
 
   // The numbers under the bar, in the order a person wants them: how far, how much, how many.
   function numbersFor(t: StatusTransfer) {
     const parts: string[] = [];
     if (t.percent != null) parts.push(`${t.percent}%`);
-    const moved = bytes(t.bytes); const total = bytes(t.bytesTotal);
-    if (moved && total) parts.push(`${moved} of ${total}`); else if (moved) parts.push(moved);
-    if (t.files != null && t.filesTotal != null && t.filesTotal > 0) parts.push(`${t.files} of ${t.filesTotal} ${t.filesTotal === 1 ? 'file' : 'files'}`);
-    else if (t.files != null && t.files > 0) parts.push(`${t.files} ${t.files === 1 ? 'file' : 'files'}`);
+    const moved = bytes(t.bytes);
+    const total = bytes(t.bytesTotal);
+    if (moved && total) parts.push(`${moved} of ${total}`);
+    else if (moved) parts.push(moved);
+    if (t.files != null && t.filesTotal != null && t.filesTotal > 0)
+      parts.push(`${t.files} of ${t.filesTotal} ${t.filesTotal === 1 ? 'file' : 'files'}`);
+    else if (t.files != null && t.files > 0)
+      parts.push(`${t.files} ${t.files === 1 ? 'file' : 'files'}`);
     return parts.join(' · ');
   }
 
@@ -77,7 +96,7 @@
 
     if (item.folder) {
       const f = el('div', 'folder', item.folder);
-      f.title = item.folder;   // the whole path, since the line itself is truncated
+      f.title = item.folder; // the whole path, since the line itself is truncated
       row.appendChild(f);
     }
 
@@ -108,7 +127,13 @@
     // otherwise "why did my edit take five minutes" has no answer anywhere in the app. `null` means the
     // watcher is not running at all, which is not this folder's business to report.
     if (item.live === false) {
-      row.appendChild(el('div', 'when', 'Changes here are picked up on the next check rather than straight away.'));
+      row.appendChild(
+        el(
+          'div',
+          'when',
+          'Changes here are picked up on the next check rather than straight away.',
+        ),
+      );
     }
     return row;
   }
@@ -119,7 +144,13 @@
     if (!model) {
       const box = el('div', 'empty');
       box.appendChild(el('b', null, 'Sync status is not available right now'));
-      box.appendChild(el('div', null, 'DockVault could not read the current state. It keeps trying; nothing in your folders is affected.'));
+      box.appendChild(
+        el(
+          'div',
+          null,
+          'DockVault could not read the current state. It keeps trying; nothing in your folders is affected.',
+        ),
+      );
       listEl.appendChild(box);
       footEl.textContent = '';
       return;
@@ -127,7 +158,13 @@
     if (model.empty) {
       const box = el('div', 'empty');
       box.appendChild(el('b', null, 'No folders are set up to sync yet'));
-      box.appendChild(el('div', null, 'Choose "Set up sync…" in the DockVault tray menu to sync a vault to a folder on this computer.'));
+      box.appendChild(
+        el(
+          'div',
+          null,
+          'Choose "Set up sync…" in the DockVault tray menu to sync a vault to a folder on this computer.',
+        ),
+      );
       listEl.appendChild(box);
       footEl.textContent = '';
       return;
@@ -138,9 +175,16 @@
   }
 
   async function refresh() {
-    if (!api || typeof api.model !== 'function') { render(null); return; }
+    if (!api || typeof api.model !== 'function') {
+      render(null);
+      return;
+    }
     let model: StatusModel | null;
-    try { model = await api.model(); } catch { model = null; }
+    try {
+      model = await api.model();
+    } catch {
+      model = null;
+    }
     render(model);
   }
 
@@ -153,8 +197,16 @@
   // otherwise. A window that says it is live and is not is worse than one that says it polls: the claim is
   // the thing that stops anyone checking.
   if (api && typeof api.onChanged === 'function') {
-    try { api.onChanged(() => { void refresh(); }); } catch { /* the poll below still carries it */ }
+    try {
+      api.onChanged(() => {
+        void refresh();
+      });
+    } catch {
+      /* the poll below still carries it */
+    }
   }
   void refresh();
-  setInterval(() => { void refresh(); }, 5000);
-}());
+  setInterval(() => {
+    void refresh();
+  }, 5000);
+})();

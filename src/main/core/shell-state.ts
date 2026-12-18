@@ -15,11 +15,24 @@ export interface ShellState {
   deviceMigrationOfferOrigin?: string | null;
 }
 
-function statePath(): string { return path.join(app.getPath('userData'), 'shell-state.json'); }
-function readState(): ShellState { try { return JSON.parse(fs.readFileSync(statePath(), 'utf8')) as ShellState; } catch { return {}; } }
+function statePath(): string {
+  return path.join(app.getPath('userData'), 'shell-state.json');
+}
+function readState(): ShellState {
+  try {
+    return JSON.parse(fs.readFileSync(statePath(), 'utf8')) as ShellState;
+  } catch {
+    return {};
+  }
+}
 function writeState(patch: ShellState): ShellState {
   const next = { ...readState(), ...patch };
-  try { fs.mkdirSync(path.dirname(statePath()), { recursive: true }); fs.writeFileSync(statePath(), JSON.stringify(next)); } catch { /* best effort */ }
+  try {
+    fs.mkdirSync(path.dirname(statePath()), { recursive: true });
+    fs.writeFileSync(statePath(), JSON.stringify(next));
+  } catch {
+    /* best effort */
+  }
   return next;
 }
 

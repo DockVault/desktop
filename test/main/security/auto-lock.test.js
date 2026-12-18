@@ -8,9 +8,15 @@ function fakePower() {
   return {
     idle: 0,
     _h: {},
-    on(ev, cb) { (this._h[ev] = this._h[ev] || []).push(cb); },
-    emit(ev) { (this._h[ev] || []).forEach((f) => f()); },
-    getSystemIdleTime() { return this.idle; },
+    on(ev, cb) {
+      (this._h[ev] = this._h[ev] || []).push(cb);
+    },
+    emit(ev) {
+      (this._h[ev] || []).forEach((f) => f());
+    },
+    getSystemIdleTime() {
+      return this.idle;
+    },
   };
 }
 function fakeLock() {
@@ -19,15 +25,38 @@ function fakeLock() {
     appLocked: false,
     reasons: [],
     lastReason: null,
-    isUnlocked() { return this.unlocked; },
-    isAccountUsable() { return !this.appLocked; },
-    resumeAccount() { this.appLocked = false; this.resumes = (this.resumes || 0) + 1; },
-    snapshot() { return { unlocked: this.unlocked, appLocked: this.appLocked, reason: this.lastReason }; },
-    lock(r) { this.reasons.push(r); this.unlocked = false; this.appLocked = true; this.lastReason = r; return Promise.resolve(true); },
+    isUnlocked() {
+      return this.unlocked;
+    },
+    isAccountUsable() {
+      return !this.appLocked;
+    },
+    resumeAccount() {
+      this.appLocked = false;
+      this.resumes = (this.resumes || 0) + 1;
+    },
+    snapshot() {
+      return { unlocked: this.unlocked, appLocked: this.appLocked, reason: this.lastReason };
+    },
+    lock(r) {
+      this.reasons.push(r);
+      this.unlocked = false;
+      this.appLocked = true;
+      this.lastReason = r;
+      return Promise.resolve(true);
+    },
   };
 }
 function fakeWin() {
-  return { destroyed: false, isDestroyed() { return this.destroyed; }, destroy() { this.destroyed = true; } };
+  return {
+    destroyed: false,
+    isDestroyed() {
+      return this.destroyed;
+    },
+    destroy() {
+      this.destroyed = true;
+    },
+  };
 }
 
 // Injected timers: capture the poll callback and the escalation callback so tests drive them by hand.
@@ -39,10 +68,18 @@ function harness(extra = {}) {
     getWindow: extra.getWindow || (() => null),
     idleThresholdMs: 1000,
     timers: { idlePollMs: 10, escalateAfterMs: 100 },
-    setIntervalFn: (fn) => { captured.poll = fn; return { id: 'poll' }; },
+    setIntervalFn: (fn) => {
+      captured.poll = fn;
+      return { id: 'poll' };
+    },
     clearIntervalFn: () => {},
-    setTimeoutFn: (fn) => { captured.esc = fn; return { id: 'esc' }; },
-    clearTimeoutFn: () => { captured.esc = null; },
+    setTimeoutFn: (fn) => {
+      captured.esc = fn;
+      return { id: 'esc' };
+    },
+    clearTimeoutFn: () => {
+      captured.esc = null;
+    },
     ...extra.overrides,
   };
   const al = new AutoLock(deps);
@@ -52,9 +89,11 @@ function harness(extra = {}) {
 test('idle poll locks once OS input-idle crosses the threshold, and latches (no re-fire while idle)', () => {
   const { al, captured, power, lock } = harness();
   al.start();
-  power.idle = 0; captured.poll();
+  power.idle = 0;
+  captured.poll();
   assert.deepStrictEqual(lock.reasons, [], 'not idle enough -> no lock');
-  power.idle = 2; captured.poll();
+  power.idle = 2;
+  captured.poll();
   assert.deepStrictEqual(lock.reasons, ['idle'], 'idle past threshold -> a single idle lock');
   captured.poll();
   assert.deepStrictEqual(lock.reasons, ['idle'], 'still idle -> latched, not re-fired');
@@ -64,18 +103,23 @@ test('the idle timer is visibility-independent: it reads OS idle time, not windo
   // No window is provided at all; the idle lock must still fire from the OS input-idle signal.
   const { al, captured, power, lock } = harness({ getWindow: () => null });
   al.start();
-  power.idle = 5; captured.poll();
+  power.idle = 5;
+  captured.poll();
   assert.deepStrictEqual(lock.reasons, ['idle']);
 });
 
 test('idle re-arms after OS input resumes and the app is unlocked again', () => {
   const { al, captured, power, lock } = harness();
   al.start();
-  power.idle = 2; captured.poll();
+  power.idle = 2;
+  captured.poll();
   assert.deepStrictEqual(lock.reasons, ['idle']);
-  power.emit('resume'); power.idle = 0; captured.poll(); // input came back
+  power.emit('resume');
+  power.idle = 0;
+  captured.poll(); // input came back
   lock.unlocked = true; // the unlock flow re-armed the key (a later phase)
-  power.idle = 2; captured.poll();
+  power.idle = 2;
+  captured.poll();
   assert.deepStrictEqual(lock.reasons, ['idle', 'idle'], 'a fresh idle stretch locks again');
 });
 
@@ -91,10 +135,10 @@ test('an unattended lock escalates: a still-locked live window is destroyed afte
   const win = fakeWin();
   const { al, captured, power, lock } = harness({ getWindow: () => win });
   al.start();
-  power.emit('suspend');          // unattended -> arms escalation
+  power.emit('suspend'); // unattended -> arms escalation
   assert.ok(captured.esc, 'the escalation timer is armed for an unattended lock');
-  lock.unlocked = false;          // still locked when the interval expires
-  captured.esc();                 // fire the escalation
+  lock.unlocked = false; // still locked when the interval expires
+  captured.esc(); // fire the escalation
   assert.strictEqual(win.destroyed, true, 'the lingering renderer is hard-purged');
 });
 
@@ -102,8 +146,8 @@ test('escalation is cancelled by return: an unlocked-again window is left alone'
   const win = fakeWin();
   const { al, captured, power, lock } = harness({ getWindow: () => win });
   al.start();
-  power.emit('lock-screen');      // unattended -> arms escalation
-  lock.unlocked = true;           // the user came back and unlocked before it expired
+  power.emit('lock-screen'); // unattended -> arms escalation
+  lock.unlocked = true; // the user came back and unlocked before it expired
   captured.esc();
   assert.strictEqual(win.destroyed, false, 'an actively-used window is not destroyed');
 });
@@ -112,19 +156,23 @@ test('idle locks also arm the unattended escalation', () => {
   const win = fakeWin();
   const { al, captured, power } = harness({ getWindow: () => win });
   al.start();
-  power.idle = 2; captured.poll();
+  power.idle = 2;
+  captured.poll();
   assert.ok(captured.esc, 'an idle lock arms the escalation too');
 });
 
 test('reverse edge: idle fires the lock for an account-only user (no ZK key), and input-resumed reverses it', () => {
   const lock = fakeLock();
-  lock.unlocked = false; lock.appLocked = false;      // account-only: signed in, no ZK key, active
+  lock.unlocked = false;
+  lock.appLocked = false; // account-only: signed in, no ZK key, active
   const { al, captured, power } = harness({ lock });
   al.start();
-  power.idle = 2; captured.poll();                    // idle crosses -> fires via the ACCOUNT tier (isUnlocked() is false)
+  power.idle = 2;
+  captured.poll(); // idle crosses -> fires via the ACCOUNT tier (isUnlocked() is false)
   assert.deepStrictEqual(lock.reasons, ['idle'], 'the idle lock fires for an account-only user');
   assert.strictEqual(lock.isAccountUsable(), false, 'account-tier sync is paused by the idle lock');
-  power.idle = 0; captured.poll();                    // input resumed below the threshold -> the reverse edge
+  power.idle = 0;
+  captured.poll(); // input resumed below the threshold -> the reverse edge
   assert.strictEqual(lock.isAccountUsable(), true, 'input-resumed re-enables account-tier sync');
   assert.ok(lock.resumes >= 1, 'resumeAccount ran on the reverse edge');
 });
@@ -132,14 +180,23 @@ test('reverse edge: idle fires the lock for an account-only user (no ZK key), an
 test('reverse edge: a manual lock is NOT auto-resumed by an OS resume signal (waits for the explicit Resume item)', () => {
   const kicks = [];
   const lock = fakeLock();
-  lock.unlocked = false; lock.appLocked = false;
+  lock.unlocked = false;
+  lock.appLocked = false;
   const { al, power } = harness({ lock, overrides: { onResume: () => kicks.push(1) } });
   al.start();
-  lock.lock('manual');                                // a deliberate manual pause
+  lock.lock('manual'); // a deliberate manual pause
   assert.strictEqual(lock.isAccountUsable(), false);
-  power.emit('resume');                               // an OS resume must NOT auto-resume a manual lock — it only kicks a sync
-  assert.strictEqual(lock.isAccountUsable(), false, 'a manual lock stays paused until the explicit Resume item');
-  assert.strictEqual(kicks.length, 1, 'the OS resume kicked a sync (device-path catch-up), never resumed the account tier');
+  power.emit('resume'); // an OS resume must NOT auto-resume a manual lock — it only kicks a sync
+  assert.strictEqual(
+    lock.isAccountUsable(),
+    false,
+    'a manual lock stays paused until the explicit Resume item',
+  );
+  assert.strictEqual(
+    kicks.length,
+    1,
+    'the OS resume kicked a sync (device-path catch-up), never resumed the account tier',
+  );
 });
 
 test('reverse edge: a bare OS resume kicks a sync but leaves an unattended lock paused — the ZK key and the account tier resume only on real presence', () => {
@@ -147,12 +204,16 @@ test('reverse edge: a bare OS resume kicks a sync but leaves an unattended lock 
   const lock = fakeLock();
   const { al, power } = harness({ lock, overrides: { onResume: () => kicks.push(1) } });
   al.start();
-  power.emit('suspend');                              // an unattended lock (sleep): account paused, ZK key dropped
+  power.emit('suspend'); // an unattended lock (sleep): account paused, ZK key dropped
   assert.strictEqual(lock.isAccountUsable(), false);
   assert.strictEqual(lock.isUnlocked(), false);
-  power.emit('resume');                               // waking is not proof of presence
+  power.emit('resume'); // waking is not proof of presence
   assert.strictEqual(kicks.length, 1, 'the resume kicked a sync so a device-path vault catches up');
-  assert.strictEqual(lock.isAccountUsable(), false, 'the account tier stays paused across a bare resume (waits for real presence)');
+  assert.strictEqual(
+    lock.isAccountUsable(),
+    false,
+    'the account tier stays paused across a bare resume (waits for real presence)',
+  );
   assert.strictEqual(lock.isUnlocked(), false, 'the ZK key stays purged across a resume');
   assert.strictEqual(lock.resumes || 0, 0, 'a bare resume never calls resumeAccount');
 });
@@ -161,9 +222,9 @@ test('reverse edge: an OS session unlock (real presence) auto-resumes an unatten
   const lock = fakeLock();
   const { al, power } = harness({ lock });
   al.start();
-  power.emit('suspend');                              // unattended lock
+  power.emit('suspend'); // unattended lock
   assert.strictEqual(lock.isAccountUsable(), false);
-  power.emit('unlock-screen');                        // the user unlocked the OS session — real presence
+  power.emit('unlock-screen'); // the user unlocked the OS session — real presence
   assert.strictEqual(lock.isAccountUsable(), true, 'an OS unlock resumes account-tier sync');
   assert.ok((lock.resumes || 0) >= 1, 'resumeAccount ran on the OS-unlock edge');
 });
@@ -171,7 +232,9 @@ test('reverse edge: an OS session unlock (real presence) auto-resumes an unatten
 test('an unavailable OS idle clock surfaces a one-time degraded posture (not silent)', () => {
   const codes = [];
   const power = fakePower();
-  power.getSystemIdleTime = () => { throw new Error('no idle clock on this desktop'); };
+  power.getSystemIdleTime = () => {
+    throw new Error('no idle clock on this desktop');
+  };
   const al = new AutoLock({
     powerMonitor: power,
     lockState: fakeLock(),
@@ -184,7 +247,11 @@ test('an unavailable OS idle clock surfaces a one-time degraded posture (not sil
     clearTimeoutFn: () => {},
   });
   al.start();
-  assert.deepStrictEqual(codes, ['idle-clock-unavailable'], 'the degraded posture is reported once at start');
+  assert.deepStrictEqual(
+    codes,
+    ['idle-clock-unavailable'],
+    'the degraded posture is reported once at start',
+  );
   // The OS suspend/screen-lock triggers still work even with no idle clock.
   power.emit('suspend');
   assert.deepStrictEqual(al.lockState.reasons, ['sleep']);
@@ -204,12 +271,12 @@ test('input alone never un-pauses a SCREEN LOCK or a SLEEP: only the OS unlock d
     al.start();
     power.emit(reason === 'os-lock' ? 'lock-screen' : 'suspend');
     assert.strictEqual(lock.isAccountUsable(), false, `${reason} pauses account-tier sync`);
-    power.idle = 0;                       // input at the lock screen / a wake-on-timer keystroke
+    power.idle = 0; // input at the lock screen / a wake-on-timer keystroke
     captured.poll();
     assert.strictEqual(lock.isAccountUsable(), false, `${reason} is NOT reversed by input alone`);
     captured.poll();
     assert.strictEqual(lock.isAccountUsable(), false, 'still paused after repeated input');
-    power.emit('unlock-screen');          // the authoritative return signal
+    power.emit('unlock-screen'); // the authoritative return signal
     assert.strictEqual(lock.isAccountUsable(), true, `${reason} is reversed by the OS unlock`);
   }
   // An idle lock is the one the idle clock armed, so returning input is exactly the right signal to reverse it.
@@ -254,17 +321,28 @@ test('"lock the moment it goes idle" still notices when the person comes back', 
   // resume on its own again". What actually says someone is here is the OS idle clock resetting.
   const { al, captured, power, lock } = harness({ overrides: { idleThresholdMs: 0 } });
   al.start();
-  power.idle = 5; captured.poll();
+  power.idle = 5;
+  captured.poll();
   assert.deepStrictEqual(lock.reasons, ['idle'], 'idle at all -> locked');
   assert.strictEqual(lock.appLocked, true);
 
-  power.idle = 0; captured.poll();                    // a key pressed: the OS clock resets
-  assert.ok((lock.resumes || 0) >= 1, 'the reverse edge fires on the clock dropping, not on being under a threshold');
+  power.idle = 0;
+  captured.poll(); // a key pressed: the OS clock resets
+  assert.ok(
+    (lock.resumes || 0) >= 1,
+    'the reverse edge fires on the clock dropping, not on being under a threshold',
+  );
   assert.strictEqual(lock.appLocked, false, 'and the person is back at their computer');
 
   // Still latched correctly afterwards: a fresh idle stretch locks again, exactly once.
-  power.idle = 9; captured.poll();
+  power.idle = 9;
+  captured.poll();
   assert.deepStrictEqual(lock.reasons, ['idle', 'idle'], 'a new idle stretch locks again');
-  power.idle = 12; captured.poll();
-  assert.deepStrictEqual(lock.reasons, ['idle', 'idle'], 'and does not re-fire while it stays idle');
+  power.idle = 12;
+  captured.poll();
+  assert.deepStrictEqual(
+    lock.reasons,
+    ['idle', 'idle'],
+    'and does not re-fire while it stays idle',
+  );
 });

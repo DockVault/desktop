@@ -35,7 +35,8 @@ function servedFile(urlPath) {
 function referencedAssets(html) {
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/g)]
-    .map((m) => (m[0].match(/\bhref="([^"]+)"/) || [])[1]).filter(Boolean);
+    .map((m) => (m[0].match(/\bhref="([^"]+)"/) || [])[1])
+    .filter(Boolean);
   return { scripts, styles };
 }
 
@@ -50,13 +51,18 @@ function topLevelDeclaration(src, opener) {
     at.push(i + 1);
     from = i + 1;
   }
-  assert.equal(at.length, 1, `exactly one top-level "${opener}" in the bundled app.js (found ${at.length})`);
+  assert.equal(
+    at.length,
+    1,
+    `exactly one top-level "${opener}" in the bundled app.js (found ${at.length})`,
+  );
   const start = at[0];
   const open = src.indexOf('{', start);
   let depth = 0;
   for (let i = open; i < src.length; i++) {
     if (src[i] === '{') depth++;
-    else if (src[i] === '}' && --depth === 0) return src.slice(start, i + 1) + (src[i + 1] === ';' ? ';' : '');
+    else if (src[i] === '}' && --depth === 0)
+      return src.slice(start, i + 1) + (src[i + 1] === ';' ? ';' : '');
   }
   throw new Error(`unbalanced "${opener}" in the bundled app.js`);
 }
@@ -67,15 +73,26 @@ test('every script and stylesheet the bundled page loads is a served file with i
   assert.ok(styles.length >= 3, `the page loads its stylesheets (found ${styles.length})`);
   for (const ref of [...scripts, ...styles]) {
     const urlPath = ref.split('?')[0];
-    assert.ok(isAssetPath(urlPath), `${ref} is served from the bundle, not forwarded to the server`);
+    assert.ok(
+      isAssetPath(urlPath),
+      `${ref} is served from the bundle, not forwarded to the server`,
+    );
     const file = servedFile(ref);
-    assert.ok(fs.existsSync(file) && fs.statSync(file).isFile(), `${ref} exists in the pinned tree`);
+    assert.ok(
+      fs.existsSync(file) && fs.statSync(file).isFile(),
+      `${ref} exists in the pinned tree`,
+    );
   }
-  for (const ref of scripts) assert.equal(contentType(servedFile(ref)), 'text/javascript; charset=utf-8', ref);
-  for (const ref of styles) assert.equal(contentType(servedFile(ref)), 'text/css; charset=utf-8', ref);
+  for (const ref of scripts)
+    assert.equal(contentType(servedFile(ref)), 'text/javascript; charset=utf-8', ref);
+  for (const ref of styles)
+    assert.equal(contentType(servedFile(ref)), 'text/css; charset=utf-8', ref);
   // The page's own scripts, in particular the crypto and the main script, are among them.
   for (const name of ['/static/js/ecc_crypto.js', '/static/js/app.js', '/static/js/auth-boot.js']) {
-    assert.ok(scripts.some((s) => s.split('?')[0] === name), `${name} is loaded`);
+    assert.ok(
+      scripts.some((s) => s.split('?')[0] === name),
+      `${name} is loaded`,
+    );
   }
 });
 
@@ -102,10 +119,24 @@ test('the guard stops the browser sending a form itself, in the capture phase, a
   vm.runInNewContext(src, sandbox);
   const submits = listeners.filter((l) => l.type === 'submit');
   assert.equal(submits.length, 1, 'one submit listener');
-  assert.equal(submits[0].capture, true, 'installed for the capture phase, so it runs before any form handler');
+  assert.equal(
+    submits[0].capture,
+    true,
+    'installed for the capture phase, so it runs before any form handler',
+  );
   let prevented = 0;
   let stopped = 0;
-  submits[0].fn({ preventDefault: () => { prevented++; }, stopPropagation: () => { stopped++; }, stopImmediatePropagation: () => { stopped++; } });
+  submits[0].fn({
+    preventDefault: () => {
+      prevented++;
+    },
+    stopPropagation: () => {
+      stopped++;
+    },
+    stopImmediatePropagation: () => {
+      stopped++;
+    },
+  });
   assert.equal(prevented, 1, 'the browser does not send the form');
   assert.equal(stopped, 0, "the forms' own handlers still run");
 });
@@ -125,13 +156,19 @@ test('locking drops every zero-knowledge key the bundled interface caches, inclu
   vm.runInContext(topLevelDeclaration(app, 'function zkResetKeys()'), ctx);
   vm.runInContext('var state = { vaultPassword: "pw", vaultPasswordTimestamp: 1 };', ctx);
   const fields = vm.runInContext('Object.keys(zkState)', ctx);
-  assert.ok(fields.includes('privateKey') && fields.includes('keyProofKeys'), `the cache holds the identity and key-proof keys (${fields.join(', ')})`);
+  assert.ok(
+    fields.includes('privateKey') && fields.includes('keyProofKeys'),
+    `the cache holds the identity and key-proof keys (${fields.join(', ')})`,
+  );
   // Fill every cache, then run the shell's purge exactly as it runs in the window.
   vm.runInContext('for (const k of Object.keys(zkState)) zkState[k] = { held: true };', ctx);
   assert.equal(vm.runInContext(RENDERER_PURGE_JS, ctx), true);
   for (const k of fields) {
     const v = vm.runInContext(`zkState[${JSON.stringify(k)}]`, ctx);
-    assert.ok(v === null || (typeof v === 'object' && Object.keys(v).length === 0), `zkState.${k} is dropped`);
+    assert.ok(
+      v === null || (typeof v === 'object' && Object.keys(v).length === 0),
+      `zkState.${k} is dropped`,
+    );
   }
   assert.equal(vm.runInContext('state.vaultPassword', ctx), null);
   assert.equal(vm.runInContext('state.vaultPasswordTimestamp', ctx), null);
@@ -143,19 +180,34 @@ test("the shell's policy keeps every directive the pinned server sends, tighteni
   assert.equal(lists.length, 1, 'the server builds its page policy in one place');
   const hosted = [...lists[0][1].matchAll(/^\s*"([^"]+)"/gm)].map((m) => m[1]);
   assert.ok(hosted.length >= 10, `the hosted policy was read (${hosted.length} directives)`);
-  const parse = (s) => new Map(s.split(';').map((d) => d.trim()).filter(Boolean).map((d) => {
-    const [name, ...v] = d.split(/\s+/);
-    return [name, v.join(' ')];
-  }));
+  const parse = (s) =>
+    new Map(
+      s
+        .split(';')
+        .map((d) => d.trim())
+        .filter(Boolean)
+        .map((d) => {
+          const [name, ...v] = d.split(/\s+/);
+          return [name, v.join(' ')];
+        }),
+    );
   const hostedMap = parse(hosted.join('; '));
-  for (const origins of [{}, { serverHttpsOrigin: 'https://vault.example.com', serverWssOrigin: 'wss://vault.example.com' }]) {
+  for (const origins of [
+    {},
+    { serverHttpsOrigin: 'https://vault.example.com', serverWssOrigin: 'wss://vault.example.com' },
+  ]) {
     const shell = parse(buildCsp(origins));
-    assert.deepEqual([...shell.keys()].sort(), [...hostedMap.keys()].sort(), 'the same directives, no more and no fewer');
+    assert.deepEqual(
+      [...shell.keys()].sort(),
+      [...hostedMap.keys()].sort(),
+      'the same directives, no more and no fewer',
+    );
     for (const [name, value] of hostedMap) {
       if (name === 'connect-src') continue;
       assert.equal(shell.get(name), value, `${name} matches the server's`);
     }
     // connect-src names exact origins, never a bare scheme a page script could point anywhere.
-    for (const source of shell.get('connect-src').split(' ')) assert.ok(!/^[a-z]+:$/.test(source), `connect-src ${source}`);
+    for (const source of shell.get('connect-src').split(' '))
+      assert.ok(!/^[a-z]+:$/.test(source), `connect-src ${source}`);
   }
 });

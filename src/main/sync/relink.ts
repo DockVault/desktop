@@ -68,34 +68,74 @@ function samePath(a: unknown, b: unknown, caseInsensitive = process.platform ===
  * @returns {{kind: 'fresh'|'resume'|'moved'|'other-vault'|'unreadable', resetsBaseline: boolean,
  *            keepsSyncId: boolean, takesOverMarker: boolean, otherVaultId: string|null}}
  */
-function classifyPick({ marker, vaultId, folder, knownFolder = null }: { marker: PickedMarker | null | undefined; vaultId: string; folder: string; knownFolder?: string | null | undefined }): PickVerdict {
+function classifyPick({
+  marker,
+  vaultId,
+  folder,
+  knownFolder = null,
+}: {
+  marker: PickedMarker | null | undefined;
+  vaultId: string;
+  folder: string;
+  knownFolder?: string | null | undefined;
+}): PickVerdict {
   const m: PickedMarker = marker && typeof marker === 'object' ? marker : { kind: 'absent' };
   const want = String(vaultId || '').toLowerCase();
   const has = typeof m.vaultId === 'string' ? m.vaultId.toLowerCase() : null;
 
   // No marker: an ordinary first setup. Nothing to warn about and nothing to take over.
   if (m.kind !== 'ok' && m.kind !== 'unreadable') {
-    return { kind: 'fresh', resetsBaseline: false, keepsSyncId: false, takesOverMarker: false, otherVaultId: null };
+    return {
+      kind: 'fresh',
+      resetsBaseline: false,
+      keepsSyncId: false,
+      takesOverMarker: false,
+      otherVaultId: null,
+    };
   }
 
   // A marker that cannot be read is not evidence of anything, and MUST NOT be assumed to be ours. It is
   // replaced — but said out loud, because the folder plainly was used for something.
   if (m.kind === 'unreadable') {
-    return { kind: 'unreadable', resetsBaseline: true, keepsSyncId: false, takesOverMarker: true, otherVaultId: null };
+    return {
+      kind: 'unreadable',
+      resetsBaseline: true,
+      keepsSyncId: false,
+      takesOverMarker: true,
+      otherVaultId: null,
+    };
   }
 
   // Another vault's folder. The marker is what that vault uses to find this folder again after a rename,
   // so taking it over is a real loss to that vault, not a formality.
   if (has && has !== want) {
-    return { kind: 'other-vault', resetsBaseline: true, keepsSyncId: false, takesOverMarker: true, otherVaultId: has };
+    return {
+      kind: 'other-vault',
+      resetsBaseline: true,
+      keepsSyncId: false,
+      takesOverMarker: true,
+      otherVaultId: has,
+    };
   }
 
   // Our own vault's folder. Whether this resumes depends on the PATH, because that is what the prior
   // listings are keyed by — not on the marker, which is the same either way.
   const same = knownFolder ? samePath(folder, knownFolder) : true;
   return same
-    ? { kind: 'resume', resetsBaseline: false, keepsSyncId: true, takesOverMarker: false, otherVaultId: null }
-    : { kind: 'moved', resetsBaseline: true, keepsSyncId: true, takesOverMarker: false, otherVaultId: null };
+    ? {
+        kind: 'resume',
+        resetsBaseline: false,
+        keepsSyncId: true,
+        takesOverMarker: false,
+        otherVaultId: null,
+      }
+    : {
+        kind: 'moved',
+        resetsBaseline: true,
+        keepsSyncId: true,
+        takesOverMarker: false,
+        otherVaultId: null,
+      };
 }
 
 /**
@@ -106,7 +146,13 @@ function classifyPick({ marker, vaultId, folder, knownFolder = null }: { marker:
  * compares everything — and the one case that costs something (taking over another vault's marker) says so
  * plainly rather than being folded in with the rest.
  */
-function pickMessage(verdict: PickVerdict | null | undefined, { vaultName = 'this vault', otherVaultName = null }: { vaultName?: string | undefined; otherVaultName?: string | null | undefined } = {}): PickMessage | null {
+function pickMessage(
+  verdict: PickVerdict | null | undefined,
+  {
+    vaultName = 'this vault',
+    otherVaultName = null,
+  }: { vaultName?: string | undefined; otherVaultName?: string | null | undefined } = {},
+): PickMessage | null {
   if (!verdict || verdict.kind === 'fresh') return null;
   const other = otherVaultName || 'another vault';
   switch (verdict.kind) {

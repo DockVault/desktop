@@ -19,7 +19,10 @@
 
 // The vault record's own field names (the server's), with the aliases the reused web UI normalizes to. Only a
 // finite, non-negative number counts as either; anything else leaves the pair unknown.
-export type FetchFn = (url: string, init: { method: string; headers: Record<string, string> }) => Promise<{ status: number; json: () => Promise<unknown> }>;
+export type FetchFn = (
+  url: string,
+  init: { method: string; headers: Record<string, string> },
+) => Promise<{ status: number; json: () => Promise<unknown> }>;
 
 export interface VaultSpace {
   known: boolean;
@@ -29,7 +32,7 @@ export interface VaultSpace {
 }
 
 function num(v: unknown): number | null {
-  return (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : null;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
 }
 
 /**
@@ -69,19 +72,31 @@ function isOutOfSpace(space: Partial<VaultSpace> | null | undefined): boolean {
  * `sessionToken` is the account bearer; without one there is no answer to be had.
  */
 async function fetchVaultSpace(
-  { serverOrigin, sessionToken, vaultId }: { serverOrigin: string | null; sessionToken: string | null; vaultId: string },
+  {
+    serverOrigin,
+    sessionToken,
+    vaultId,
+  }: { serverOrigin: string | null; sessionToken: string | null; vaultId: string },
   fetchFn: FetchFn,
 ): Promise<VaultSpace> {
   const unknown: VaultSpace = { known: false, limitBytes: null, usedBytes: null, freeBytes: null };
   if (!serverOrigin || !sessionToken || !vaultId || typeof fetchFn !== 'function') return unknown;
   let res: Awaited<ReturnType<FetchFn>>;
   try {
-    res = await fetchFn(`${String(serverOrigin).replace(/\/+$/, '')}/vaults/${encodeURIComponent(vaultId)}`,
-      { method: 'GET', headers: { Authorization: `Bearer ${sessionToken}` } });
-  } catch { return unknown; }
+    res = await fetchFn(
+      `${String(serverOrigin).replace(/\/+$/, '')}/vaults/${encodeURIComponent(vaultId)}`,
+      { method: 'GET', headers: { Authorization: `Bearer ${sessionToken}` } },
+    );
+  } catch {
+    return unknown;
+  }
   if (!res || res.status !== 200) return unknown;
   let body: unknown;
-  try { body = await res.json(); } catch { return unknown; }
+  try {
+    body = await res.json();
+  } catch {
+    return unknown;
+  }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return unknown;
   return vaultSpaceOf(body);
 }

@@ -34,7 +34,11 @@ test('isTransportError: a net::ERR_ token in the message is transport (Electron 
   // refused connection or a DNS failure over Electron net. Without reading the message these read as internal-error.
   assert.strictEqual(isTransportError(new Error('net::ERR_CONNECTION_REFUSED')), true);
   assert.strictEqual(isTransportError(new Error('load failed: net::ERR_NAME_NOT_RESOLVED')), true);
-  assert.strictEqual(isTransportError({ cause: new Error('net::ERR_INTERNET_DISCONNECTED') }), true, 'on a wrapped cause too');
+  assert.strictEqual(
+    isTransportError({ cause: new Error('net::ERR_INTERNET_DISCONNECTED') }),
+    true,
+    'on a wrapped cause too',
+  );
 });
 
 test('isTransportError: a Node PROGRAMMING error is NOT transport, even though its code has the ERR_ shape', () => {
@@ -43,7 +47,11 @@ test('isTransportError: a Node PROGRAMMING error is NOT transport, even though i
   // a bug in our own path, not a network failure, and must NOT enter the retry lane. Keep this test: if a future
   // tidy-up simplifies isTransportError back to transportCode-non-null, this is the only case that fails.
   assert.strictEqual(isTransportError({ code: 'ERR_INVALID_ARG_TYPE' }), false);
-  assert.strictEqual(isTransportError({ code: 'ERR_SOMETHING_UNKNOWN' }), false, 'an ERR_ code not in the vocabulary and with no net:: token is not transport');
+  assert.strictEqual(
+    isTransportError({ code: 'ERR_SOMETHING_UNKNOWN' }),
+    false,
+    'an ERR_ code not in the vocabulary and with no net:: token is not transport',
+  );
 });
 
 test('transportCode: names a transport failure (platform code or the net::ERR_ token), else null', () => {
@@ -52,5 +60,9 @@ test('transportCode: names a transport failure (platform code or the net::ERR_ t
   assert.strictEqual(transportCode({ code: 'ECONNREFUSED' }), 'ECONNREFUSED');
   assert.strictEqual(transportCode(new Error('boom net::ERR_TIMED_OUT here')), 'ERR_TIMED_OUT');
   assert.strictEqual(transportCode(new Error('plain error, no token')), null);
-  assert.strictEqual(transportCode({ code: 'ERR_INVALID_ARG_TYPE' }), 'ERR_INVALID_ARG_TYPE', 'names by shape (why naming != classifying)');
+  assert.strictEqual(
+    transportCode({ code: 'ERR_INVALID_ARG_TYPE' }),
+    'ERR_INVALID_ARG_TYPE',
+    'names by shape (why naming != classifying)',
+  );
 });

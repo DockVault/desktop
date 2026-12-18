@@ -52,8 +52,7 @@ export interface CredCacheIo {
 }
 
 export type SendResult =
-  | { ok: true }
-  | { ok: false; reason: string; sub?: string; installed?: string | null };
+  { ok: true } | { ok: false; reason: string; sub?: string; installed?: string | null };
 
 type PinResult = { ok: true; hostKeys: string } | { ok: false; reason: string };
 
@@ -62,7 +61,8 @@ type PinResult = { ok: true; hostKeys: string } | { ok: false; reason: string };
 // transport failure (a 5xx or a network code) is a retryable hiccup. A pre-tagged reason wins. An error with
 // NONE of those markers is a code fault in our OWN path, not connectivity — a non-retryable 'internal-error'.
 function classifyMintError(err: unknown): string {
-  const e = err as { reason?: string; status?: number; name?: string; code?: unknown } | null | undefined;
+  const e = err as
+    { reason?: string; status?: number; name?: string; code?: unknown } | null | undefined;
   const reason = e && e.reason;
   if (reason === 'host-key-unverified') return 'host-key-unavailable';
   if (reason) return reason;
@@ -78,7 +78,11 @@ function classifyMintError(err: unknown): string {
   // No reason, no status, no network code: a CODE fault in our own path (a bad call, a type error), NOT a
   // connectivity blip. Classify it non-retryable and log its class/code, so a programming fault surfaces as an
   // honest problem quickly instead of being retried forever as 'mint-failed'.
-  try { console.error('[sync] mint internal error:', (e && e.name) || 'Error', (e && e.code) || ''); } catch { /* ignore */ }
+  try {
+    console.error('[sync] mint internal error:', (e && e.name) || 'Error', (e && e.code) || '');
+  } catch {
+    /* ignore */
+  }
   return 'internal-error';
 }
 
@@ -94,14 +98,18 @@ class CredCache {
     this._send = io.send;
     this._epoch = typeof io.epoch === 'function' ? io.epoch : null;
     this._pins = new Map(); // host -> pinnedHostKeys  (SESSION pin: carried unchanged; a restart re-fetches)
-    this._endpoint = null;  // { host, port } of the last mint — the address the runs connect to (no secret)
+    this._endpoint = null; // { host, port } of the last mint — the address the runs connect to (no secret)
   }
 
   /** The SFTP address the last minted credential pointed at ({ host, port }), or null before any mint. */
-  lastEndpoint(): { host: string; port: number } | null { return this._endpoint ? { ...this._endpoint } : null; }
+  lastEndpoint(): { host: string; port: number } | null {
+    return this._endpoint ? { ...this._endpoint } : null;
+  }
 
   /** The session's pinned host key line(s) for `host` (comma-joined OpenSSH public-key lines), or null. */
-  pinnedHostKeys(host: string | null | undefined): string | null { return host != null ? (this._pins.get(host) ?? null) : null; }
+  pinnedHostKeys(host: string | null | undefined): string | null {
+    return host != null ? (this._pins.get(host) ?? null) : null;
+  }
 
   /**
    * Mint a FRESH single-use credential for `vaultId`, resolve the session host-key pin, and send it to the
@@ -115,18 +123,39 @@ class CredCache {
     // a child that is gone — the send-direction sibling of dropping a replaced child's events.
     const epoch = this._epoch ? this._epoch() : null;
     let access: AccessBundle;
-    try { access = await this._mint(vaultId); }
-    catch (e) { return { ok: false, reason: classifyMintError(e) }; }
-    if (access && typeof access.host === 'string' && typeof access.port === 'number' && Number.isInteger(access.port)) this._endpoint = { host: access.host, port: access.port };
+    try {
+      access = await this._mint(vaultId);
+    } catch (e) {
+      return { ok: false, reason: classifyMintError(e) };
+    }
+    if (
+      access &&
+      typeof access.host === 'string' &&
+      typeof access.port === 'number' &&
+      Number.isInteger(access.port)
+    )
+      this._endpoint = { host: access.host, port: access.port };
     // Resolve the SESSION pin for this server: pin once, carry it unchanged, mismatch on a changed re-fetch.
     const pin = this._resolvePin(access && access.host, (access && access.hostKeys) || null);
-    if (!pin.ok) { this._zeroize(access); return { ok: false, reason: pin.reason }; }
+    if (!pin.ok) {
+      this._zeroize(access);
+      return { ok: false, reason: pin.reason };
+    }
     const bundle = { ...access, hostKeys: pin.hostKeys };
     let ack: CredAck | null | undefined;
-    try { ack = await this._send(bundle, epoch); }
-    catch (e) { this._zeroize(bundle); this._zeroize(access); return { ok: false, reason: (e as { reason?: string } | null | undefined)?.reason || 'cred-send-failed' }; }
+    try {
+      ack = await this._send(bundle, epoch);
+    } catch (e) {
+      this._zeroize(bundle);
+      this._zeroize(access);
+      return {
+        ok: false,
+        reason: (e as { reason?: string } | null | undefined)?.reason || 'cred-send-failed',
+      };
+    }
     // The helper now holds the obscured cred for its single run; drop our plaintext references.
-    this._zeroize(bundle); this._zeroize(access);
+    this._zeroize(bundle);
+    this._zeroize(access);
     // ANY typed helper sub (a readiness/prepare failure the daemon categorized) becomes the SINGLE
     // non-retrying 'helper-not-ready' reason — a structural fail-safe so an unknown/new sub can never fall
     // through to a calm retry. The specific sub rides separately (it drives ONLY the tray's per-sub detail),
@@ -134,7 +163,13 @@ class CredCache {
     // the pin). A failure with NO sub is a genuine transient send failure → the retryable 'cred-send-failed'.
     // Never a raw error string (an rclone/obscure message can hold the host or a path).
     if (!ack || !ack.ok) {
-      if (ack && ack.sub) return { ok: false, reason: 'helper-not-ready', sub: ack.sub, installed: ack.installed || null };
+      if (ack && ack.sub)
+        return {
+          ok: false,
+          reason: 'helper-not-ready',
+          sub: ack.sub,
+          installed: ack.installed || null,
+        };
       return { ok: false, reason: 'cred-send-failed' };
     }
     return { ok: true };
@@ -145,17 +180,23 @@ class CredCache {
    * this only exists for the call site's symmetry — the caller clears the helper's in-flight slot in the same
    * step. The SESSION host-key pin is deliberately NOT dropped; it holds no secret and lives for the process.
    */
-  clear(/* vaultId */): void { /* no credential is cached to clear; the helper cred is cleared by the caller */ }
+  clear(/* vaultId */): void {
+    /* no credential is cached to clear; the helper cred is cleared by the caller */
+  }
 
   /**
    * No credential is cached between runs (single-use is minted fresh per dispatch and used once), so there is
    * nothing to sweep; kept so the tick's call site is unchanged. Returns 0 (the caller clears the helper slot
    * only when this is > 0).
    */
-  sweepExpired(): number { return 0; }
+  sweepExpired(): number {
+    return 0;
+  }
 
   /** Nothing is ever cached, so nothing is ever re-sent. */
-  has(): boolean { return false; }
+  has(): boolean {
+    return false;
+  }
 
   // Resolve the session pin for `host`: pin the first fetch of the process, carry it unchanged thereafter, and
   // fail closed on a fetch that DIFFERS from the pin (a mid-session host-key change — surfaced, never accepted).
@@ -173,7 +214,9 @@ class CredCache {
 
   // Release the only reference to the plaintext password so it can be collected (a JS string cannot be wiped in
   // place; dropping the reference is the honest best effort).
-  private _zeroize(o: { password?: string } | null | undefined): void { if (o && typeof o.password === 'string') o.password = ''; }
+  private _zeroize(o: { password?: string } | null | undefined): void {
+    if (o && typeof o.password === 'string') o.password = '';
+  }
 }
 
 export { CredCache };

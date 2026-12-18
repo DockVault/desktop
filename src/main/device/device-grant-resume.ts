@@ -9,7 +9,10 @@ export interface ResumeIo {
   checkActiveGrant?(vaultId: string): Promise<string>;
   vaultRequiresPassword(vaultId: string): boolean;
   pullPassword(vaultId: string): Promise<string | Buffer | null | undefined>;
-  grant(args: { vaultId: string; vaultPassword: string | Buffer | null | undefined }): Promise<{ ok?: boolean; reason?: string } | null | undefined>;
+  grant(args: {
+    vaultId: string;
+    vaultPassword: string | Buffer | null | undefined;
+  }): Promise<{ ok?: boolean; reason?: string } | null | undefined>;
   ackComplete(vaultId: string): void;
 }
 
@@ -17,7 +20,10 @@ export interface ResumeIo {
 export interface SetupAgainIo {
   dropMeta(vaultId: string): void;
   addPending(vaultId: string): void;
-  grant(args: { vaultId: string; vaultName: string | undefined }): Promise<{ ok?: boolean } | null | undefined>;
+  grant(args: {
+    vaultId: string;
+    vaultName: string | undefined;
+  }): Promise<{ ok?: boolean } | null | undefined>;
 }
 
 export interface SetupAgainVault {
@@ -62,12 +68,27 @@ export interface SetupAgainVault {
  * @param {(vaultId:string) => void} io.ackComplete             acknowledge a completed setup ONCE (name only)
  * @returns {Promise<{granted:string[], deferred:string[], failed:string[], dropped:string[]}>}
  */
-async function resumePendingGrants(io: ResumeIo): Promise<{ granted: string[]; deferred: string[]; failed: string[]; dropped: string[] }> {
-  const out: { granted: string[]; deferred: string[]; failed: string[]; dropped: string[] } = { granted: [], deferred: [], failed: [], dropped: [] };
+async function resumePendingGrants(
+  io: ResumeIo,
+): Promise<{ granted: string[]; deferred: string[]; failed: string[]; dropped: string[] }> {
+  const out: { granted: string[]; deferred: string[]; failed: string[]; dropped: string[] } = {
+    granted: [],
+    deferred: [],
+    failed: [],
+    dropped: [],
+  };
   let pending: string[];
-  try { pending = io.listPending() || []; } catch { return out; } // an unreadable pending store: nothing to do this pass
+  try {
+    pending = io.listPending() || [];
+  } catch {
+    return out;
+  } // an unreadable pending store: nothing to do this pass
   for (const vaultId of pending) {
-    if (!io.isConfigured(vaultId)) { safeClear(io, vaultId); out.dropped.push(vaultId); continue; } // stopped syncing → drop
+    if (!io.isConfigured(vaultId)) {
+      safeClear(io, vaultId);
+      out.dropped.push(vaultId);
+      continue;
+    } // stopped syncing → drop
     // Re-proof only: a vault that was granted before must NEVER be reactivated if the owner revoked it. Consult
     // the server's authoritative active grants first, FAIL CLOSED: a clean "revoked" clears the marker and
     // skips; an inconclusive answer (a failed / unusable check) DEFERS — leave the marker, never proceed on
@@ -79,32 +100,79 @@ async function resumePendingGrants(io: ResumeIo): Promise<{ granted: string[]; d
       // like an inconclusive active-check: leave the marker, ask nothing, grant nothing, retry next pass. A
       // record that stays unreadable keeps deferring on every pass — never a wrong re-grant.
       let granted: boolean | 'unreadable';
-      try { granted = io.wasGranted(vaultId); } catch { granted = 'unreadable'; }
-      if (granted === 'unreadable') { out.deferred.push(vaultId); continue; }
+      try {
+        granted = io.wasGranted(vaultId);
+      } catch {
+        granted = 'unreadable';
+      }
+      if (granted === 'unreadable') {
+        out.deferred.push(vaultId);
+        continue;
+      }
       if (granted && io.checkActiveGrant) {
         let active: string;
-        try { active = await io.checkActiveGrant(vaultId); } catch { active = 'inconclusive'; }
-        if (active === 'revoked') { safeClear(io, vaultId); out.dropped.push(vaultId); continue; }
-        if (active !== 'active') { out.deferred.push(vaultId); continue; } // inconclusive → leave the marker, retry next pass
+        try {
+          active = await io.checkActiveGrant(vaultId);
+        } catch {
+          active = 'inconclusive';
+        }
+        if (active === 'revoked') {
+          safeClear(io, vaultId);
+          out.dropped.push(vaultId);
+          continue;
+        }
+        if (active !== 'active') {
+          out.deferred.push(vaultId);
+          continue;
+        } // inconclusive → leave the marker, retry next pass
       }
     }
     let vaultPassword: string | Buffer | null | undefined;
     if (io.vaultRequiresPassword(vaultId)) {
-      try { vaultPassword = await io.pullPassword(vaultId); } catch { vaultPassword = null; }
-      if (!vaultPassword) { out.deferred.push(vaultId); continue; } // not open/fresh yet → leave the marker, try next pass
+      try {
+        vaultPassword = await io.pullPassword(vaultId);
+      } catch {
+        vaultPassword = null;
+      }
+      if (!vaultPassword) {
+        out.deferred.push(vaultId);
+        continue;
+      } // not open/fresh yet → leave the marker, try next pass
     }
     let r: { ok?: boolean; reason?: string } | null | undefined;
-    try { r = await io.grant({ vaultId, vaultPassword }); }
-    catch { r = { ok: false, reason: 'grant-error' }; }
-    finally { vaultPassword = undefined; } // drop our reference the moment the grant call returns
-    if (r && r.ok) { safeClear(io, vaultId); try { io.ackComplete(vaultId); } catch { /* the grant stands regardless */ } out.granted.push(vaultId); }
-    else if (r && r.reason === 'vault-not-accessible') { safeClear(io, vaultId); out.dropped.push(vaultId); } // the vault is gone → retrying is futile
-    else { out.failed.push(vaultId); } // leave the marker: self-heals on a fresh unlock, or the server spaces retries
+    try {
+      r = await io.grant({ vaultId, vaultPassword });
+    } catch {
+      r = { ok: false, reason: 'grant-error' };
+    } finally {
+      vaultPassword = undefined;
+    } // drop our reference the moment the grant call returns
+    if (r && r.ok) {
+      safeClear(io, vaultId);
+      try {
+        io.ackComplete(vaultId);
+      } catch {
+        /* the grant stands regardless */
+      }
+      out.granted.push(vaultId);
+    } else if (r && r.reason === 'vault-not-accessible') {
+      safeClear(io, vaultId);
+      out.dropped.push(vaultId);
+    } // the vault is gone → retrying is futile
+    else {
+      out.failed.push(vaultId);
+    } // leave the marker: self-heals on a fresh unlock, or the server spaces retries
   }
   return out;
 }
 
-function safeClear(io: Pick<ResumeIo, 'clearPending'>, vaultId: string): void { try { io.clearPending(vaultId); } catch { /* an unreadable store retries the clear next pass */ } }
+function safeClear(io: Pick<ResumeIo, 'clearPending'>, vaultId: string): void {
+  try {
+    io.clearPending(vaultId);
+  } catch {
+    /* an unreadable store retries the clear next pass */
+  }
+}
 
 /**
  * What a completed run's reason means for the pending-grant marker — the re-proof FEED and the fail-closed
@@ -121,7 +189,7 @@ function safeClear(io: Pick<ResumeIo, 'clearPending'>, vaultId: string): void { 
  */
 function markerActionForRunReason(reason: unknown): 'add' | 'clear-all' | 'clear' | null {
   if (reason === 'grant-needs-reproof') return 'add';
-  if (identityEndedBy(reason)) return 'clear-all';           // device-revoked / device-expired
+  if (identityEndedBy(reason)) return 'clear-all'; // device-revoked / device-expired
   if (reason === 'no-grant' || reason === 'grant-withdrawn') return 'clear';
   return null;
 }
@@ -142,17 +210,40 @@ function markerActionForRunReason(reason: unknown): 'add' | 'clear-all' | 'clear
  * @param {Array<{vaultId:string, vaultName:string, hasPassword:boolean}>} vaults  the vaults recorded under the old identity
  * @returns {Promise<{granted:string[], pending:string[], failed:string[]}>}
  */
-async function runSetupAgainGrants(io: SetupAgainIo, vaults: unknown): Promise<{ granted: string[]; pending: string[]; failed: string[] }> {
-  const out: { granted: string[]; pending: string[]; failed: string[] } = { granted: [], pending: [], failed: [] };
-  for (const v of (Array.isArray(vaults) ? vaults : []) as Array<SetupAgainVault | null | undefined>) {
+async function runSetupAgainGrants(
+  io: SetupAgainIo,
+  vaults: unknown,
+): Promise<{ granted: string[]; pending: string[]; failed: string[] }> {
+  const out: { granted: string[]; pending: string[]; failed: string[] } = {
+    granted: [],
+    pending: [],
+    failed: [],
+  };
+  for (const v of (Array.isArray(vaults) ? vaults : []) as Array<
+    SetupAgainVault | null | undefined
+  >) {
     if (!v || !v.vaultId) continue;
-    try { io.dropMeta(v.vaultId); } catch { /* best-effort; a surviving record self-heals when a grant re-writes it, and the guard is the backstop */ }
+    try {
+      io.dropMeta(v.vaultId);
+    } catch {
+      /* best-effort; a surviving record self-heals when a grant re-writes it, and the guard is the backstop */
+    }
     if (v.hasPassword) {
-      try { io.addPending(v.vaultId); out.pending.push(v.vaultId); } catch { out.failed.push(v.vaultId); } // an unreadable pending store: report failed, never silently drop
+      try {
+        io.addPending(v.vaultId);
+        out.pending.push(v.vaultId);
+      } catch {
+        out.failed.push(v.vaultId);
+      } // an unreadable pending store: report failed, never silently drop
     } else {
       let r: { ok?: boolean } | null | undefined;
-      try { r = await io.grant({ vaultId: v.vaultId, vaultName: v.vaultName }); } catch { r = { ok: false }; }
-      if (r && r.ok) out.granted.push(v.vaultId); else out.failed.push(v.vaultId);
+      try {
+        r = await io.grant({ vaultId: v.vaultId, vaultName: v.vaultName });
+      } catch {
+        r = { ok: false };
+      }
+      if (r && r.ok) out.granted.push(v.vaultId);
+      else out.failed.push(v.vaultId);
     }
   }
   return out;

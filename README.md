@@ -229,10 +229,10 @@ rclone release, update the version and both hashes in the manifest.
 Signing and notarization are driven entirely by the environment of the build — locally or as
 repository secrets in CI — and never by anything checked in:
 
-| Variable | Purpose |
-| --- | --- |
-| `CSC_LINK`, `CSC_KEY_PASSWORD` | Code-signing certificate (Windows Authenticode `.pfx`, or the macOS Developer ID `.p12`) |
-| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarization |
+| Variable                                                   | Purpose                                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `CSC_LINK`, `CSC_KEY_PASSWORD`                             | Code-signing certificate (Windows Authenticode `.pfx`, or the macOS Developer ID `.p12`) |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarization                                                                       |
 
 Without them the build still succeeds and produces an **unsigned** installer, which is fine for
 local testing but not for distribution; CI states in its job summary whether a build was signed.

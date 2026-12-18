@@ -48,7 +48,15 @@ export interface DeviceSetupIo {
   promptLabel(): Promise<string | null>;
   forget(): Promise<unknown>;
   register(label: string): Promise<{ ok?: boolean; reason?: string } | null | undefined>;
-  grantVault(v: { vaultId: string; vaultName: string | undefined; hasPassword: boolean }): Promise<{ granted?: boolean; recordFailed?: boolean; deferred?: boolean; reason?: string } | null | undefined>;
+  grantVault(v: {
+    vaultId: string;
+    vaultName: string | undefined;
+    hasPassword: boolean;
+  }): Promise<
+    | { granted?: boolean; recordFailed?: boolean; deferred?: boolean; reason?: string }
+    | null
+    | undefined
+  >;
 }
 
 /**
@@ -82,15 +90,30 @@ async function runDeviceSetup(io: DeviceSetupIo, vault: EnableVault): Promise<Se
  * caller that separates "set this computer up" from "grant a vault" (the setup wizard) reads the same truths.
  * @param {object} io  the probe / readStatus / confirmSwitchServer / forget / promptLabel / register members
  */
-async function runDeviceRegistration(io: Omit<DeviceSetupIo, 'grantVault'>): Promise<RegistrationResult> {
+async function runDeviceRegistration(
+  io: Omit<DeviceSetupIo, 'grantVault'>,
+): Promise<RegistrationResult> {
   let probeReason: string | undefined;
-  try { probeReason = (await io.probe()).reason; } catch { probeReason = 'indeterminate'; } // could not verify -> account path, honest
+  try {
+    probeReason = (await io.probe()).reason;
+  } catch {
+    probeReason = 'indeterminate';
+  } // could not verify -> account path, honest
   let secretStatus: string;
-  try { secretStatus = io.readStatus(); } catch { secretStatus = 'unreadable'; }
+  try {
+    secretStatus = io.readStatus();
+  } catch {
+    secretStatus = 'unreadable';
+  }
 
   const decision = decideEnableDeviceStep({ probeReason, secretStatus });
-  if (decision.action === 'sign-in') return { ok: false, outcome: { via: 'account', outcome: 'sign-in', reason: decision.reason } };
-  if (decision.action === 'account-only') return { ok: false, outcome: { via: 'account', outcome: 'account-only', reason: decision.reason } };
+  if (decision.action === 'sign-in')
+    return { ok: false, outcome: { via: 'account', outcome: 'sign-in', reason: decision.reason } };
+  if (decision.action === 'account-only')
+    return {
+      ok: false,
+      outcome: { via: 'account', outcome: 'account-only', reason: decision.reason },
+    };
   if (decision.action === 'grant-only') return { ok: true, action: 'already' };
 
   // An identity bound to ANOTHER server: never a clobber, and never a strand. Both answers that CAN be taken back
@@ -100,24 +123,41 @@ async function runDeviceRegistration(io: Omit<DeviceSetupIo, 'grantVault'>): Pro
   const isSwitch = decision.action === 'forget-then-register';
   if (isSwitch) {
     let proceed: boolean;
-    try { proceed = await io.confirmSwitchServer(); } catch { proceed = false; }
-    if (!proceed) return { ok: false, outcome: { via: 'account', outcome: 'switch-declined', reason: 'registered-elsewhere' } };
+    try {
+      proceed = await io.confirmSwitchServer();
+    } catch {
+      proceed = false;
+    }
+    if (!proceed)
+      return {
+        ok: false,
+        outcome: { via: 'account', outcome: 'switch-declined', reason: 'registered-elsewhere' },
+      };
   }
 
   // register (absent) or the register half of a switch: name this computer FIRST (reversible), then — only for a
   // switch — run the irreversible forget, then create the server row + store the secret. Ordering the forget after
   // the label is why a cancelled label forgets nothing.
   const label = await io.promptLabel();
-  if (label === null) return { ok: false, outcome: { via: 'account', outcome: 'register-cancelled' } }; // nothing forgotten; the config still syncs on the account session
+  if (label === null)
+    return { ok: false, outcome: { via: 'account', outcome: 'register-cancelled' } }; // nothing forgotten; the config still syncs on the account session
   if (isSwitch) {
-    try { await io.forget(); } catch { /* forget never throws; a failed revoke keeps the id nameable, the clear still runs */ }
+    try {
+      await io.forget();
+    } catch {
+      /* forget never throws; a failed revoke keeps the id nameable, the clear still runs */
+    }
   }
   const reg = await io.register(label);
   if (!reg || !reg.ok) {
     // A switch that fails AFTER the forget has already removed this computer from the other server carries
     // `switched`, so the caller's copy can be honest ("no longer set up with the other server"), not just
     // "didn't finish". A plain absent-slot register-failed removed nothing, so it carries no flag.
-    const failed: SetupOutcome = { via: 'account', outcome: 'register-failed', reason: (reg && reg.reason) || 'register-refused' };
+    const failed: SetupOutcome = {
+      via: 'account',
+      outcome: 'register-failed',
+      reason: (reg && reg.reason) || 'register-refused',
+    };
     if (isSwitch) failed.switched = true;
     return { ok: false, outcome: failed };
   }
@@ -131,13 +171,22 @@ async function runDeviceRegistration(io: Omit<DeviceSetupIo, 'grantVault'>): Pro
  * @param {object} io  the grantVault member
  * @param {{vaultId:string, vaultName:string, hasPassword:boolean}} vault
  */
-async function runDeviceGrant(io: Pick<DeviceSetupIo, 'grantVault'>, vault: EnableVault): Promise<SetupOutcome> {
-  const g = await io.grantVault({ vaultId: vault.vaultId, vaultName: vault.vaultName, hasPassword: !!vault.hasPassword });
+async function runDeviceGrant(
+  io: Pick<DeviceSetupIo, 'grantVault'>,
+  vault: EnableVault,
+): Promise<SetupOutcome> {
+  const g = await io.grantVault({
+    vaultId: vault.vaultId,
+    vaultName: vault.vaultName,
+    hasPassword: !!vault.hasPassword,
+  });
   // A granted vault is on the device path. `recordFailed` means the SERVER grant succeeded but the local record
   // write did not — surface it as a distinct outcome (not a silent 'granted') so the person is told the setup
   // didn't fully save on this computer, rather than the vault silently looking un-set-up later.
-  if (g && g.granted) return { via: 'device', outcome: g.recordFailed ? 'granted-not-recorded' : 'granted' };
-  if (g && g.deferred) return { via: 'account', outcome: 'grant-deferred', reason: 'grant-needs-password' };
+  if (g && g.granted)
+    return { via: 'device', outcome: g.recordFailed ? 'granted-not-recorded' : 'granted' };
+  if (g && g.deferred)
+    return { via: 'account', outcome: 'grant-deferred', reason: 'grant-needs-password' };
   return { via: 'account', outcome: 'grant-failed', reason: (g && g.reason) || 'grant-failed' };
 }
 

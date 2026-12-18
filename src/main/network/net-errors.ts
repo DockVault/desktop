@@ -6,8 +6,20 @@
  */
 
 const KNOWN_NETWORK_CODES = new Set([
-  'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH',
-  'ENETUNREACH', 'ENETDOWN', 'EHOSTDOWN', 'EPIPE', 'ECONNABORTED', 'EADDRNOTAVAIL', 'EPROTO', 'UND_ERR_CONNECT_TIMEOUT',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENETDOWN',
+  'EHOSTDOWN',
+  'EPIPE',
+  'ECONNABORTED',
+  'EADDRNOTAVAIL',
+  'EPROTO',
+  'UND_ERR_CONNECT_TIMEOUT',
   'EAI_FAIL',
   // The main-process JSON helper's own transport throws (http-json.js): a request timeout (ETIMEDOUT, above) and a
   // response that exceeded the size cap. Both mean the request left and the answer was lost or unusable — a
@@ -18,9 +30,19 @@ const KNOWN_NETWORK_CODES = new Set([
   // Chromium (Electron net) network names, for the rare bare-code arrival; the usual runtime form is a net::ERR_
   // token in the MESSAGE, matched by NET_ERR_MESSAGE below. These are network names only — never a programming
   // code like ERR_INVALID_ARG_TYPE, which must stay a non-retryable internal error.
-  'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_RESET', 'ERR_CONNECTION_CLOSED', 'ERR_CONNECTION_ABORTED',
-  'ERR_CONNECTION_TIMED_OUT', 'ERR_TIMED_OUT', 'ERR_NAME_NOT_RESOLVED', 'ERR_NAME_RESOLUTION_FAILED',
-  'ERR_ADDRESS_UNREACHABLE', 'ERR_NETWORK_UNREACHABLE', 'ERR_INTERNET_DISCONNECTED', 'ERR_NETWORK_CHANGED', 'ERR_EMPTY_RESPONSE',
+  'ERR_CONNECTION_REFUSED',
+  'ERR_CONNECTION_RESET',
+  'ERR_CONNECTION_CLOSED',
+  'ERR_CONNECTION_ABORTED',
+  'ERR_CONNECTION_TIMED_OUT',
+  'ERR_TIMED_OUT',
+  'ERR_NAME_NOT_RESOLVED',
+  'ERR_NAME_RESOLUTION_FAILED',
+  'ERR_ADDRESS_UNREACHABLE',
+  'ERR_NETWORK_UNREACHABLE',
+  'ERR_INTERNET_DISCONNECTED',
+  'ERR_NETWORK_CHANGED',
+  'ERR_EMPTY_RESPONSE',
 ]);
 
 // Chromium/Electron's network stack names its failures net::ERR_* in the error MESSAGE (with no .code). That
@@ -44,7 +66,8 @@ function isTransportError(err: unknown): boolean {
   if (!e) return false;
   if (typeof e.status === 'number') return true;
   if (typeof e.message === 'string' && NET_ERR_MESSAGE.test(e.message)) return true;
-  if (e.cause && typeof e.cause.message === 'string' && NET_ERR_MESSAGE.test(e.cause.message)) return true;
+  if (e.cause && typeof e.cause.message === 'string' && NET_ERR_MESSAGE.test(e.cause.message))
+    return true;
   if (e.code && KNOWN_NETWORK_CODES.has(e.code as string)) return true;
   if (e.cause && e.cause.code && KNOWN_NETWORK_CODES.has(e.cause.code as string)) return true;
   return false;
@@ -58,7 +81,8 @@ function isTransportError(err: unknown): boolean {
 function transportCode(err: unknown): string | null {
   const e = err as ErrorLike | null | undefined;
   if (e && typeof e.code === 'string' && /^[A-Z][A-Z0-9_]{1,31}$/.test(e.code)) return e.code;
-  const m = e && typeof e.message === 'string' ? /\bnet::(ERR_[A-Z0-9_]{1,40})\b/.exec(e.message) : null;
+  const m =
+    e && typeof e.message === 'string' ? /\bnet::(ERR_[A-Z0-9_]{1,40})\b/.exec(e.message) : null;
   return m && m[1] ? m[1].slice(0, 32) : null;
 }
 

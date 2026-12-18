@@ -13,7 +13,7 @@ services:
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sftp_user -d sftp_db"]
+      test: ['CMD-SHELL', 'pg_isready -U sftp_user -d sftp_db']
       interval: 2s
       timeout: 5s
       retries: 30
@@ -21,7 +21,7 @@ services:
   redis:
     image: redis:8-alpine
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 2s
       timeout: 5s
       retries: 30
@@ -30,7 +30,7 @@ services:
     image: ${DOCKVAULT_IMAGE}
     environment:
       ENVIRONMENT: development
-      DOCKER_CONTAINER: "true"
+      DOCKER_CONTAINER: 'true'
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
@@ -39,14 +39,14 @@ services:
       DATABASE_URL: postgresql://sftp_user:${VAULT_DB_PASSWORD}@db:5432/sftp_db
       REDIS_HOST: redis
       API_HOST: 0.0.0.0
-      API_USE_HTTPS: "false"
+      API_USE_HTTPS: 'false'
       # Folder sync goes over SFTP. The public port is the one clients are told to use.
-      RUN_SFTP: "true"
+      RUN_SFTP: 'true'
       SFTP_HOST: 0.0.0.0
-      SFTP_PUBLIC_PORT: "2322"
+      SFTP_PUBLIC_PORT: '2322'
     ports:
-      - "127.0.0.1:8200:8000"
-      - "127.0.0.1:2322:2222"
+      - '127.0.0.1:8200:8000'
+      - '127.0.0.1:2322:2222'
     volumes:
       - storage:/app/storage
       - keys:/app/keys

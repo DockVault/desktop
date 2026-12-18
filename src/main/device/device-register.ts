@@ -60,19 +60,36 @@ export interface ServerDevice {
   expires_at?: string | null;
 }
 
-export type EnableStep =
-  | { action: 'sign-in' | 'account-only' | 'register' | 'grant-only' | 'forget-then-register'; reason: string | null };
+export type EnableStep = {
+  action: 'sign-in' | 'account-only' | 'register' | 'grant-only' | 'forget-then-register';
+  reason: string | null;
+};
 
 const MAX_LABEL_LEN = 64;
 // Floor for the separator-collapsed identity-echo check: catches multi-segment default hostnames like
 // DESKTOP-4KJ9P2 / Johns-MacBook-Pro (whose whole-name never appears as a token) while short fragments
 // stay under it and don't over-reject unrelated labels. (A tunable privacy vs false-reject tradeoff.)
 const IDENTITY_COLLAPSE_FLOOR = 8;
-const IDENTITY_ECHO_MSG = "That looks like this computer's name on the network — pick something that doesn't identify it.";
+const IDENTITY_ECHO_MSG =
+  "That looks like this computer's name on the network — pick something that doesn't identify it.";
 
-function safeLower(s: unknown): string { return (typeof s === 'string' ? s : '').toLowerCase().trim(); }
-function osHostname() { try { return os.hostname(); } catch { return ''; } }
-function osUsername() { try { return (os.userInfo() || {}).username || ''; } catch { return ''; } }
+function safeLower(s: unknown): string {
+  return (typeof s === 'string' ? s : '').toLowerCase().trim();
+}
+function osHostname() {
+  try {
+    return os.hostname();
+  } catch {
+    return '';
+  }
+}
+function osUsername() {
+  try {
+    return (os.userInfo() || {}).username || '';
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Validate a user-chosen device label as NON-IDENTIFYING. Presence/shape only — never a token/UUID
@@ -81,17 +98,32 @@ function osUsername() { try { return (os.userInfo() || {}).username || ''; } cat
  * hostname or the OS username, so the label can't leak the machine's identity. The label is never
  * DERIVED from those values (see suggestDeviceLabel); the server applies its own account-name check too.
  */
-function firstDnsLabel(h: unknown): string { return (typeof h === 'string' ? (h.split('.')[0] ?? '') : ''); }
+function firstDnsLabel(h: unknown): string {
+  return typeof h === 'string' ? (h.split('.')[0] ?? '') : '';
+}
 
 function validateDeviceLabel(label: unknown, identity?: LabelIdentity | null): string | null {
   if (label === undefined || label === null) return null;
   if (typeof label !== 'string') throw new TypeError('device label must be a string');
-  const cleaned = Array.from(label).filter((ch) => { const n = ch.charCodeAt(0); return n >= 0x20 && n !== 0x7f; }).join('').trim(); // drop control chars; keep normal text
+  const cleaned = Array.from(label)
+    .filter((ch) => {
+      const n = ch.charCodeAt(0);
+      return n >= 0x20 && n !== 0x7f;
+    })
+    .join('')
+    .trim(); // drop control chars; keep normal text
   if (cleaned.length === 0) return null;
   if (cleaned.length > MAX_LABEL_LEN) throw new TypeError('device label is too long');
   // Reject a path, an @-handle, or a bare IPv4 outright — with its own actionable message.
-  if (cleaned.includes('/') || cleaned.includes('\\') || cleaned.includes('@') || /^\d{1,3}(\.\d{1,3}){3}$/.test(cleaned)) {
-    throw new TypeError("A device label can't be a path, address, or account handle — choose a simple nickname.");
+  if (
+    cleaned.includes('/') ||
+    cleaned.includes('\\') ||
+    cleaned.includes('@') ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(cleaned)
+  ) {
+    throw new TypeError(
+      "A device label can't be a path, address, or account handle — choose a simple nickname.",
+    );
   }
   // Reject a label that ECHOES this machine's identity via THREE complementary arms (any one fires),
   // each applied to both the host (its first DNS label, lowercased) and the username. The identity
@@ -107,10 +139,19 @@ function validateDeviceLabel(label: unknown, identity?: LabelIdentity | null): s
   //  - ARM 3, collapsed containment (>= IDENTITY_COLLAPSE_FLOOR): a long host/user is a substring of the
   //    collapsed label ("Johns MacBook Pro Work"/host "Johns-MacBook-Pro"). The floor keeps 6-7 char
   //    generic words from over-matching when merely embedded in a longer label.
-  const host = firstDnsLabel(safeLower(identity && identity.hostname !== undefined ? identity.hostname : osHostname()));
-  const user = safeLower(identity && identity.username !== undefined ? identity.username : osUsername());
+  const host = firstDnsLabel(
+    safeLower(identity && identity.hostname !== undefined ? identity.hostname : osHostname()),
+  );
+  const user = safeLower(
+    identity && identity.username !== undefined ? identity.username : osUsername(),
+  );
   const collapse = (v: string): string => v.toLowerCase().replace(/[^a-z0-9]+/g, '');
-  const labelTokens = new Set(cleaned.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3));
+  const labelTokens = new Set(
+    cleaned
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 3),
+  );
   const collapsedLabel = collapse(cleaned);
   for (const id of [host, user]) {
     // A falsy/empty host or user (os.hostname()/os.userInfo() can be '' or throw) is a NO-OP for all
@@ -119,9 +160,10 @@ function validateDeviceLabel(label: unknown, identity?: LabelIdentity | null): s
     // label.includes('') would otherwise cause.
     if (!id) continue;
     const collapsedId = collapse(id);
-    if (id.length >= 3 && labelTokens.has(id)) throw new TypeError(IDENTITY_ECHO_MSG);                                       // ARM 1
-    if (collapsedId && collapsedLabel === collapsedId) throw new TypeError(IDENTITY_ECHO_MSG);                               // ARM 2
-    if (collapsedId.length >= IDENTITY_COLLAPSE_FLOOR && collapsedLabel.includes(collapsedId)) throw new TypeError(IDENTITY_ECHO_MSG); // ARM 3
+    if (id.length >= 3 && labelTokens.has(id)) throw new TypeError(IDENTITY_ECHO_MSG); // ARM 1
+    if (collapsedId && collapsedLabel === collapsedId) throw new TypeError(IDENTITY_ECHO_MSG); // ARM 2
+    if (collapsedId.length >= IDENTITY_COLLAPSE_FLOOR && collapsedLabel.includes(collapsedId))
+      throw new TypeError(IDENTITY_ECHO_MSG); // ARM 3
   }
   return cleaned;
 }
@@ -131,10 +173,15 @@ function validateDeviceLabel(label: unknown, identity?: LabelIdentity | null): s
  * device labels, using a bounded numeric suffix. Never derived from the hostname or username.
  */
 function suggestDeviceLabel(existingLabels: unknown): string {
-  const taken = new Set((Array.isArray(existingLabels) ? existingLabels : []).map((l) => safeLower(String(l || ''))));
+  const taken = new Set(
+    (Array.isArray(existingLabels) ? existingLabels : []).map((l) => safeLower(String(l || ''))),
+  );
   const base = 'This computer';
   if (!taken.has(safeLower(base))) return base;
-  for (let n = 2; n <= 99; n++) { const c = `${base} ${n}`; if (!taken.has(safeLower(c))) return c; }
+  for (let n = 2; n <= 99; n++) {
+    const c = `${base} ${n}`;
+    if (!taken.has(safeLower(c))) return c;
+  }
   return base; // bounded fallback (labels are not server-unique, so a duplicate is acceptable)
 }
 
@@ -143,7 +190,10 @@ function suggestDeviceLabel(existingLabels: unknown): string {
 // response into a thrown error or a log line.
 function accountInit(accountToken: unknown, method: string, body?: unknown): FetchInit {
   const init: FetchInit = { method, headers: { Authorization: `Bearer ${accountToken}` } };
-  if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+  if (body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
   return init;
 }
 
@@ -152,10 +202,19 @@ function accountInit(accountToken: unknown, method: string, body?: unknown): Fet
  * sync)? GET /devices under the account session, classified honestly.
  * @returns {Promise<{supported:boolean, reason:'ok'|'too-old'|'auth'|'indeterminate', devices?:Array}>}
  */
-async function checkDeviceSyncSupported({ serverOrigin, accountToken }: { serverOrigin?: string | null | undefined; accountToken?: unknown }, fetchFn: FetchFn): Promise<{ supported: boolean; reason: string; devices?: ServerDevice[] }> {
+async function checkDeviceSyncSupported(
+  {
+    serverOrigin,
+    accountToken,
+  }: { serverOrigin?: string | null | undefined; accountToken?: unknown },
+  fetchFn: FetchFn,
+): Promise<{ supported: boolean; reason: string; devices?: ServerDevice[] }> {
   let res: Awaited<ReturnType<FetchFn>> | undefined;
-  try { res = await fetchFn(`${serverOrigin}/devices`, accountInit(accountToken, 'GET')); }
-  catch { return { supported: false, reason: 'indeterminate' }; } // transport error -> can't verify -> honest
+  try {
+    res = await fetchFn(`${serverOrigin}/devices`, accountInit(accountToken, 'GET'));
+  } catch {
+    return { supported: false, reason: 'indeterminate' };
+  } // transport error -> can't verify -> honest
   const s = (res && res.status) || 0;
   // ONLY a clean 200 is a capability signal. Any other 2xx (202/203/204/206 from a gateway or a server
   // idiom) is ambiguous, not a confirmed device list, so it must fall through to 'indeterminate' rather
@@ -166,15 +225,19 @@ async function checkDeviceSyncSupported({ serverOrigin, accountToken }: { server
     // object carrying a `devices` array — require exactly that. A throwing / non-object / no-devices-array
     // 200 is ambiguous and must fall through to 'indeterminate', never fail OPEN into an offer.
     let body: { devices?: unknown } | null;
-    try { body = (await res.json()) as { devices?: unknown } | null; } catch { return { supported: false, reason: 'indeterminate' }; }
+    try {
+      body = (await res.json()) as { devices?: unknown } | null;
+    } catch {
+      return { supported: false, reason: 'indeterminate' };
+    }
     if (!body || typeof body !== 'object' || !Array.isArray(body.devices)) {
       return { supported: false, reason: 'indeterminate' };
     }
     return { supported: true, reason: 'ok', devices: body.devices as ServerDevice[] };
   }
-  if (s === 404) return { supported: false, reason: 'too-old' };   // route absent -> vault < the device-sync release
+  if (s === 404) return { supported: false, reason: 'too-old' }; // route absent -> vault < the device-sync release
   if (s === 401 || s === 403) return { supported: false, reason: 'auth' }; // NOT a version signal
-  return { supported: false, reason: 'indeterminate' };            // 5xx / anything else -> fail closed, honest
+  return { supported: false, reason: 'indeterminate' }; // 5xx / anything else -> fail closed, honest
 }
 
 // Map a POST /devices non-2xx to a fixed reason literal (no body leaked). Fail-closed default.
@@ -188,12 +251,36 @@ function registerRefusalReason(status: number): string {
 // Orphan-cleanup: delete the just-created server row (account session). Fail-safe case: if the delete
 // itself fails, retain the deviceId in the advisory sidecar so a later reset/Remove can still name the
 // row, and report the un-cleaned orphan. Never throws.
-async function cleanupOrphan({ serverOrigin, accountToken, deviceId, dir, store, fetchFn }: { serverOrigin: string | null | undefined; accountToken: unknown; deviceId: string; dir: string; store: DeviceStore; fetchFn: FetchFn }): Promise<{ orphanCleaned: boolean; orphanDeviceId?: string }> {
+async function cleanupOrphan({
+  serverOrigin,
+  accountToken,
+  deviceId,
+  dir,
+  store,
+  fetchFn,
+}: {
+  serverOrigin: string | null | undefined;
+  accountToken: unknown;
+  deviceId: string;
+  dir: string;
+  store: DeviceStore;
+  fetchFn: FetchFn;
+}): Promise<{ orphanCleaned: boolean; orphanDeviceId?: string }> {
   let res: Awaited<ReturnType<FetchFn>> | null;
-  try { res = await fetchFn(`${serverOrigin}/devices/${encodeURIComponent(deviceId)}`, accountInit(accountToken, 'DELETE')); }
-  catch { res = null; }
+  try {
+    res = await fetchFn(
+      `${serverOrigin}/devices/${encodeURIComponent(deviceId)}`,
+      accountInit(accountToken, 'DELETE'),
+    );
+  } catch {
+    res = null;
+  }
   if (res && res.ok) return { orphanCleaned: true };
-  try { store.writeDeviceIdHint(dir, deviceId); } catch { /* best-effort: the id is also known to the caller */ }
+  try {
+    store.writeDeviceIdHint(dir, deviceId);
+  } catch {
+    /* best-effort: the id is also known to the caller */
+  }
   return { orphanCleaned: false, orphanDeviceId: deviceId };
 }
 
@@ -202,7 +289,28 @@ async function cleanupOrphan({ serverOrigin, accountToken, deviceId, dir, store,
  * result so the caller drives an honest, resolvable UX.
  * @returns {Promise<{ok:true, deviceId:string} | {ok:false, reason:string, orphanCleaned?:boolean, orphanDeviceId?:string}>}
  */
-async function registerDevice({ serverOrigin, accountToken, label, dir, safeStorage }: { serverOrigin?: string | null | undefined; accountToken?: unknown; label?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: RegisterDeps = {} as RegisterDeps): Promise<{ ok: boolean; reason?: string; deviceId?: string; orphanCleaned?: boolean; orphanDeviceId?: string }> {
+async function registerDevice(
+  {
+    serverOrigin,
+    accountToken,
+    label,
+    dir,
+    safeStorage,
+  }: {
+    serverOrigin?: string | null | undefined;
+    accountToken?: unknown;
+    label?: unknown;
+    dir: string;
+    safeStorage?: SafeStorageLike | null | undefined;
+  },
+  deps: RegisterDeps = {} as RegisterDeps,
+): Promise<{
+  ok: boolean;
+  reason?: string;
+  deviceId?: string;
+  orphanCleaned?: boolean;
+  orphanDeviceId?: string;
+}> {
   const fetchFn = deps.fetchFn;
   const store = deps.store || defaultStore;
 
@@ -213,28 +321,58 @@ async function registerDevice({ serverOrigin, accountToken, label, dir, safeStor
   // (a plain overwrite would leave that server's device row live with no way to name it); a blob that
   // cannot be read right now might still be valid. Refused before any server row is created.
   let existing: (Partial<DeviceSecretRead> & { status: DeviceSecretStatus }) | undefined;
-  try { existing = store.readDeviceSecret(safeStorage, dir, serverOrigin); } catch { existing = { status: 'unreadable' }; }
+  try {
+    existing = store.readDeviceSecret(safeStorage, dir, serverOrigin);
+  } catch {
+    existing = { status: 'unreadable' };
+  }
   if (!mayRegisterHere(existing && existing.status)) {
-    if (existing && existing.secret) { store.zeroizeSecret(existing.secret); existing.secret = null; }
+    if (existing && existing.secret) {
+      store.zeroizeSecret(existing.secret);
+      existing.secret = null;
+    }
     const st = existing && existing.status;
-    return { ok: false, reason: st === 'ok' ? 'already-registered' : st === 'absent-for-this-server' ? 'registered-elsewhere' : 'identity-unreadable' };
+    return {
+      ok: false,
+      reason:
+        st === 'ok'
+          ? 'already-registered'
+          : st === 'absent-for-this-server'
+            ? 'registered-elsewhere'
+            : 'identity-unreadable',
+    };
   }
 
   let cleanLabel: string | null;
-  try { cleanLabel = validateDeviceLabel(label, deps.identity); } // deps.identity is a test hook; undefined -> real OS identity
-  catch { return { ok: false, reason: 'invalid-label' }; }
+  try {
+    cleanLabel = validateDeviceLabel(label, deps.identity);
+  } catch {
+    // deps.identity is a test hook; undefined -> real OS identity
+    return { ok: false, reason: 'invalid-label' };
+  }
 
   // 2. POST /devices (account session) -> the server creates the row + returns the one-time secret.
   let res: Awaited<ReturnType<FetchFn>> | undefined;
-  try { res = await fetchFn(`${serverOrigin}/devices`, accountInit(accountToken, 'POST', { label: cleanLabel })); }
-  // A transport failure with no response. Usually the server never acted (no row); but a lost response
-  // after a timeout/reset MAY have created a row this path cannot name — that is reconciled later against
-  // the device list (a listed device with no local blob), not from here.
-  catch { return { ok: false, reason: 'network' }; }
-  if (!res || !res.ok) return { ok: false, reason: registerRefusalReason((res && res.status) || 0) };
+  try {
+    res = await fetchFn(
+      `${serverOrigin}/devices`,
+      accountInit(accountToken, 'POST', { label: cleanLabel }),
+    );
+  } catch {
+    // A transport failure with no response. Usually the server never acted (no row); but a lost response
+    // after a timeout/reset MAY have created a row this path cannot name — that is reconciled later against
+    // the device list (a listed device with no local blob), not from here.
+    return { ok: false, reason: 'network' };
+  }
+  if (!res || !res.ok)
+    return { ok: false, reason: registerRefusalReason((res && res.status) || 0) };
 
   let created: { device_id?: unknown; secret?: unknown } | null;
-  try { created = (await res.json()) as typeof created; } catch { created = null; }
+  try {
+    created = (await res.json()) as typeof created;
+  } catch {
+    created = null;
+  }
   const deviceId = created && created.device_id;
   let secret = created && created.secret;
   const haveId = typeof deviceId === 'string' && deviceId.length > 0;
@@ -243,8 +381,11 @@ async function registerDevice({ serverOrigin, accountToken, label, dir, safeStor
   // it and zeroize the secret. cleanupOrphan retains the id in the sidecar if the delete itself fails, so
   // the row stays nameable for a later reset. When no usable id came back there is nothing we can name.
   const orphan = async (reason: string) => {
-    const c = haveId ? await cleanupOrphan({ serverOrigin, accountToken, deviceId, dir, store, fetchFn }) : {};
-    store.zeroizeSecret(secret); secret = null;
+    const c = haveId
+      ? await cleanupOrphan({ serverOrigin, accountToken, deviceId, dir, store, fetchFn })
+      : {};
+    store.zeroizeSecret(secret);
+    secret = null;
     return { ok: false, reason, ...c };
   };
 
@@ -258,7 +399,12 @@ async function registerDevice({ serverOrigin, accountToken, label, dir, safeStor
   try {
     // Bind the issuing server into the stored identity: the EXACT origin this registration was sent to, so
     // the secret is only ever presented back to the server that minted it.
-    stored = store.storeDeviceSecret(safeStorage, dir, { deviceId, secret, epoch: 1, serverOrigin });
+    stored = store.storeDeviceSecret(safeStorage, dir, {
+      deviceId,
+      secret,
+      epoch: 1,
+      serverOrigin,
+    });
   } catch {
     return orphan('store-failed');
   }
@@ -267,7 +413,8 @@ async function registerDevice({ serverOrigin, accountToken, label, dir, safeStor
   }
 
   // 4. Stored. Drop the in-memory plaintext reference (the keychain holds it now).
-  store.zeroizeSecret(secret); secret = null;
+  store.zeroizeSecret(secret);
+  secret = null;
   return { ok: true, deviceId };
 }
 
@@ -293,50 +440,119 @@ async function registerDevice({ serverOrigin, accountToken, label, dir, safeStor
  * row — the same retention the registration orphan path uses. The secret itself is always cleared.
  * @returns {Promise<{cleared:boolean, revoked:boolean, deviceId:(string|null), otherOrigin?:string, hintKept?:boolean}>}
  */
-async function forgetDevice({ serverOrigin, accountToken, dir, safeStorage }: { serverOrigin?: string | null | undefined; accountToken?: unknown; dir: string; safeStorage?: SafeStorageLike | null | undefined }, deps: RegisterDeps = {} as RegisterDeps): Promise<{ cleared: boolean; revoked: boolean; deviceId: string | null; otherOrigin?: string; hintKept?: boolean }> {
+async function forgetDevice(
+  {
+    serverOrigin,
+    accountToken,
+    dir,
+    safeStorage,
+  }: {
+    serverOrigin?: string | null | undefined;
+    accountToken?: unknown;
+    dir: string;
+    safeStorage?: SafeStorageLike | null | undefined;
+  },
+  deps: RegisterDeps = {} as RegisterDeps,
+): Promise<{
+  cleared: boolean;
+  revoked: boolean;
+  deviceId: string | null;
+  otherOrigin?: string;
+  hintKept?: boolean;
+}> {
   const fetchFn = deps.fetchFn;
   const store = deps.store || defaultStore;
   let read: ReturnType<DeviceStore['readDeviceSecret']>;
-  try { read = store.readDeviceSecret(safeStorage, dir, serverOrigin); } catch { read = { status: 'unreadable', deviceId: null, secret: null, epoch: null }; }
+  try {
+    read = store.readDeviceSecret(safeStorage, dir, serverOrigin);
+  } catch {
+    read = { status: 'unreadable', deviceId: null, secret: null, epoch: null };
+  }
   let deviceId: string | null;
   let revoked = false;
   let otherOrigin: string | null | undefined;
   if (read && read.status === 'ok') {
     deviceId = read.deviceId;
-    store.zeroizeSecret(read.secret); read.secret = null; // the secret is never used here — a forget needs only the id
+    store.zeroizeSecret(read.secret);
+    read.secret = null; // the secret is never used here — a forget needs only the id
     revoked = await revokeById({ serverOrigin, accountToken, deviceId, fetchFn });
   } else if (read && read.status === 'absent-for-this-server') {
     // Bound to another server: this session cannot revoke there. Clear locally; name the other server.
     otherOrigin = read.otherOrigin;
     let hint: string | null;
-    try { hint = store.readDeviceIdHint(dir); } catch { hint = null; }
+    try {
+      hint = store.readDeviceIdHint(dir);
+    } catch {
+      hint = null;
+    }
     deviceId = hint;
   } else {
     // unreadable / absent / no-secure-store: id-only, best-effort, against the configured server.
     let hint: string | null;
-    try { hint = store.readDeviceIdHint(dir); } catch { hint = null; }
+    try {
+      hint = store.readDeviceIdHint(dir);
+    } catch {
+      hint = null;
+    }
     deviceId = hint;
-    if (deviceId && accountToken) revoked = await revokeById({ serverOrigin, accountToken, deviceId, fetchFn });
+    if (deviceId && accountToken)
+      revoked = await revokeById({ serverOrigin, accountToken, deviceId, fetchFn });
   }
   let cleared: boolean;
-  try { cleared = !!(store.clearDeviceSecret(dir) || {}).removed; } catch { cleared = false; }
-  const out: { cleared: boolean; revoked: boolean; deviceId: string | null; otherOrigin?: string; hintKept?: boolean } = { cleared, revoked, deviceId };
+  try {
+    cleared = !!(store.clearDeviceSecret(dir) || {}).removed;
+  } catch {
+    cleared = false;
+  }
+  const out: {
+    cleared: boolean;
+    revoked: boolean;
+    deviceId: string | null;
+    otherOrigin?: string;
+    hintKept?: boolean;
+  } = { cleared, revoked, deviceId };
   if (otherOrigin) out.otherOrigin = otherOrigin;
   // A row this session should have revoked but could not: keep its id (never a secret) nameable.
   if (!revoked && deviceId && !otherOrigin) {
-    try { store.writeDeviceIdHint(dir, deviceId); out.hintKept = true; } catch { /* best-effort; the id is also in the result */ }
+    try {
+      store.writeDeviceIdHint(dir, deviceId);
+      out.hintKept = true;
+    } catch {
+      /* best-effort; the id is also in the result */
+    }
   }
   return out;
 }
 
 // DELETE /devices/{id} under the ACCOUNT session: the server scopes it to the account's own devices, so an
 // unknown or foreign id is refused and reads as not-revoked here. Never throws; never carries a secret.
-async function revokeById({ serverOrigin, accountToken, deviceId, fetchFn }: { serverOrigin?: string | null | undefined; accountToken?: unknown; deviceId: unknown; fetchFn: FetchFn }): Promise<boolean> {
-  if (typeof deviceId !== 'string' || !deviceId || typeof accountToken !== 'string' || !accountToken) return false;
+async function revokeById({
+  serverOrigin,
+  accountToken,
+  deviceId,
+  fetchFn,
+}: {
+  serverOrigin?: string | null | undefined;
+  accountToken?: unknown;
+  deviceId: unknown;
+  fetchFn: FetchFn;
+}): Promise<boolean> {
+  if (
+    typeof deviceId !== 'string' ||
+    !deviceId ||
+    typeof accountToken !== 'string' ||
+    !accountToken
+  )
+    return false;
   try {
-    const res = await fetchFn(`${serverOrigin}/devices/${encodeURIComponent(deviceId)}`, accountInit(accountToken, 'DELETE'));
+    const res = await fetchFn(
+      `${serverOrigin}/devices/${encodeURIComponent(deviceId)}`,
+      accountInit(accountToken, 'DELETE'),
+    );
     return !!(res && res.ok);
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -346,7 +562,9 @@ async function revokeById({ serverOrigin, accountToken, deviceId, fetchFn }: { s
  * those could overwrite a secret that is still valid somewhere. A person ends the old relationship
  * explicitly (forgetDevice) before a new one begins; nothing registers on a guess.
  */
-function mayRegisterHere(readStatus: unknown): boolean { return readStatus === 'absent'; }
+function mayRegisterHere(readStatus: unknown): boolean {
+  return readStatus === 'absent';
+}
 
 /**
  * The pure decision for the DEVICE STEP of the enable-sync flow: from the capability probe's reason and the
@@ -375,24 +593,51 @@ function mayRegisterHere(readStatus: unknown): boolean { return readStatus === '
  * @param {{status:string, appLocked:boolean}} o  the current identity status and lock state
  * @returns {number} the next streak value
  */
-function nextUnreadableStreak(prev: unknown, { status, appLocked }: { status?: string; appLocked?: boolean } = {}): number {
-  if (status === 'unreadable' && !appLocked) return (typeof prev === 'number' && Number.isInteger(prev) && prev > 0 ? prev : 0) + 1;
+function nextUnreadableStreak(
+  prev: unknown,
+  { status, appLocked }: { status?: string; appLocked?: boolean } = {},
+): number {
+  if (status === 'unreadable' && !appLocked)
+    return (typeof prev === 'number' && Number.isInteger(prev) && prev > 0 ? prev : 0) + 1;
   return 0;
 }
 
-function decideEnableDeviceStep({ probeReason, secretStatus }: { probeReason?: string | undefined; secretStatus?: string | undefined }): EnableStep {
+function decideEnableDeviceStep({
+  probeReason,
+  secretStatus,
+}: {
+  probeReason?: string | undefined;
+  secretStatus?: string | undefined;
+}): EnableStep {
   if (probeReason === 'auth') return { action: 'sign-in', reason: 'no-session' };
   if (probeReason === 'too-old') return { action: 'account-only', reason: 'server-too-old' };
   if (probeReason !== 'ok') return { action: 'account-only', reason: 'indeterminate' }; // could not verify -> honest fallback, never registers
   switch (secretStatus) {
-    case 'absent': return { action: 'register', reason: null };                                 // no identity here -> register this computer
-    case 'ok': return { action: 'grant-only', reason: null };                                   // already registered here -> just grant the vault
-    case 'absent-for-this-server': return { action: 'forget-then-register', reason: 'registered-elsewhere' }; // bound to another server -> forget then register
-    case 'no-secure-store': return { action: 'account-only', reason: 'no-secure-store' };        // can't store a device secret -> account path
-    case 'stale': return { action: 'account-only', reason: 'identity-stale' };                   // being re-checked (rotation marker); the run-time recovery half owns it -> account path, honest reason
-    case 'unreadable': return { action: 'account-only', reason: 'identity-unreadable' };         // transient; never register on an unreadable blob -> account path, retry later
-    default: return { action: 'account-only', reason: 'identity-unreadable' };                   // unknown status: fail closed to the account path
+    case 'absent':
+      return { action: 'register', reason: null }; // no identity here -> register this computer
+    case 'ok':
+      return { action: 'grant-only', reason: null }; // already registered here -> just grant the vault
+    case 'absent-for-this-server':
+      return { action: 'forget-then-register', reason: 'registered-elsewhere' }; // bound to another server -> forget then register
+    case 'no-secure-store':
+      return { action: 'account-only', reason: 'no-secure-store' }; // can't store a device secret -> account path
+    case 'stale':
+      return { action: 'account-only', reason: 'identity-stale' }; // being re-checked (rotation marker); the run-time recovery half owns it -> account path, honest reason
+    case 'unreadable':
+      return { action: 'account-only', reason: 'identity-unreadable' }; // transient; never register on an unreadable blob -> account path, retry later
+    default:
+      return { action: 'account-only', reason: 'identity-unreadable' }; // unknown status: fail closed to the account path
   }
 }
 
-export { registerDevice, forgetDevice, mayRegisterHere, checkDeviceSyncSupported, validateDeviceLabel, suggestDeviceLabel, decideEnableDeviceStep, nextUnreadableStreak, accountInit };
+export {
+  registerDevice,
+  forgetDevice,
+  mayRegisterHere,
+  checkDeviceSyncSupported,
+  validateDeviceLabel,
+  suggestDeviceLabel,
+  decideEnableDeviceStep,
+  nextUnreadableStreak,
+  accountInit,
+};

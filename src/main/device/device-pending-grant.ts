@@ -33,16 +33,23 @@ type StoreError = Error & { code?: string; status?: string };
 const FILE = 'device-pending-grants.json';
 const FILE_MODE = 0o600; // owner read/write only (honoured on POSIX; NTFS uses its own ACLs)
 
-function storePath(dir: string): string { return path.join(dir, FILE); }
+function storePath(dir: string): string {
+  return path.join(dir, FILE);
+}
 
 // Rebuild the id set from an array, keeping only non-empty strings, as a null-prototype map so a vault id
 // like '__proto__' is an ordinary own key — never a prototype write or an inherited read.
 function sanitizeIds(arr: unknown): Record<string, true> {
   const out: Record<string, true> = Object.create(null);
-  if (Array.isArray(arr)) for (const v of arr) { if (typeof v === 'string' && v) out[v] = true; }
+  if (Array.isArray(arr))
+    for (const v of arr) {
+      if (typeof v === 'string' && v) out[v] = true;
+    }
   return out;
 }
-function emptyIds(): Record<string, true> { return Object.create(null); }
+function emptyIds(): Record<string, true> {
+  return Object.create(null);
+}
 
 /**
  * Read the pending-grant id set with its readability STATUS (absent vs unreadable never conflated).
@@ -50,16 +57,29 @@ function emptyIds(): Record<string, true> { return Object.create(null); }
  */
 function readPending(safeStorage: SafeStorageLike | null | undefined, dir: string): PendingRead {
   let text: string;
-  try { text = fs.readFileSync(storePath(dir), 'utf8'); }
-  catch (e) { return { status: (e && (e as NodeJS.ErrnoException).code === 'ENOENT') ? 'absent' : 'unreadable-io', ids: emptyIds() }; }
+  try {
+    text = fs.readFileSync(storePath(dir), 'utf8');
+  } catch (e) {
+    return {
+      status: e && (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'absent' : 'unreadable-io',
+      ids: emptyIds(),
+    };
+  }
   let env: { enc?: unknown; data?: unknown } | null;
-  try { env = JSON.parse(text); } catch { return { status: 'unparseable', ids: emptyIds() }; }
+  try {
+    env = JSON.parse(text);
+  } catch {
+    return { status: 'unparseable', ids: emptyIds() };
+  }
   if (env && env.enc === true) {
-    if (!safeStorage || !isSecureBackend(safeStorage)) return { status: 'undecryptable', ids: emptyIds() }; // wrapped on disk, no secret store this boot
+    if (!safeStorage || !isSecureBackend(safeStorage))
+      return { status: 'undecryptable', ids: emptyIds() }; // wrapped on disk, no secret store this boot
     try {
       const json = safeStorage.decryptString(Buffer.from(String(env.data || ''), 'base64'));
       return { status: 'ok', ids: sanitizeIds(JSON.parse(json)) };
-    } catch { return { status: 'undecryptable', ids: emptyIds() }; }
+    } catch {
+      return { status: 'undecryptable', ids: emptyIds() };
+    }
   }
   // Only a wrapped envelope is ever written, so anything else on disk is not this store's output.
   return { status: 'unparseable', ids: emptyIds() };
@@ -71,9 +91,15 @@ function isUnreadable(status: string): boolean {
 
 // Atomic replace: temp file + fsync + rename (same-filesystem atomic), ALWAYS wrapped; with no secure
 // backend the write is refused (a typed error) — never a plaintext file.
-function writeIds(safeStorage: SafeStorageLike | null | undefined, dir: string, map: Record<string, true>): { encrypted: true } {
+function writeIds(
+  safeStorage: SafeStorageLike | null | undefined,
+  dir: string,
+  map: Record<string, true>,
+): { encrypted: true } {
   if (!safeStorage || !isSecureBackend(safeStorage)) {
-    const err: StoreError = new Error('no secure OS secret store; refusing to write the pending-grant set unwrapped');
+    const err: StoreError = new Error(
+      'no secure OS secret store; refusing to write the pending-grant set unwrapped',
+    );
     err.code = 'PENDING_GRANT_NO_SECURE_STORE';
     throw err;
   }
@@ -82,16 +108,36 @@ function writeIds(safeStorage: SafeStorageLike | null | undefined, dir: string, 
   fs.mkdirSync(dir, { recursive: true });
   const tmp = storePath(dir) + '.tmp';
   const fd = fs.openSync(tmp, 'w', FILE_MODE);
-  try { fs.writeSync(fd, JSON.stringify(env)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try {
+    fs.writeSync(fd, JSON.stringify(env));
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
   fs.renameSync(tmp, storePath(dir));
-  try { const dfd = fs.openSync(dir, 'r'); try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); } } catch { /* best-effort; directory fsync is unsupported on some platforms (e.g. Windows) */ }
-  try { fs.chmodSync(storePath(dir), FILE_MODE); } catch { /* best-effort where the platform honours it */ }
+  try {
+    const dfd = fs.openSync(dir, 'r');
+    try {
+      fs.fsyncSync(dfd);
+    } finally {
+      fs.closeSync(dfd);
+    }
+  } catch {
+    /* best-effort; directory fsync is unsupported on some platforms (e.g. Windows) */
+  }
+  try {
+    fs.chmodSync(storePath(dir), FILE_MODE);
+  } catch {
+    /* best-effort where the platform honours it */
+  }
   return { encrypted: true };
 }
 
 function refuseIfUnreadable(cur: PendingRead): void {
   if (isUnreadable(cur.status)) {
-    const err: StoreError = new Error('the existing pending-grant set could not be read; refusing to overwrite it');
+    const err: StoreError = new Error(
+      'the existing pending-grant set could not be read; refusing to overwrite it',
+    );
     err.code = 'PENDING_GRANT_UNREADABLE';
     err.status = cur.status;
     throw err;
@@ -99,8 +145,13 @@ function refuseIfUnreadable(cur: PendingRead): void {
 }
 
 /** Mark a vault's device grant as pending the password. Idempotent; refuses to clobber an unreadable file. */
-function addPending(safeStorage: SafeStorageLike | null | undefined, dir: string, vaultId: unknown): { added: boolean } {
-  if (typeof vaultId !== 'string' || !vaultId) throw new TypeError('vaultId must be a non-empty string');
+function addPending(
+  safeStorage: SafeStorageLike | null | undefined,
+  dir: string,
+  vaultId: unknown,
+): { added: boolean } {
+  if (typeof vaultId !== 'string' || !vaultId)
+    throw new TypeError('vaultId must be a non-empty string');
   const cur = readPending(safeStorage, dir);
   refuseIfUnreadable(cur);
   if (cur.ids[vaultId as string]) return { added: false };
@@ -110,7 +161,11 @@ function addPending(safeStorage: SafeStorageLike | null | undefined, dir: string
 }
 
 /** Clear a vault's pending marker (its grant completed, or it stopped syncing). Refuses on an unreadable file. */
-function clearPending(safeStorage: SafeStorageLike | null | undefined, dir: string, vaultId: string): { removed: boolean } {
+function clearPending(
+  safeStorage: SafeStorageLike | null | undefined,
+  dir: string,
+  vaultId: string,
+): { removed: boolean } {
   const cur = readPending(safeStorage, dir);
   refuseIfUnreadable(cur);
   if (!Object.prototype.hasOwnProperty.call(cur.ids, vaultId)) return { removed: false };
@@ -125,7 +180,10 @@ function clearPending(safeStorage: SafeStorageLike | null | undefined, dir: stri
  * Refuses to clobber an unreadable file (its markers are unreadable anyway, and listPending fails safe to []).
  * @returns {{removed:number}}
  */
-function clearAllPending(safeStorage: SafeStorageLike | null | undefined, dir: string): { removed: number } {
+function clearAllPending(
+  safeStorage: SafeStorageLike | null | undefined,
+  dir: string,
+): { removed: number } {
   const cur = readPending(safeStorage, dir);
   refuseIfUnreadable(cur);
   const removed = Object.keys(cur.ids).length;
@@ -139,7 +197,11 @@ function clearAllPending(safeStorage: SafeStorageLike | null | undefined, dir: s
  * unreadable store THROWS (via refuseIfUnreadable) rather than answering false, so a caller can never
  * mistake "keyring locked / file corrupt" for "not pending".
  */
-function isPending(safeStorage: SafeStorageLike | null | undefined, dir: string, vaultId: string): boolean {
+function isPending(
+  safeStorage: SafeStorageLike | null | undefined,
+  dir: string,
+  vaultId: string,
+): boolean {
   const cur = readPending(safeStorage, dir);
   refuseIfUnreadable(cur);
   return Object.prototype.hasOwnProperty.call(cur.ids, vaultId);
@@ -155,4 +217,12 @@ function listPending(safeStorage: SafeStorageLike | null | undefined, dir: strin
   return Object.keys(cur.ids);
 }
 
-export { readPending, isUnreadable, addPending, clearPending, clearAllPending, isPending, listPending };
+export {
+  readPending,
+  isUnreadable,
+  addPending,
+  clearPending,
+  clearAllPending,
+  isPending,
+  listPending,
+};

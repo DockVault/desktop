@@ -10,20 +10,20 @@
  * is committed so the running and packaged app both show the DockVault icon rather than the default.
  */
 
-import { app, nativeImage } from "electron";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { app, nativeImage } from 'electron';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 const SRC = resolve(
   import.meta.dirname,
-  "..",
-  "vendor",
-  "vault",
-  "static",
-  "assets",
-  "logo-small.png",
+  '..',
+  'vendor',
+  'vault',
+  'static',
+  'assets',
+  'logo-small.png',
 );
-const OUT = resolve(import.meta.dirname, "..", "build", "icon.png");
+const OUT = resolve(import.meta.dirname, '..', 'build', 'icon.png');
 const SIZE = 512;
 
 app.disableHardwareAcceleration();
@@ -32,7 +32,7 @@ app
   .then(() => {
     const img = nativeImage.createFromPath(SRC);
     if (img.isEmpty()) {
-      console.error("source mark not found or empty:", SRC);
+      console.error('source mark not found or empty:', SRC);
       app.exit(1);
       return;
     }
@@ -44,11 +44,11 @@ app
       width: side,
       height: side,
     });
-    const icon = square.resize({ width: SIZE, height: SIZE, quality: "best" });
+    const icon = square.resize({ width: SIZE, height: SIZE, quality: 'best' });
     mkdirSync(dirname(OUT), { recursive: true });
     writeFileSync(OUT, icon.toPNG());
     const out = nativeImage.createFromPath(OUT).getSize();
-    console.log("wrote", OUT, JSON.stringify(out));
+    console.log('wrote', OUT, JSON.stringify(out));
     app.quit();
   })
   .catch((e) => {

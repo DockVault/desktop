@@ -21,20 +21,48 @@ export let troubleshootInstance: ReturnType<typeof createTroubleshoot> | null = 
 
 export function closeTroubleshoot(): void {
   const win = appState.troubleshootWindow;
-  if (win && !win.isDestroyed()) { try { win.close(); } catch { /* gone */ } }
+  if (win && !win.isDestroyed()) {
+    try {
+      win.close();
+    } catch {
+      /* gone */
+    }
+  }
 }
 
 export async function openTroubleshoot(): Promise<void> {
   const existing = appState.troubleshootWindow;
-  if (existing && !existing.isDestroyed()) { try { existing.show(); existing.focus(); } catch { /* gone */ } return; }
+  if (existing && !existing.isDestroyed()) {
+    try {
+      existing.show();
+      existing.focus();
+    } catch {
+      /* gone */
+    }
+    return;
+  }
   let win: BrowserWindow | null = null;
   try {
     win = new BrowserWindow({
-      width: 860, height: 680, minWidth: 640, minHeight: 480, show: false,
-      title: 'DockVault — Troubleshoot', icon: APP_ICON, backgroundColor: '#0a0f18', autoHideMenuBar: true,
+      width: 860,
+      height: 680,
+      minWidth: 640,
+      minHeight: 480,
+      show: false,
+      title: 'DockVault — Troubleshoot',
+      icon: APP_ICON,
+      backgroundColor: '#0a0f18',
+      autoHideMenuBar: true,
       webPreferences: {
-        partition: UI_PARTITION, preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false,
-        nodeIntegrationInWorker: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false,
+        partition: UI_PARTITION,
+        preload: PRELOAD,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        spellcheck: false,
       },
     });
     appState.troubleshootWindow = win;
@@ -47,8 +75,17 @@ export async function openTroubleshoot(): Promise<void> {
       // no network at all, so it answers whether or not anyone is signed in, which is the state a person
       // with a missing folder is often in.
       syncedFolders: () => {
-        try { return storedConfig().filter((e) => e.enabled !== false).map((e) => ({ vaultId: e.vaultId, name: e.vaultName || e.vaultId, folder: e.localFolder || '' })); }
-        catch { return []; }
+        try {
+          return storedConfig()
+            .filter((e) => e.enabled !== false)
+            .map((e) => ({
+              vaultId: e.vaultId,
+              name: e.vaultName || e.vaultId,
+              folder: e.localFolder || '',
+            }));
+        } catch {
+          return [];
+        }
       },
       inspectFolder: async (folder, vaultId) => {
         try {
@@ -59,17 +96,28 @@ export async function openTroubleshoot(): Promise<void> {
           if (m.kind !== 'ok') return { kind: 'folder-marker-missing' };
           const mine = String(m.vaultId || '').toLowerCase() === String(vaultId).toLowerCase();
           return { kind: mine ? 'ok' : 'folder-other-vault' };
-        } catch { return { kind: 'not-checked' }; }
+        } catch {
+          return { kind: 'not-checked' };
+        }
       },
     });
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
-    win.on('closed', () => { if (appState.troubleshootWindow === win) { appState.troubleshootWindow = null; troubleshootInstance = null; } });
+    win.on('closed', () => {
+      if (appState.troubleshootWindow === win) {
+        appState.troubleshootWindow = null;
+        troubleshootInstance = null;
+      }
+    });
     await win.loadURL(schemeMod.shellPageUrl(APP_ORIGIN, TROUBLESHOOT_PAGE));
     win.show();
   } catch {
-    try { if (win && !win.isDestroyed()) win.close(); } catch { /* best-effort */ }
+    try {
+      if (win && !win.isDestroyed()) win.close();
+    } catch {
+      /* best-effort */
+    }
   }
 }
 
@@ -78,7 +126,10 @@ export async function openTroubleshoot(): Promise<void> {
 // declined leaves the person exactly where they were, with the checks still in front of them.
 export async function openServerSetupFromTroubleshoot(): Promise<void> {
   const s = serverConfigState();
-  if (s.origin && s.status !== 'env') { await changeServer({ onConsent: closeTroubleshoot }); return; }
+  if (s.origin && s.status !== 'env') {
+    await changeServer({ onConsent: closeTroubleshoot });
+    return;
+  }
   closeTroubleshoot();
   await showOrCreateWindow();
 }

@@ -16,8 +16,7 @@ import { isSftpEndpoint } from './sftp-endpoint';
 import type { SftpEndpoint } from './sftp-endpoint';
 
 export type SavedServer =
-  | { status: 'absent' | 'unreadable' }
-  | { status: 'ok'; origin: string; sftp: SftpEndpoint | null };
+  { status: 'absent' | 'unreadable' } | { status: 'ok'; origin: string; sftp: SftpEndpoint | null };
 
 export interface ServerConfigState {
   status: string;
@@ -30,7 +29,11 @@ export interface ServerConfigState {
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
 
-function normalizeServer(input: unknown): { origin: string; wssOrigin: string; isLoopback: boolean } {
+function normalizeServer(input: unknown): {
+  origin: string;
+  wssOrigin: string;
+  isLoopback: boolean;
+} {
   const u = new URL(String(input)); // throws on a malformed value
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
     throw new Error('server URL must use http or https');
@@ -39,12 +42,14 @@ function normalizeServer(input: unknown): { origin: string; wssOrigin: string; i
   if (u.protocol === 'http:' && !isLoopback) {
     throw new Error('a remote server must use https');
   }
-  const origin = u.origin;                          // scheme://host[:port]
-  const wssOrigin = origin.replace(/^http/i, 'ws');  // ws(s)://host[:port]
+  const origin = u.origin; // scheme://host[:port]
+  const wssOrigin = origin.replace(/^http/i, 'ws'); // ws(s)://host[:port]
   return { origin, wssOrigin, isLoopback };
 }
 
-function configFile(userDataDir: string): string { return path.join(userDataDir, 'server-config.json'); }
+function configFile(userDataDir: string): string {
+  return path.join(userDataDir, 'server-config.json');
+}
 
 /**
  * The saved server setting as a fact with a status, never a bare null that hides why:
@@ -61,8 +66,12 @@ function configFile(userDataDir: string): string { return path.join(userDataDir,
  */
 function readSavedServer(userDataDir: string): SavedServer {
   let raw: string;
-  try { raw = fs.readFileSync(configFile(userDataDir), 'utf8'); } catch (e) {
-    return (e && (e as NodeJS.ErrnoException).code === 'ENOENT') ? { status: 'absent' } : { status: 'unreadable' };
+  try {
+    raw = fs.readFileSync(configFile(userDataDir), 'utf8');
+  } catch (e) {
+    return e && (e as NodeJS.ErrnoException).code === 'ENOENT'
+      ? { status: 'absent' }
+      : { status: 'unreadable' };
   }
   try {
     const parsed = JSON.parse(raw) as { origin?: unknown; sftp?: unknown } | null;
@@ -75,7 +84,9 @@ function readSavedServer(userDataDir: string): SavedServer {
       sftp = { host: parsed.sftp.host, port: parsed.sftp.port };
     }
     return { status: 'ok', origin: normalizeServer(parsed.origin).origin, sftp };
-  } catch { return { status: 'unreadable' }; }
+  } catch {
+    return { status: 'unreadable' };
+  }
 }
 
 /**
@@ -91,21 +102,44 @@ function readSavedServer(userDataDir: string): SavedServer {
 // (main switches this off once at startup for a packaged build), so nothing in a person's
 // environment can quietly re-point the app; the saved setting alone decides.
 let envOverrideAllowed = true;
-function setEnvOverrideAllowed(allowed: unknown): void { envOverrideAllowed = allowed === true; }
+function setEnvOverrideAllowed(allowed: unknown): void {
+  envOverrideAllowed = allowed === true;
+}
 
-function readServerConfigState(userDataDir: string, env: Record<string, string | undefined> = process.env): ServerConfigState {
+function readServerConfigState(
+  userDataDir: string,
+  env: Record<string, string | undefined> = process.env,
+): ServerConfigState {
   let envOrigin: string | null = null;
   if (envOverrideAllowed && env.DOCKVAULT_SERVER) {
-    try { envOrigin = normalizeServer(env.DOCKVAULT_SERVER).origin; } catch { envOrigin = null; }
+    try {
+      envOrigin = normalizeServer(env.DOCKVAULT_SERVER).origin;
+    } catch {
+      envOrigin = null;
+    }
   }
   const saved = readSavedServer(userDataDir);
   const fileOrigin = saved.status === 'ok' ? saved.origin : null;
   const fileSftp = saved.status === 'ok' ? saved.sftp : null;
   if (envOrigin) {
     const sameServer = fileOrigin === envOrigin;
-    return { status: 'env', origin: envOrigin, envOrigin, fileOrigin, envOverrides: !!(fileOrigin && !sameServer) || saved.status === 'unreadable', sftp: sameServer ? fileSftp : null };
+    return {
+      status: 'env',
+      origin: envOrigin,
+      envOrigin,
+      fileOrigin,
+      envOverrides: !!(fileOrigin && !sameServer) || saved.status === 'unreadable',
+      sftp: sameServer ? fileSftp : null,
+    };
   }
-  return { status: saved.status, origin: fileOrigin, envOrigin: null, fileOrigin, envOverrides: false, sftp: fileSftp };
+  return {
+    status: saved.status,
+    origin: fileOrigin,
+    envOrigin: null,
+    fileOrigin,
+    envOverrides: false,
+    sftp: fileSftp,
+  };
 }
 
 /** The configured server origin, or null if none. Env override wins. */
@@ -126,7 +160,8 @@ function readSftpEndpoint(userDataDir: string): SftpEndpoint | null {
  */
 function writeServerOrigin(userDataDir: string, input: unknown, sftp: unknown = null): string {
   const { origin } = normalizeServer(input);
-  if (sftp != null && !isSftpEndpoint(sftp)) throw new Error('the SFTP endpoint must be a host and a port');
+  if (sftp != null && !isSftpEndpoint(sftp))
+    throw new Error('the SFTP endpoint must be a host and a port');
   const record = sftp ? { origin, sftp: { host: sftp.host, port: sftp.port } } : { origin };
   fs.mkdirSync(userDataDir, { recursive: true });
   const file = configFile(userDataDir);
@@ -145,15 +180,32 @@ function writeServerOrigin(userDataDir: string, input: unknown, sftp: unknown = 
  */
 function writeSftpEndpoint(userDataDir: string, sftp: unknown, forOrigin: unknown = null): string {
   const saved = readSavedServer(userDataDir);
-  if (saved.status !== 'ok') throw new Error('no readable server setting to add the SFTP endpoint to');
-  if (forOrigin != null && saved.origin !== normalizeServer(forOrigin).origin) throw new Error('the SFTP endpoint was verified against a different server than the saved one');
+  if (saved.status !== 'ok')
+    throw new Error('no readable server setting to add the SFTP endpoint to');
+  if (forOrigin != null && saved.origin !== normalizeServer(forOrigin).origin)
+    throw new Error('the SFTP endpoint was verified against a different server than the saved one');
   if (!isSftpEndpoint(sftp)) throw new Error('the SFTP endpoint must be a host and a port');
   return writeServerOrigin(userDataDir, saved.origin, sftp);
 }
 
 /** Forget the saved server (a server switch): a missing file is already the wanted state. */
 function removeServerOrigin(userDataDir: string): void {
-  try { fs.unlinkSync(configFile(userDataDir)); } catch (e) { if (!e || (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  try {
+    fs.unlinkSync(configFile(userDataDir));
+  } catch (e) {
+    if (!e || (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+  }
 }
 
-export { normalizeServer, readSavedServer, readServerConfigState, readServerOrigin, readSftpEndpoint, writeServerOrigin, writeSftpEndpoint, removeServerOrigin, setEnvOverrideAllowed, configFile };
+export {
+  normalizeServer,
+  readSavedServer,
+  readServerConfigState,
+  readServerOrigin,
+  readSftpEndpoint,
+  writeServerOrigin,
+  writeSftpEndpoint,
+  removeServerOrigin,
+  setEnvOverrideAllowed,
+  configFile,
+};

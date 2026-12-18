@@ -29,27 +29,51 @@ app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
 
-const watchdog = setTimeout(() => { dump(); app.exit(3); }, 40000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
+const watchdog = setTimeout(() => {
+  dump();
+  app.exit(3);
+}, 40000);
+function dump() {
+  try {
+    fs.mkdirSync(path.dirname(RESULT), { recursive: true });
+    fs.writeFileSync(RESULT, JSON.stringify(out, null, 2));
+  } catch {
+    /* best-effort */
+  }
+}
 
-app.whenReady().then(async () => {
-  schemeMod.installHandler(STATIC_ROOT, buildCsp());
-  const win = new BrowserWindow({
-    show: false, width: 1200, height: 800,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
-  });
-  win.webContents.on('console-message', (...a) => {
-    const level = a[1], msg = String(a[2] || '');
-    if (/content security policy|refused to (load|execute|connect)/i.test(msg)) out.cspViolations.push(msg.slice(0, 200));
-    else if (level >= 2) out.consoleErrors.push(msg.slice(0, 160));
-  });
+app
+  .whenReady()
+  .then(async () => {
+    schemeMod.installHandler(STATIC_ROOT, buildCsp());
+    const win = new BrowserWindow({
+      show: false,
+      width: 1200,
+      height: 800,
+      webPreferences: {
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        webSecurity: true,
+      },
+    });
+    win.webContents.on('console-message', (...a) => {
+      const level = a[1],
+        msg = String(a[2] || '');
+      if (/content security policy|refused to (load|execute|connect)/i.test(msg))
+        out.cspViolations.push(msg.slice(0, 200));
+      else if (level >= 2) out.consoleErrors.push(msg.slice(0, 160));
+    });
 
-  await win.loadURL(`${APP_ORIGIN}/`);
-  await new Promise((r) => setTimeout(r, 2500)); // let boot scripts and the main script run
+    await win.loadURL(`${APP_ORIGIN}/`);
+    await new Promise((r) => setTimeout(r, 2500)); // let boot scripts and the main script run
 
-  out.cspHeaderApplied = await win.webContents.executeJavaScript(
-    `(async () => { try { const r = await fetch('${APP_ORIGIN}/'); return r.headers.get('content-security-policy'); } catch(e){ return 'FETCH_ERR:'+e.message; } })()`, true);
-  out.probe = await win.webContents.executeJavaScript(`({
+    out.cspHeaderApplied = await win.webContents.executeJavaScript(
+      `(async () => { try { const r = await fetch('${APP_ORIGIN}/'); return r.headers.get('content-security-policy'); } catch(e){ return 'FETCH_ERR:'+e.message; } })()`,
+      true,
+    );
+    out.probe = await win.webContents.executeJavaScript(
+      `({
     title: document.title,
     mainScriptRan: typeof window.apiRequest === 'function',  // a top-level UI function => it executed under the policy
     activityScriptRan: typeof window.initActivity === 'function', // the Activity page's own script, loaded after app.js
@@ -60,14 +84,28 @@ app.whenReady().then(async () => {
     }),
     hasBodyChildren: document.body ? document.body.children.length : 0,
     isSecureContext: window.isSecureContext,
-  })`, true);
+  })`,
+      true,
+    );
 
-  const sheets = (out.probe && out.probe.sheets) || [];
-  out.sheetsOk = sheets.length > 0 && sheets.every((x) => x.rules > 0);
-  out.ok = !!(out.probe && out.probe.mainScriptRan && out.probe.activityScriptRan && out.probe.isSecureContext)
-    && out.sheetsOk && out.cspViolations.length === 0;
-  clearTimeout(watchdog);
-  dump();
-  win.destroy();
-  app.quit();
-}).catch((e) => { out.fatal = String((e && e.stack) || e); dump(); app.exit(2); });
+    const sheets = (out.probe && out.probe.sheets) || [];
+    out.sheetsOk = sheets.length > 0 && sheets.every((x) => x.rules > 0);
+    out.ok =
+      !!(
+        out.probe &&
+        out.probe.mainScriptRan &&
+        out.probe.activityScriptRan &&
+        out.probe.isSecureContext
+      ) &&
+      out.sheetsOk &&
+      out.cspViolations.length === 0;
+    clearTimeout(watchdog);
+    dump();
+    win.destroy();
+    app.quit();
+  })
+  .catch((e) => {
+    out.fatal = String((e && e.stack) || e);
+    dump();
+    app.exit(2);
+  });

@@ -14,11 +14,16 @@
  *     once a server is configured, its exact https and wss origins are appended — nothing wider.
  */
 
-function buildCsp(opts?: { serverHttpsOrigin?: string | null | undefined; serverWssOrigin?: string | null | undefined } | null): string {
+function buildCsp(
+  opts?: {
+    serverHttpsOrigin?: string | null | undefined;
+    serverWssOrigin?: string | null | undefined;
+  } | null,
+): string {
   const o = opts || {};
   const connect = ["'self'"];
-  if (o.serverHttpsOrigin) connect.push(o.serverHttpsOrigin);   // e.g. https://vault.example.com
-  if (o.serverWssOrigin) connect.push(o.serverWssOrigin);       // e.g. wss://vault.example.com
+  if (o.serverHttpsOrigin) connect.push(o.serverHttpsOrigin); // e.g. https://vault.example.com
+  if (o.serverWssOrigin) connect.push(o.serverWssOrigin); // e.g. wss://vault.example.com
   return [
     "default-src 'self'",
     "script-src 'self'",

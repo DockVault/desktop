@@ -22,7 +22,9 @@ import crypto from 'node:crypto';
 const PREFIX = 'sync-';
 const SUFFIX = '.conf';
 
-function defaultName() { return PREFIX + crypto.randomBytes(9).toString('hex') + SUFFIX; }
+function defaultName() {
+  return PREFIX + crypto.randomBytes(9).toString('hex') + SUFFIX;
+}
 
 /**
  * Write `contents` to a fresh 0600 ephemeral config under `runDir`, invoke `fn(configPath)`, and unlink
@@ -32,18 +34,43 @@ function defaultName() { return PREFIX + crypto.randomBytes(9).toString('hex') +
  * @param {(configPath: string) => Promise<any>} fn
  * @param {{ nameFn?: () => string }} [opts]  test seam for the filename
  */
-async function withEphemeralConfig<T>(runDir: string, contents: string, fn: (configPath: string) => Promise<T>, opts: { nameFn?: () => string } = {}): Promise<T> {
+async function withEphemeralConfig<T>(
+  runDir: string,
+  contents: string,
+  fn: (configPath: string) => Promise<T>,
+  opts: { nameFn?: () => string } = {},
+): Promise<T> {
   fs.mkdirSync(runDir, { recursive: true });
-  try { fs.chmodSync(runDir, 0o700); } catch { /* Windows: userData ACL is already user-only */ }
+  try {
+    fs.chmodSync(runDir, 0o700);
+  } catch {
+    /* Windows: userData ACL is already user-only */
+  }
   const file = path.join(runDir, (opts.nameFn || defaultName)());
   // 'wx' = O_CREAT|O_EXCL|O_WRONLY: refuse to follow/overwrite an existing path (fail closed).
   const fd = fs.openSync(file, 'wx', 0o600);
-  try { fs.writeSync(fd, contents); } finally { try { fs.closeSync(fd); } catch { /* ignore */ } }
-  try { fs.chmodSync(file, 0o600); } catch { /* best effort on Windows */ }
+  try {
+    fs.writeSync(fd, contents);
+  } finally {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      /* ignore */
+    }
+  }
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* best effort on Windows */
+  }
   try {
     return await fn(file);
   } finally {
-    try { fs.rmSync(file, { force: true }); } catch { /* left for the next start's crash-sweep */ }
+    try {
+      fs.rmSync(file, { force: true });
+    } catch {
+      /* left for the next start's crash-sweep */
+    }
   }
 }
 
@@ -58,16 +85,36 @@ async function withEphemeralConfig<T>(runDir: string, contents: string, fn: (con
  * @param {string} contents    the fresh rclone config text
  * @param {{ nameFn?: () => string }} [opts]  test seam for the temp filename
  */
-function rewriteEphemeralConfig(configPath: string, contents: string, opts: { nameFn?: () => string } = {}) {
+function rewriteEphemeralConfig(
+  configPath: string,
+  contents: string,
+  opts: { nameFn?: () => string } = {},
+) {
   const dir = path.dirname(configPath);
   const tmp = path.join(dir, (opts.nameFn || defaultName)());
   const fd = fs.openSync(tmp, 'wx', 0o600); // O_EXCL: never follow/overwrite a planted path
-  try { fs.writeSync(fd, contents); } finally { try { fs.closeSync(fd); } catch { /* ignore */ } }
-  try { fs.chmodSync(tmp, 0o600); } catch { /* best effort on Windows */ }
+  try {
+    fs.writeSync(fd, contents);
+  } finally {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      /* ignore */
+    }
+  }
+  try {
+    fs.chmodSync(tmp, 0o600);
+  } catch {
+    /* best effort on Windows */
+  }
   try {
     fs.renameSync(tmp, configPath); // atomic replace within the one directory
   } catch (e) {
-    try { fs.rmSync(tmp, { force: true }); } catch { /* left for the crash-sweep */ }
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      /* left for the crash-sweep */
+    }
     throw e;
   }
 }
@@ -78,10 +125,17 @@ function rewriteEphemeralConfig(configPath: string, contents: string, opts: { na
  */
 function sweepStaleConfigs(runDir: string) {
   let entries: string[];
-  try { entries = fs.readdirSync(runDir); } catch { return 0; } // dir absent => nothing to sweep
+  try {
+    entries = fs.readdirSync(runDir);
+  } catch {
+    return 0;
+  } // dir absent => nothing to sweep
   let n = 0;
   for (const name of entries) {
-    if (name.startsWith(PREFIX) && name.endsWith(SUFFIX)) { fs.rmSync(path.join(runDir, name), { force: true }); n += 1; }
+    if (name.startsWith(PREFIX) && name.endsWith(SUFFIX)) {
+      fs.rmSync(path.join(runDir, name), { force: true });
+      n += 1;
+    }
   }
   return n;
 }
@@ -92,7 +146,10 @@ function sweepStaleConfigs(runDir: string) {
 // the server is verified (no trust-on-first-use, no MITM). Every value is single-line: any newline is
 // rejected (rclone config is line-based; a newline would be config injection). Callers keep the field
 // set to exactly these keys — the field-contents discipline the cred gate requires.
-function formatSftpRemote(name: string, params: { host: unknown; port: unknown; user: unknown; obscuredPass: unknown; hostKeys: unknown }) {
+function formatSftpRemote(
+  name: string,
+  params: { host: unknown; port: unknown; user: unknown; obscuredPass: unknown; hostKeys: unknown },
+) {
   const fields: Record<string, unknown> = {
     type: 'sftp',
     host: params.host,
@@ -113,10 +170,20 @@ function formatSftpRemote(name: string, params: { host: unknown; port: unknown; 
   const safe = (v: unknown): v is string | number => typeof v === 'string' || typeof v === 'number';
   if (!/^[A-Za-z0-9_-]+$/.test(String(name))) throw new Error('invalid remote name');
   for (const [k, v] of Object.entries(fields)) {
-    if (!safe(v) || String(v).length === 0 || /[\r\n]/.test(String(v))) throw new Error(`invalid sftp config value for ${k}`);
+    if (!safe(v) || String(v).length === 0 || /[\r\n]/.test(String(v)))
+      throw new Error(`invalid sftp config value for ${k}`);
   }
-  const body = Object.entries(fields).map(([k, v]) => `${k} = ${v}`).join('\n');
+  const body = Object.entries(fields)
+    .map(([k, v]) => `${k} = ${v}`)
+    .join('\n');
   return `[${name}]\n${body}\n`;
 }
 
-export { withEphemeralConfig, rewriteEphemeralConfig, sweepStaleConfigs, formatSftpRemote, PREFIX, SUFFIX };
+export {
+  withEphemeralConfig,
+  rewriteEphemeralConfig,
+  sweepStaleConfigs,
+  formatSftpRemote,
+  PREFIX,
+  SUFFIX,
+};

@@ -30,29 +30,51 @@ app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
 
-const watchdog = setTimeout(() => { dump(); app.exit(3); }, 45000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
+const watchdog = setTimeout(() => {
+  dump();
+  app.exit(3);
+}, 45000);
+function dump() {
+  try {
+    fs.mkdirSync(path.dirname(RESULT), { recursive: true });
+    fs.writeFileSync(RESULT, JSON.stringify(out, null, 2));
+  } catch {
+    /* best-effort */
+  }
+}
 
-app.whenReady().then(async () => {
-  schemeMod.installHandler(STATIC_ROOT, buildCsp(), () => serverConfig.readServerOrigin(app.getPath('userData')));
-  const win = new BrowserWindow({
-    show: false, width: 1200, height: 800,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
-  });
-  win.webContents.on('console-message', (...a) => {
-    const msg = String(a[2] || '');
-    if (/websocket|ws:\/\/|wss:\/\//i.test(msg)) out.wsSeen.push(msg.slice(0, 200));
-    else if ((a[1] || 0) >= 2) out.consoleErrors.push(msg.slice(0, 160));
-  });
+app
+  .whenReady()
+  .then(async () => {
+    schemeMod.installHandler(STATIC_ROOT, buildCsp(), () =>
+      serverConfig.readServerOrigin(app.getPath('userData')),
+    );
+    const win = new BrowserWindow({
+      show: false,
+      width: 1200,
+      height: 800,
+      webPreferences: {
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        webSecurity: true,
+      },
+    });
+    win.webContents.on('console-message', (...a) => {
+      const msg = String(a[2] || '');
+      if (/websocket|ws:\/\/|wss:\/\//i.test(msg)) out.wsSeen.push(msg.slice(0, 200));
+      else if ((a[1] || 0) >= 2) out.consoleErrors.push(msg.slice(0, 160));
+    });
 
-  await win.loadURL(`${APP_ORIGIN}/`);
-  await new Promise((r) => setTimeout(r, 1500));
+    await win.loadURL(`${APP_ORIGIN}/`);
+    await new Promise((r) => setTimeout(r, 1500));
 
-  const user = process.env.DV_USER || '';
-  const pass = process.env.DV_PASS || '';
-  // The login POST and the credentialed follow-ups all run through the same-origin proxy. The result
-  // object deliberately carries no token and no credentials — only outcomes.
-  out.login = await win.webContents.executeJavaScript(`(async (u, p) => {
+    const user = process.env.DV_USER || '';
+    const pass = process.env.DV_PASS || '';
+    // The login POST and the credentialed follow-ups all run through the same-origin proxy. The result
+    // object deliberately carries no token and no credentials — only outcomes.
+    out.login = await win.webContents.executeJavaScript(
+      `(async (u, p) => {
     const o = { credsProvided: !!(u && p) };
     try {
       const r = await fetch('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
@@ -72,11 +94,23 @@ app.whenReady().then(async () => {
       }
     } catch (e) { o.error = String(e && e.message || e); }
     return o;
-  })(${JSON.stringify(user)}, ${JSON.stringify(pass)})`, true);
+  })(${JSON.stringify(user)}, ${JSON.stringify(pass)})`,
+      true,
+    );
 
-  out.ok = !!(out.login && (out.login.hasAccessToken || out.login.secondFactorRequired) && out.login.loginStatus && out.login.loginStatus < 500);
-  clearTimeout(watchdog);
-  dump();
-  win.destroy();
-  app.quit();
-}).catch((e) => { out.fatal = String((e && e.stack) || e); dump(); app.exit(2); });
+    out.ok = !!(
+      out.login &&
+      (out.login.hasAccessToken || out.login.secondFactorRequired) &&
+      out.login.loginStatus &&
+      out.login.loginStatus < 500
+    );
+    clearTimeout(watchdog);
+    dump();
+    win.destroy();
+    app.quit();
+  })
+  .catch((e) => {
+    out.fatal = String((e && e.stack) || e);
+    dump();
+    app.exit(2);
+  });

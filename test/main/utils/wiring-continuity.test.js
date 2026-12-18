@@ -41,14 +41,22 @@ const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\
 const preload = read('src', 'preload', 'index.ts');
 const main = mainSource();
 
-const RENDERERS = ['manage.ts', 'sync-wizard.ts', 'troubleshoot.ts', 'status.ts', 'server-setup.ts'];
+const RENDERERS = [
+  'manage.ts',
+  'sync-wizard.ts',
+  'troubleshoot.ts',
+  'status.ts',
+  'server-setup.ts',
+];
 
 // ---------------------------------------------------------------------------------------------
 // 1. The IPC wire
 // ---------------------------------------------------------------------------------------------
 
-const invoked = () => [...preload.matchAll(/ipcRenderer\.invoke\(\s*'(dockvault:[a-z.-]+)'/g)].map((m) => m[1]);
-const handled = () => [...main.matchAll(/ipcMain\.handle\(\s*'(dockvault:[a-z.-]+)'/g)].map((m) => m[1]);
+const invoked = () =>
+  [...preload.matchAll(/ipcRenderer\.invoke\(\s*'(dockvault:[a-z.-]+)'/g)].map((m) => m[1]);
+const handled = () =>
+  [...main.matchAll(/ipcMain\.handle\(\s*'(dockvault:[a-z.-]+)'/g)].map((m) => m[1]);
 
 test('every channel the preload calls is registered in the main process', () => {
   const missing = [...new Set(invoked())].filter((c) => !handled().includes(c));
@@ -65,7 +73,9 @@ test('every channel main registers is reachable through the preload', () => {
 // The end that actually threw. A page calling something the preload does not expose is a TypeError at the
 // moment a person presses the button, which is the worst time to find out.
 test('every preload member a first-party page calls actually exists on the preload', () => {
-  const surfaces = [...preload.matchAll(/^\s{2}([a-zA-Z]+): Object\.freeze<[^>]*>\(\{/gm)].map((m) => m[1]);
+  const surfaces = [...preload.matchAll(/^\s{2}([a-zA-Z]+): Object\.freeze<[^>]*>\(\{/gm)].map(
+    (m) => m[1],
+  );
   assert.ok(surfaces.length >= 5, `the preload's surfaces were found: ${surfaces.join(', ')}`);
 
   const membersOf = (surface) => {
@@ -82,15 +92,24 @@ test('every preload member a first-party page calls actually exists on the prelo
     // — and may bind others under different names. Checking a page's api.* calls against every surface it
     // merely mentions reports failures that are not real, which is what the first version of this did. A
     // test that fails for the wrong reason costs about as much as one that passes for the wrong reason.
-    const bound = [...src.matchAll(/const\s+(\w+)\s*=\s*\(?window\.dockvault\s*&&\s*window\.dockvault\.(\w+)\)?/g)];
+    const bound = [
+      ...src.matchAll(
+        /const\s+(\w+)\s*=\s*\(?window\.dockvault\s*&&\s*window\.dockvault\.(\w+)\)?/g,
+      ),
+    ];
     assert.ok(bound.length > 0, `${file} was found to use the preload`);
     for (const b of bound) {
       const local = b[1];
       const surface = b[2];
       if (!surfaces.includes(surface)) continue;
       const have = membersOf(surface);
-      for (const m of src.matchAll(new RegExp(`\\b${local}\\.([a-zA-Z][a-zA-Z0-9]*)\\s*\\(`, 'g'))) {
-        if (!have.has(m[1])) problems.push(`${file}: ${local}.${m[1]}() — the ${surface} surface has: ${[...have].join(', ')}`);
+      for (const m of src.matchAll(
+        new RegExp(`\\b${local}\\.([a-zA-Z][a-zA-Z0-9]*)\\s*\\(`, 'g'),
+      )) {
+        if (!have.has(m[1]))
+          problems.push(
+            `${file}: ${local}.${m[1]}() — the ${surface} surface has: ${[...have].join(', ')}`,
+          );
       }
     }
   }
@@ -116,14 +135,21 @@ test('the wizard supplies every io member the enable flow reads', () => {
   const built = wizard.slice(start, wizard.indexOf('\n  }\n', start));
   const missing = [...wanted].filter((m) => !new RegExp(`\\b${m}:`).test(built));
 
-  assert.deepEqual(missing, [], `the flow reads these and the wizard never supplies them: ${missing.join(', ')}`);
+  assert.deepEqual(
+    missing,
+    [],
+    `the flow reads these and the wizard never supplies them: ${missing.join(', ')}`,
+  );
 });
 
 // The next link of the same chain. The wizard hands most of those members straight on from `io.enable`, which the
 // app builds as a second whitelist. A member missing there reaches the flow as undefined and turns its step off.
 test('the app supplies every enable member the wizard passes on', () => {
   const wizard = read('src', 'main', 'sync', 'sync-wizard.ts');
-  const flowIo = wizard.slice(wizard.indexOf('function enableIo('), wizard.indexOf('\n  }\n', wizard.indexOf('function enableIo(')));
+  const flowIo = wizard.slice(
+    wizard.indexOf('function enableIo('),
+    wizard.indexOf('\n  }\n', wizard.indexOf('function enableIo(')),
+  );
   const wanted = new Set([
     ...[...flowIo.matchAll(/\be\.([a-zA-Z]+)/g)].map((m) => m[1]),
     ...[...wizard.matchAll(/\bio\.enable\.([a-zA-Z]+)/g)].map((m) => m[1]),
@@ -134,10 +160,16 @@ test('the app supplies every enable member the wizard passes on', () => {
   const start = builder.indexOf('\n    enable: {\n');
   const end = builder.indexOf('\n    },\n', start);
   assert.ok(start !== -1 && end !== -1, 'the app builds the enable io');
-  const supplied = new Set([...builder.slice(start, end).matchAll(/^ {6}([a-zA-Z]+):/gm)].map((m) => m[1]));
+  const supplied = new Set(
+    [...builder.slice(start, end).matchAll(/^ {6}([a-zA-Z]+):/gm)].map((m) => m[1]),
+  );
   const missing = [...wanted].filter((m) => !supplied.has(m));
 
-  assert.deepEqual(missing, [], `the wizard passes these on and the app never supplies them: ${missing.join(', ')}`);
+  assert.deepEqual(
+    missing,
+    [],
+    `the wizard passes these on and the app never supplies them: ${missing.join(', ')}`,
+  );
 });
 
 // A step the flow makes OPTIONAL is the dangerous kind: leaving it out does not fail, it turns the step off.
@@ -146,7 +178,11 @@ test('the app supplies every enable member the wizard passes on', () => {
 test('the re-use consent is wired, not merely written', () => {
   const wizard = read('src', 'main', 'sync', 'sync-wizard.ts');
   for (const member of ['readMarker', 'confirmReuse', 'knownFolderFor', 'vaultNameFor']) {
-    assert.match(wizard, new RegExp(`\\b${member}:`), `the wizard must supply ${member}, or the whole step is skipped`);
+    assert.match(
+      wizard,
+      new RegExp(`\\b${member}:`),
+      `the wizard must supply ${member}, or the whole step is skipped`,
+    );
   }
   // And the page can render the question it asks.
   const page = read('src', 'renderer', 'sync-wizard.ts');
@@ -162,6 +198,8 @@ test('every question the wizard asks has something that draws it', () => {
   assert.ok(asked.size >= 4, `the wizard's questions were found: ${[...asked].join(', ')}`);
   // View keys are written both quoted ('confirm-cloud', because of the hyphen) and bare (consent), so both
   // spellings count. Requiring quotes made this report two views that are perfectly well drawn.
-  const undrawn = [...asked].filter((q) => !new RegExp(`(?:['"]${q}['"]|(?<![\\w-])${q})\\s*:\\s*\\(`).test(page));
+  const undrawn = [...asked].filter(
+    (q) => !new RegExp(`(?:['"]${q}['"]|(?<![\\w-])${q})\\s*:\\s*\\(`).test(page),
+  );
   assert.deepEqual(undrawn, [], `asked but never drawn: ${undrawn.join(', ')}`);
 });
