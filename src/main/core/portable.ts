@@ -95,6 +95,34 @@ export interface ApplyResult extends DataDirDecision {
   why: string | null;
 }
 
+/** What the process knows about how it was started. */
+interface LaunchContext {
+  env: PortableEnv | undefined;
+  fs: PortableFs;
+  platform: string | undefined;
+  appName: string | null | undefined;
+  isPackaged?: boolean | undefined;
+}
+
+interface PortableLaunchArgs extends LaunchContext {
+  execPath: unknown;
+}
+
+interface ChooseDataDirArgs {
+  exeDir: string;
+  exeFile?: unknown;
+  installedDir: string;
+  localAppData?: string | null | undefined;
+  fs: PortableFs;
+  canWrite?: (dir: string) => boolean;
+}
+
+interface ApplyDataDirArgs extends LaunchContext {
+  localAppData?: string | null | undefined;
+  roamingDir?: string | null | undefined;
+  execPath?: unknown;
+}
+
 // Set by electron-builder's portable launcher to the directory holding the .exe the person ran, and
 // to that .exe itself. Both, because one of them can be checked against the other.
 const PORTABLE_ENV = 'PORTABLE_EXECUTABLE_DIR';
@@ -253,14 +281,7 @@ function portableLaunch({
   platform,
   appName,
   isPackaged = true,
-}: {
-  env: PortableEnv | undefined;
-  fs: PortableFs;
-  execPath: unknown;
-  platform: string | undefined;
-  appName: string | null | undefined;
-  isPackaged?: boolean | undefined;
-}): PortableLaunch {
+}: PortableLaunchArgs): PortableLaunch {
   const dir = str(env && env[PORTABLE_ENV]);
   if (dir === '') return { portable: false, exeDir: null, why: null }; // the ordinary case: not set
   const fail = (why: string): PortableLaunch => ({ portable: false, exeDir: null, why });
@@ -361,14 +382,7 @@ function chooseDataDir({
   localAppData,
   fs,
   canWrite = () => true,
-}: {
-  exeDir: string;
-  exeFile?: unknown;
-  installedDir: string;
-  localAppData?: string | null | undefined;
-  fs: PortableFs;
-  canWrite?: (dir: string) => boolean;
-}): DataDirDecision {
+}: ChooseDataDirArgs): DataDirDecision {
   // NAMED AFTER THE EXECUTABLE, not a fixed "DockVault-data", for the reason the fallback is: Electron keys
   // its single-instance lock on the data folder. Two portable builds downloaded into one Downloads folder —
   // the ordinary way of comparing two builds, and the use this feature exists for — would otherwise get the
@@ -428,16 +442,7 @@ function applyDataDir(
     platform,
     isPackaged,
     execPath = process.execPath,
-  }: {
-    env: PortableEnv | undefined;
-    fs: PortableFs;
-    localAppData?: string | null | undefined;
-    appName: string | null | undefined;
-    roamingDir?: string | null | undefined;
-    platform: string | undefined;
-    isPackaged?: boolean | undefined;
-    execPath?: unknown;
-  },
+  }: ApplyDataDirArgs,
 ): ApplyResult {
   const nothing: ApplyResult = {
     portable: false,

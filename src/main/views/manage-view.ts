@@ -104,8 +104,22 @@ interface CardInput {
   live: VaultStatus | null;
 }
 
+/** The server and SFTP address as the page shows them. */
+interface EndpointLines {
+  server: string;
+  remote: string;
+  remoteShown: string;
+  asciiNote: string;
+}
+
+interface StandingInput {
+  granted: boolean;
+  recorded: boolean;
+  identityStatus: IdentityStatus;
+}
+
 interface CardContext {
-  where: ReturnType<typeof endpointForPage>;
+  where: EndpointLines;
   identityStatus: IdentityStatus;
   recorded: (vaultId: string) => boolean | null;
   io: ManageViewIo;
@@ -123,12 +137,7 @@ const isDeviceId = (v: unknown): v is string => typeof v === 'string' && DEVICE_
 // says which server this computer syncs with, so a name that only looks like another one must not pass for it.
 // `remote` is the SFTP address (the server's when none is saved); a vault's remote path is written after the
 // readable form, and the ASCII form follows the whole ("τεστ:2322/DockVault/x (xn--qxa2abc:2322)").
-function endpointForPage(ep: Endpoints | null): {
-  server: string;
-  remote: string;
-  remoteShown: string;
-  asciiNote: string;
-} {
+function endpointForPage(ep: Endpoints | null): EndpointLines {
   const sftp = ep && ep.sftp ? ep.sftp : null;
   const serverAscii = ep && typeof ep.serverHost === 'string' ? ep.serverHost : '';
   const sftpAscii = sftp ? formatSftpEndpoint(sftp) : '';
@@ -149,15 +158,7 @@ function endpointForPage(ep: Endpoints | null): {
 //   'withdrawn'   recorded here, no longer granted: held
 //   'removed'     recorded here, and this computer has no identity for this server: held
 //   'identity'    this computer's identity is in a problem state (stale, unreadable, elsewhere, no store): held
-function standingOf({
-  granted,
-  recorded,
-  identityStatus,
-}: {
-  granted: boolean;
-  recorded: boolean;
-  identityStatus: IdentityStatus;
-}): VaultStanding {
+function standingOf({ granted, recorded, identityStatus }: StandingInput): VaultStanding {
   if (granted) return 'device';
   if (identityStatus === 'ok') return recorded ? 'withdrawn' : 'account';
   if (identityStatus === 'absent') return recorded ? 'removed' : 'account';

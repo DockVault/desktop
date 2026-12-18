@@ -75,6 +75,14 @@ interface SyncOutcome {
   stdout?: string | undefined;
   stderr?: string | undefined;
 }
+
+/** The two sides of one bisync, the folder it keeps its listings in, and whether this run rebuilds them. */
+interface BisyncInvocation {
+  local: string;
+  remote: string;
+  workdir: string;
+  resync?: boolean;
+}
 import { JSON_LOG_ARGS } from './rclone-log';
 
 // The excessive-delete guard: bisync aborts the run if more than this percentage of files on either side
@@ -186,17 +194,7 @@ function bisyncWorkdir(runDir: string, vault: unknown) {
  * `--force`/`--ignore-errors` are intentionally absent and cannot be added downstream (runner-refused);
  * the delete guard is the fixed MAX_DELETE_PERCENT, with no caller override to weaken or disable it.
  */
-function buildBisyncArgs({
-  local,
-  remote,
-  workdir,
-  resync = false,
-}: {
-  local: string;
-  remote: string;
-  workdir: string;
-  resync?: boolean;
-}) {
+function buildBisyncArgs({ local, remote, workdir, resync = false }: BisyncInvocation) {
   if (!local || !remote || !workdir) throw new Error('bisync needs local, remote, and workdir');
   const args = [
     'bisync',

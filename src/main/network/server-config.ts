@@ -27,13 +27,16 @@ export interface ServerConfigState {
   sftp: SftpEndpoint | null;
 }
 
-const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
-
-function normalizeServer(input: unknown): {
+/** A server address in the forms the app uses. */
+interface NormalizedServer {
   origin: string;
   wssOrigin: string;
   isLoopback: boolean;
-} {
+}
+
+const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
+
+function normalizeServer(input: unknown): NormalizedServer {
   const u = new URL(String(input)); // throws on a malformed value
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
     throw new Error('server URL must use http or https');

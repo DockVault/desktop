@@ -51,6 +51,15 @@
   // `busy` is the label the button takes while its answer is being acted on (a network call, a save), so the
   // screen shows that something is happening rather than a row of greyed buttons. `escape` marks the button
   // the Escape key presses.
+  interface ButtonOptions {
+    primary?: boolean;
+    danger?: boolean;
+    onClick: () => void;
+    disabled?: boolean;
+    autofocus?: boolean;
+    busy?: string | null;
+    escape?: boolean;
+  }
   function button(
     label: string,
     {
@@ -61,15 +70,7 @@
       autofocus = false,
       busy = null,
       escape = false,
-    }: {
-      primary?: boolean;
-      danger?: boolean;
-      onClick: () => void;
-      disabled?: boolean;
-      autofocus?: boolean;
-      busy?: string | null;
-      escape?: boolean;
-    },
+    }: ButtonOptions,
   ) {
     const b = el('button', `btn${primary ? ' primary' : ''}${danger ? ' danger' : ''}`, label);
     b.type = 'button';

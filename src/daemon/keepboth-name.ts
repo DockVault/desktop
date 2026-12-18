@@ -61,7 +61,7 @@ function sanitize(s: unknown) {
 function keepBothName(
   originalName: string,
   o: { source: string; at: number | Date; counter?: number; maxLen?: number },
-) {
+): string {
   const [base, ext] = splitExt(String(originalName));
   const src = sanitize(o.source);
   const n = Number(o.counter) > 1 ? ` (${Number(o.counter)})` : '';

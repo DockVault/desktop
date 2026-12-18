@@ -58,6 +58,13 @@ export interface Check extends TroubleshootCheck {
   probe(io: TroubleshootIo): Promise<TroubleshootResult>;
 }
 
+/** The Troubleshoot window's checks, as the renderer asks for them. */
+export interface TroubleshootView {
+  checks: () => TroubleshootCheck[];
+  describe: (id: unknown) => TroubleshootPicture | null;
+  probe: (id: unknown) => Promise<TroubleshootResult | null>;
+}
+
 interface Hints {
   change: string;
   add: string;
@@ -553,11 +560,7 @@ const CHECKS: readonly Check[] = Object.freeze([serverConnection, folderMissing]
 function createTroubleshoot(
   io: TroubleshootIo,
   { checks = CHECKS }: { checks?: readonly Check[] } = {},
-): {
-  checks: () => TroubleshootCheck[];
-  describe: (id: unknown) => TroubleshootPicture | null;
-  probe: (id: unknown) => Promise<TroubleshootResult | null>;
-} {
+): TroubleshootView {
   const byId = new Map(checks.map((c) => [c.id, c]));
   const inFlight = new Map<string, Promise<TroubleshootResult>>(); // one live probe per check at a time; a second ask joins the first
 

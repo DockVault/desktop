@@ -76,21 +76,16 @@
     return n;
   };
   const para = (text: string, cls?: string) => el('p', cls, text);
+  interface ButtonOptions {
+    primary?: boolean;
+    danger?: boolean;
+    quiet?: boolean;
+    onClick: (b: HTMLButtonElement) => void;
+    disabled?: boolean;
+  }
   function button(
     label: string,
-    {
-      primary = false,
-      danger = false,
-      quiet = false,
-      onClick,
-      disabled = false,
-    }: {
-      primary?: boolean;
-      danger?: boolean;
-      quiet?: boolean;
-      onClick: (b: HTMLButtonElement) => void;
-      disabled?: boolean;
-    },
+    { primary = false, danger = false, quiet = false, onClick, disabled = false }: ButtonOptions,
   ) {
     const b = el(
       'button',
@@ -305,22 +300,17 @@
 
   // An inline confirmation under a card: the sentence, and Cancel / the confirming verb. Focus lands on Cancel;
   // after the box closes it returns to the button that opened it.
+  interface ConfirmOptions {
+    text: string;
+    mono?: string | null;
+    verb: string;
+    danger?: boolean;
+    onConfirm: (box: HTMLElement, opener: HTMLElement) => Promise<void>;
+  }
   function confirmBox(
     host: HTMLElement,
     opener: HTMLElement,
-    {
-      text,
-      mono = null,
-      verb,
-      danger = true,
-      onConfirm,
-    }: {
-      text: string;
-      mono?: string | null;
-      verb: string;
-      danger?: boolean;
-      onConfirm: (box: HTMLElement, opener: HTMLElement) => Promise<void>;
-    },
+    { text, mono = null, verb, danger = true, onConfirm }: ConfirmOptions,
   ) {
     const existing = host.querySelector('.confirm');
     if (existing) existing.remove();

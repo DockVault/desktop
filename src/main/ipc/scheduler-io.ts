@@ -71,6 +71,18 @@ export interface RunCondition {
   installed?: string;
 }
 
+interface EligibilityIo {
+  fetchStandard: FetchStandard;
+  remotePathForVault: (name: string) => string;
+}
+
+interface StepGateInput {
+  inFlight: boolean;
+  locked: boolean;
+  via: CredentialPath | null;
+  accountLive: boolean;
+}
+
 /**
  * Bind the scheduler's run effects to a ready helper handle whose runSync(spec) takes
  * { vault, local, remotePath, movedFrom?, remoteMovedFrom?, resync? }. The scheduler speaks { vaultId, local, remotePath, … }.
@@ -100,10 +112,7 @@ function makeRunEffects(daemon: RunHelper): Pick<SchedulerIo, 'runSync' | 'runRe
 function makeVerifyEligible({
   fetchStandard,
   remotePathForVault,
-}: {
-  fetchStandard: FetchStandard;
-  remotePathForVault: (name: string) => string;
-}): (vaultId: string) => Promise<Eligibility> {
+}: EligibilityIo): (vaultId: string) => Promise<Eligibility> {
   return async (vaultId) => {
     let res: Awaited<ReturnType<FetchStandard>>;
     try {
@@ -196,17 +205,7 @@ function makeSession({
  * fails closed: only an explicit device path bypasses the lock; an account path or an un-latched one pauses.
  * @param {{inFlight:boolean, locked:boolean, via:('device'|'account'|null), accountLive:boolean}} o
  */
-function perStepGate({
-  inFlight,
-  locked,
-  via,
-  accountLive,
-}: {
-  inFlight: boolean;
-  locked: boolean;
-  via: CredentialPath | null;
-  accountLive: boolean;
-}): string | null {
+function perStepGate({ inFlight, locked, via, accountLive }: StepGateInput): string | null {
   if (!inFlight) return 'not-in-flight';
   // The device path is not gated by the account-tier lock — a device/Standard vault keeps syncing under the lock.
   if (via === 'device') return null;

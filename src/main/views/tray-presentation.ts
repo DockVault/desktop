@@ -889,12 +889,7 @@ function deviceResetItem(): TrayItem {
 // it offers "Sync now", which merely ENQUEUES a manual run: if another vault is mid-run the scheduler
 // queues this one, and the glance moves to syncing in its turn. So the menu never claims a fresh sync
 // "started" while one is already underway; it states what is true right now.
-function syncNowItem(v: Pick<VaultStatus, 'vault' | 'running'>): {
-  kind: 'syncing' | 'sync-now';
-  vault: string;
-  enabled: boolean;
-  label: string;
-} {
+function syncNowItem(v: Pick<VaultStatus, 'vault' | 'running'>): SyncNowItem {
   if (v.running)
     return { kind: 'syncing', vault: v.vault, enabled: false, label: `Syncing ${v.vault}…` };
   return { kind: 'sync-now', vault: v.vault, enabled: true, label: `Sync ${v.vault} now` };
@@ -974,6 +969,21 @@ function loginItemMenu(
   return { label: 'Start at login', type: 'checkbox', checked: enabled === true };
 }
 
+/** The tray row for one vault's "Sync now" affordance. */
+export interface SyncNowItem {
+  kind: 'syncing' | 'sync-now';
+  vault: string;
+  enabled: boolean;
+  label: string;
+}
+
+/** The text of a confirmation dialog. */
+export interface ConsentDialog {
+  title: string;
+  message: string;
+  buttons: string[];
+}
+
 export interface ServerMenuItem {
   kind: 'server-note' | 'change-server' | 'setup-server';
   label: string;
@@ -1003,11 +1013,7 @@ function serverMenuItems(
 
 // The consent before a server change: the device, the session, the grants, and the sync setup all
 // belong to the old server, so the change is a relationship end and says so. Files stay.
-function changeServerConsent(host: string | null | undefined): {
-  title: string;
-  message: string;
-  buttons: string[];
-} {
+function changeServerConsent(host: string | null | undefined): ConsentDialog {
   return {
     title: 'Switch to a different server?',
     message: `Switching servers signs you out and removes this computer from sync on ${host || 'the current server'}. Files already synced stay in their folders.`,

@@ -45,6 +45,15 @@ interface BisyncOutcome {
   failedPath?: string | null;
 }
 
+/** What one bisync run left behind: its exit code and what it wrote. */
+interface BisyncRunOutput {
+  stdout?: unknown;
+  stderr?: unknown;
+  records?: unknown;
+  code: number | null;
+  resync?: boolean;
+}
+
 // WHERE THE TOOL QUOTES A CAUSE INSTEAD OF STATING ONE.
 //
 // Some of what the tool writes is a wrapper: its own words, a colon, and then whatever it was quoting —
@@ -473,12 +482,12 @@ function outcomeDetail(text: unknown, sig?: RegExp): OutcomeDetail | null {
  * invents one. So the line that names the file is always the same line that decided the outcome.
  * @returns {string|null}
  */
-function decidingRawLine(maskedText: unknown, rawText: unknown, sig: RegExp) {
+function decidingRawLine(maskedText: unknown, rawText: unknown, sig: RegExp): string | null {
   const masked = String(maskedText == null ? '' : maskedText).split('\n');
   const raw = String(rawText == null ? '' : rawText).split('\n');
   for (let i = 0; i < masked.length; i += 1) {
     const m = masked[i] ?? '';
-    if (sig.test(m)) return raw[i] == null ? m : raw[i];
+    if (sig.test(m)) return raw[i] == null ? m : (raw[i] as string);
   }
   return null;
 }
@@ -592,7 +601,11 @@ function decidingRecord(name: keyof typeof SIG, v: Readings) {
  * state (and the same stop on minting) as it does on a routine run.
  * @returns {string|null} a RESULT value, or null
  */
-function classifyConnectionFailure(stdout: unknown, stderr: unknown, records: unknown) {
+function classifyConnectionFailure(
+  stdout: unknown,
+  stderr: unknown,
+  records: unknown,
+): string | null {
   // stderr ONLY, and deliberately so. The caller's stdout here is the server's file listing — one name per
   // line, every one of them chosen by whoever can put a file in the vault. Reading a connection verdict out of
   // that let a member call a file "knownhosts: key mismatch" and have this computer announce a changed server
@@ -615,13 +628,7 @@ function classifyConnectionFailure(stdout: unknown, stderr: unknown, records: un
  *   `detail` rides only on the file-level outcomes, and only ever carries the bounded pair outcomeDetail
  *   produces (a checked base file name, a stated maximum in bytes) — never a fragment of the raw output.
  */
-function classifyBisyncOutcome(o: {
-  stdout?: unknown;
-  stderr?: unknown;
-  records?: unknown;
-  code: number | null;
-  resync?: boolean;
-}): BisyncOutcome {
+function classifyBisyncOutcome(o: BisyncRunOutput): BisyncOutcome {
   // The readings of one run (see `readings`): the structured records the tool logged, and whatever it wrote
   // that was not structured. `v.rawText` still carries the names verbatim, because naming the file to the
   // person is exactly what the detail extraction is for.

@@ -27,6 +27,19 @@ export interface MarkerIds {
   vaultId: string;
 }
 
+/** A folder to look for by its marker, and the limits on the search. */
+interface FindQuery {
+  syncId: unknown;
+  vaultId?: unknown;
+  lastPath?: string | undefined;
+  roots?: Array<string | null | undefined>;
+  maxDirs?: number;
+  maxMs?: number;
+  maxDepth?: number;
+  skip?: (name: string, o: { nearby: boolean }) => boolean;
+  now?: () => number;
+}
+
 /** What reading a folder's marker found. */
 export type MarkerRead =
   | { kind: 'folder-missing' }
@@ -257,17 +270,7 @@ async function findFolderByMarker(
     maxDepth = 8,
     skip = skipByDefault,
     now = Date.now,
-  }: {
-    syncId: unknown;
-    vaultId?: unknown;
-    lastPath?: string | undefined;
-    roots?: Array<string | null | undefined>;
-    maxDirs?: number;
-    maxMs?: number;
-    maxDepth?: number;
-    skip?: (name: string, o: { nearby: boolean }) => boolean;
-    now?: () => number;
-  },
+  }: FindQuery,
   fs: MarkerFs = nodeFs,
 ): Promise<FindResult> {
   const want = String(syncId).toLowerCase();

@@ -42,6 +42,21 @@ export interface SftpProbeResult {
   banner?: string;
 }
 
+/** The inputs to the key-exchange hash: both sides' version strings, kex lists, keys and the shared secret. */
+interface ExchangeHashInput {
+  clientVersion: string;
+  serverVersion: string;
+  clientKexInit: Buffer;
+  serverKexInit: Buffer;
+  hostKeyBlob: Buffer;
+  clientPublic: Buffer;
+  serverPublic: Buffer;
+  secret: Buffer;
+}
+
+/** What the probe knows when it stops, before the address it probed is added. */
+type ProbeFinding = Omit<SftpProbeResult, 'host' | 'port'>;
+
 interface CurveSpec {
   crv: string;
   hash: string;
@@ -334,16 +349,7 @@ function exchangeHash({
   clientPublic,
   serverPublic,
   secret,
-}: {
-  clientVersion: string;
-  serverVersion: string;
-  clientKexInit: Buffer;
-  serverKexInit: Buffer;
-  hostKeyBlob: Buffer;
-  clientPublic: Buffer;
-  serverPublic: Buffer;
-  secret: Buffer;
-}): Buffer {
+}: ExchangeHashInput): Buffer {
   return crypto
     .createHash('sha256')
     .update(
@@ -411,12 +417,7 @@ function probeSftp(
     let serverKexInit: Buffer | null = null;
     let hostKeyAlgorithm: string | null = null; // the negotiated one: the first of ours the server also lists
 
-    const finish = (result: {
-      kind: string;
-      hostKey?: string;
-      fingerprint?: string;
-      banner?: string;
-    }): void => {
+    const finish = (result: ProbeFinding): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);

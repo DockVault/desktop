@@ -43,17 +43,20 @@ export interface RepointChange {
   movedFrom?: string | undefined;
 }
 
+/** Which folder to look for after it went missing. */
+export interface FindRequest {
+  syncId: string;
+  vaultId: string;
+  lastPath: string;
+}
+
 /** The injected side effects of the folder identity checks. */
 export interface FolderIdentityIo {
   readMarker(folder: string): MarkerRead;
   markerIdentity?(folder: string): string | null;
   writeMarker(folder: string, ids: MarkerIds): void;
   repoint(entry: FolderEntry, change: RepointChange): void;
-  find(query: {
-    syncId: string;
-    vaultId: string;
-    lastPath: string;
-  }): FindResult | Promise<FindResult>;
+  find(query: FindRequest): FindResult | Promise<FindResult>;
   classify(folder: string, vaultId: unknown): Placement | null | undefined;
 }
 

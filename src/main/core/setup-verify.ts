@@ -58,6 +58,13 @@ export interface VerifyResult {
   origin: string | null | undefined;
 }
 
+/** The network calls verifySetup makes; tests hand in their own probes. */
+interface VerifyProbes {
+  httpJson: HttpJson;
+  probeSftp?: typeof defaultSftpProbe;
+  probeSyncCapability?: typeof defaultSyncProbe;
+}
+
 const API_GREEN = new Set(['ok', 'degraded']);
 // The SFTP outcomes that mean "nothing answered as SFTP here" — set aside on a server without sync.
 const SFTP_ABSENT = new Set(['empty', 'malformed', 'unreachable', 'not-ssh', 'ssh-unsupported']);
@@ -119,15 +126,7 @@ function failedVerify(): VerifyResult {
  */
 async function verifySetup(
   fields: { input?: unknown; sftp?: unknown } | null | undefined,
-  {
-    httpJson,
-    probeSftp = defaultSftpProbe,
-    probeSyncCapability = defaultSyncProbe,
-  }: {
-    httpJson: HttpJson;
-    probeSftp?: typeof defaultSftpProbe;
-    probeSyncCapability?: typeof defaultSyncProbe;
-  },
+  { httpJson, probeSftp = defaultSftpProbe, probeSyncCapability = defaultSyncProbe }: VerifyProbes,
 ): Promise<VerifyResult> {
   const input = fields && typeof fields.input === 'string' ? fields.input : '';
   const sftpText = fields && typeof fields.sftp === 'string' ? fields.sftp : '';

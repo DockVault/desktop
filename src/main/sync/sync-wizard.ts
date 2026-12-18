@@ -112,10 +112,7 @@ export interface SyncWizardIo {
     vaultHasPassword(vaultId: string): boolean;
   };
   pickFolderNative(): Promise<string | null>;
-  consentNotes(info: {
-    vaultId: string;
-    folder: string;
-  }): { priorFolder?: string | null; outsideProfile?: boolean } | null;
+  consentNotes(info: { vaultId: string; folder: string }): ConsentNotes | null;
   cloudServiceName(folder: string): string;
   copy: {
     refuse(reason: string): string;
@@ -125,6 +122,11 @@ export interface SyncWizardIo {
   };
   afterSave(entry: SyncConfigEntry): void;
   onIdentityChanged(): void;
+}
+
+interface ConsentNotes {
+  priorFolder?: string | null;
+  outsideProfile?: boolean;
 }
 
 type ComputerSetup = { ok: true } | { ok: false; outcome: Omit<SetupOutcome, 'via'> };

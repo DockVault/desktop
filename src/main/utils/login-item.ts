@@ -18,18 +18,21 @@
 import path from 'node:path';
 import { LOGIN_ITEM_NAME } from '../core/app-identity';
 
+/** What the app is told to register as a login item. */
+export interface LoginItemSettings {
+  openAtLogin: boolean;
+  enabled: boolean;
+  name: string;
+  path: string;
+}
+
 /** The slice of Electron's `app` the login item uses. */
 export interface LoginItemApp {
   getLoginItemSettings(options: { path: string }): {
     openAtLogin?: boolean;
     launchItems?: Array<{ name?: string; enabled?: boolean } | null | undefined>;
   };
-  setLoginItemSettings(settings: {
-    openAtLogin: boolean;
-    enabled: boolean;
-    name: string;
-    path: string;
-  }): void;
+  setLoginItemSettings(settings: LoginItemSettings): void;
 }
 
 /** The slice of `node:fs` the login item and its choice store use. */
@@ -197,11 +200,27 @@ const CHOICE_FILE = 'login-item.json';
 
 export type StoredChoice = boolean | null | 'unreadable';
 
-function createLoginChoiceStore({ fs, dir }: { fs: LoginItemFs; dir: string }): {
+/** The person's stored start-at-login choice, in a file. */
+export interface LoginChoiceStore {
   read(): StoredChoice;
   write(startAtLogin: boolean): void;
   file: string;
-} {
+}
+
+interface LaunchInput {
+  storedChoice: StoredChoice | undefined;
+  isPackaged: boolean;
+  isPortable?: boolean;
+}
+
+/** What to do about the login item at launch. */
+export interface LaunchDecision {
+  register: boolean;
+  notify: boolean;
+  store: boolean | null;
+}
+
+function createLoginChoiceStore({ fs, dir }: { fs: LoginItemFs; dir: string }): LoginChoiceStore {
   const file = path.join(dir, CHOICE_FILE);
   // null = no choice was ever stored; 'unreadable' = a file exists but cannot be trusted (truncated,
   // malformed, unreadable). Unreadable is NOT absent: the app then writes nothing unasked.
@@ -238,11 +257,7 @@ function decideOnLaunch({
   storedChoice,
   isPackaged,
   isPortable = false,
-}: {
-  storedChoice: StoredChoice | undefined;
-  isPackaged: boolean;
-  isPortable?: boolean;
-}): { register: boolean; notify: boolean; store: boolean | null } {
+}: LaunchInput): LaunchDecision {
   if (!isPackaged) return { register: false, notify: false, store: null };
   // A PORTABLE run never registers and never announces itself, and this is not a nicety.
   // Registration is keyed on the application id, which is the same string for every copy of

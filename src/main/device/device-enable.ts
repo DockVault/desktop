@@ -40,6 +40,13 @@ export type RegistrationResult =
   | { ok: true; action: 'already' | 'switched' | 'registered' }
   | { ok: false; outcome: SetupOutcome };
 
+/** One vault handed to the grant step, with what the consent dialog needs to know about it. */
+export interface GrantRequest {
+  vaultId: string;
+  vaultName: string | undefined;
+  hasPassword: boolean;
+}
+
 /** The injected side effects of device set-up. */
 export interface DeviceSetupIo {
   probe(): Promise<{ reason?: string }>;
@@ -48,11 +55,9 @@ export interface DeviceSetupIo {
   promptLabel(): Promise<string | null>;
   forget(): Promise<unknown>;
   register(label: string): Promise<{ ok?: boolean; reason?: string } | null | undefined>;
-  grantVault(v: {
-    vaultId: string;
-    vaultName: string | undefined;
-    hasPassword: boolean;
-  }): Promise<
+  grantVault(
+    v: GrantRequest,
+  ): Promise<
     | { granted?: boolean; recordFailed?: boolean; deferred?: boolean; reason?: string }
     | null
     | undefined

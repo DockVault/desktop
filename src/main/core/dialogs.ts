@@ -24,18 +24,21 @@ export function showOpenDialog(options: OpenDialogOptions) {
     : dialog.showOpenDialog(options);
 }
 
-export function infoBox(title: string, detail: string): Promise<void> {
+export async function infoBox(title: string, detail: string): Promise<void> {
   try {
-    return showMessageBox({
-      type: 'info',
-      title,
-      noLink: true,
-      message: title,
-      detail,
-      buttons: ['OK'],
-    })
-      .then(() => undefined)
-      .catch(() => undefined);
+    try {
+      await showMessageBox({
+        type: 'info',
+        title,
+        noLink: true,
+        message: title,
+        detail,
+        buttons: ['OK'],
+      });
+      return undefined;
+    } catch {
+      return undefined;
+    }
   } catch {
     return Promise.resolve();
   }

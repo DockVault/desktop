@@ -42,6 +42,14 @@ export interface FolderMark {
   markerId?: string | null;
 }
 
+/** What the person is asked to consent to before a folder starts syncing. */
+export interface ConsentRequest {
+  vaultId: string;
+  vaultName: string;
+  folder: string;
+  nonEmpty: boolean;
+}
+
 /** Every side effect of the enable flow. The members marked optional turn their step off when absent. */
 export interface EnableFlowIo {
   listVaults(): Promise<VaultChoice[]>;
@@ -56,12 +64,7 @@ export interface EnableFlowIo {
   ): Promise<'make-private' | 'choose-different' | 'cancel'>;
   makePrivate?: ((folder: string) => Promise<{ ok: boolean; reason?: string }>) | undefined;
   isNonEmptyDir?: ((folder: string) => boolean) | undefined;
-  confirmConsent(info: {
-    vaultId: string;
-    vaultName: string;
-    folder: string;
-    nonEmpty: boolean;
-  }): Promise<boolean | 'choose-different'>;
+  confirmConsent(info: ConsentRequest): Promise<boolean | 'choose-different'>;
   readMarker?: ((folder: string) => PickedMarker) | undefined;
   knownFolderFor?: ((vaultId: string) => string | null) | undefined;
   vaultNameFor?: ((vaultId: string) => string | null) | undefined;

@@ -23,7 +23,7 @@
  */
 
 import { deviceRequest, UNKNOWN_REFUSAL } from './device-http';
-import type { FetchFn } from './device-http';
+import type { FetchFn, ServerTarget } from './device-http';
 
 /** What a mint gives the sync engine: a short-lived SFTP login. */
 export interface SftpBundle {
@@ -33,6 +33,12 @@ export interface SftpBundle {
   password: string;
   hostKeys: string;
   expiresAt: string | null;
+}
+
+interface MintArgs extends ServerTarget {
+  deviceSecret?: unknown;
+  vaultId?: unknown;
+  validityMinutes?: unknown;
 }
 
 // The credential validity the device path asks for, in minutes. The server only ever SHORTENS to this
@@ -94,17 +100,7 @@ function bundleFromMintResponse(response: unknown, apiHost: string | undefined):
  * @param {(url:string, init:object)=>Promise<{ok:boolean,status:number,json:()=>Promise<any>}>} [fetchFn]
  */
 async function mintDeviceSftpAccess(
-  {
-    serverOrigin,
-    deviceSecret,
-    vaultId,
-    validityMinutes,
-  }: {
-    serverOrigin?: string | null;
-    deviceSecret?: unknown;
-    vaultId?: unknown;
-    validityMinutes?: unknown;
-  } = {},
+  { serverOrigin, deviceSecret, vaultId, validityMinutes }: MintArgs = {},
   fetchFn: FetchFn,
 ): Promise<SftpBundle> {
   if (typeof vaultId !== 'string' || !vaultId) throw refused(UNKNOWN_REFUSAL);

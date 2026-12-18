@@ -42,6 +42,13 @@ export interface PickVerdict {
   otherVaultId: string | null;
 }
 
+interface PickInput {
+  marker: PickedMarker | null | undefined;
+  vaultId: string;
+  folder: string;
+  knownFolder?: string | null | undefined;
+}
+
 export interface PickMessage {
   title: string;
   detail: string;
@@ -68,17 +75,7 @@ function samePath(a: unknown, b: unknown, caseInsensitive = process.platform ===
  * @returns {{kind: 'fresh'|'resume'|'moved'|'other-vault'|'unreadable', resetsBaseline: boolean,
  *            keepsSyncId: boolean, takesOverMarker: boolean, otherVaultId: string|null}}
  */
-function classifyPick({
-  marker,
-  vaultId,
-  folder,
-  knownFolder = null,
-}: {
-  marker: PickedMarker | null | undefined;
-  vaultId: string;
-  folder: string;
-  knownFolder?: string | null | undefined;
-}): PickVerdict {
+function classifyPick({ marker, vaultId, folder, knownFolder = null }: PickInput): PickVerdict {
   const m: PickedMarker = marker && typeof marker === 'object' ? marker : { kind: 'absent' };
   const want = String(vaultId || '').toLowerCase();
   const has = typeof m.vaultId === 'string' ? m.vaultId.toLowerCase() : null;

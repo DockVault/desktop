@@ -43,6 +43,13 @@ export interface GrantRecord {
   hasEntry: boolean;
 }
 
+interface MintPathInput {
+  secretStatus: string | undefined;
+  grants?: GrantList | null | undefined;
+  record?: GrantRecord | null | undefined;
+  vaultId: string;
+}
+
 export type MintDecision =
   | { ok: true; via: 'account' }
   | { ok: true; via: 'device'; grant: MyGrant }
@@ -89,17 +96,7 @@ function deviceRemotePath(vaultId: unknown): string {
  * (consulted only when the secret is 'ok'); `record` is the local grant record read
  * ({ status, hasEntry }). Returns { ok:true, via:'device'|'account', grant? } or { ok:false, reason }.
  */
-function decideMintPath({
-  secretStatus,
-  grants,
-  record,
-  vaultId,
-}: {
-  secretStatus: string | undefined;
-  grants?: GrantList | null | undefined;
-  record?: GrantRecord | null | undefined;
-  vaultId: string;
-}): MintDecision {
+function decideMintPath({ secretStatus, grants, record, vaultId }: MintPathInput): MintDecision {
   if (secretStatus === 'unreadable') return { ok: false, reason: 'device-secret-unreadable' };
   // A rotation cut off mid-flight, not yet reconciled against the account's device list: the held secret is
   // withheld (it MAY be retired), but this is a calm "being re-checked" — never the terminal retired 'stale'
