@@ -24,7 +24,12 @@ import type { ManageViewIo } from './manage-view';
 import { createStatusView } from './status-view';
 import { deviceRemotePath } from '../sync/mint-path';
 import type { ManageRequest, ManageResult } from '../../preload/types';
-import { APP_ICON, UI_PARTITION, PRELOAD, STATUS_PAGE, MANAGE_PAGE } from '../core/shell-constants';
+import {
+  APP_ICON,
+  SECURE_WEB_PREFERENCES,
+  STATUS_PAGE,
+  MANAGE_PAGE,
+} from '../core/shell-constants';
 import { storedConfig, resolveAccountToken, mainHttpJson } from '../core/main-io';
 import { refreshSessionBeforeOpening } from '../core/main-window';
 import { forgetVaultHistory, relocateFolder } from '../folder/synced-folder';
@@ -185,17 +190,7 @@ export async function openStatusView(): Promise<void> {
       icon: APP_ICON,
       backgroundColor: '#0a0f18',
       autoHideMenuBar: true,
-      webPreferences: {
-        partition: UI_PARTITION,
-        preload: PRELOAD,
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-        nodeIntegrationInWorker: false,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        spellcheck: false,
-      },
+      webPreferences: SECURE_WEB_PREFERENCES,
     });
     appState.statusWindow = win;
     win.setMenuBarVisibility(false);
@@ -239,17 +234,7 @@ export async function openManageView(): Promise<void> {
       icon: APP_ICON,
       backgroundColor: '#0a0f18',
       autoHideMenuBar: true,
-      webPreferences: {
-        partition: UI_PARTITION,
-        preload: PRELOAD,
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-        nodeIntegrationInWorker: false,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        spellcheck: false,
-      },
+      webPreferences: SECURE_WEB_PREFERENCES,
     });
     appState.manageWindow = win;
     manageInstance = createManageView(buildManageIo());

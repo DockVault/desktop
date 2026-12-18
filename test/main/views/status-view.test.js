@@ -326,13 +326,21 @@ test('the status window is opened with the same hardening every other first-part
     main.indexOf('async function openManageView()'),
   );
   assert.ok(open.length > 0, 'the opener exists');
+  assert.match(
+    open,
+    /webPreferences: SECURE_WEB_PREFERENCES,/,
+    'status window uses the shared web preferences',
+  );
+  const start = main.indexOf('export const SECURE_WEB_PREFERENCES');
+  const prefs = main.slice(start, main.indexOf('};', start));
+  assert.ok(start >= 0, 'the shared web preferences exist');
   for (const must of [
     /contextIsolation: true/,
     /sandbox: true/,
     /nodeIntegration: false/,
     /webSecurity: true/,
   ]) {
-    assert.match(open, must, `status window sets ${must}`);
+    assert.match(prefs, must, `the shared web preferences set ${must}`);
   }
   assert.match(
     open,

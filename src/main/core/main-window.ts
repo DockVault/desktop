@@ -13,7 +13,7 @@ import type { LockEvent } from '../security/lock-state';
 import { readState, writeState } from './shell-state';
 import { appState } from './app-state';
 import type { SessionBundle } from './app-state';
-import { APP_ICON, UI_PARTITION, PRELOAD, SMOKE, SETUP_PAGE, FAIL_PAGE } from './shell-constants';
+import { APP_ICON, SECURE_WEB_PREFERENCES, SMOKE, SETUP_PAGE, FAIL_PAGE } from './shell-constants';
 import { status } from './app-state';
 import type { RendererProbe } from './app-state';
 import { messageOf } from './dialogs';
@@ -130,17 +130,7 @@ export async function showOrCreateWindow(): Promise<BrowserWindow> {
     show: false,
     icon: APP_ICON, // taskbar + minimized (+ title-bar on Windows/Linux) show the DockVault icon
     backgroundColor: '#0a0f18',
-    webPreferences: {
-      partition: UI_PARTITION,
-      preload: PRELOAD,
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      nodeIntegrationInWorker: false,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      spellcheck: false,
-    },
+    webPreferences: SECURE_WEB_PREFERENCES,
   });
   appState.mainWindow = win;
 

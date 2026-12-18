@@ -3,7 +3,7 @@
     "outDir": "./built",
 
     // Gradual JS → TS migration
-    "allowJs": true,
+    "allowJs": false,
     "checkJs": false,
 
     // Modern Node / Electron support

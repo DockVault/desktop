@@ -1,8 +1,10 @@
 /*
- * Where the main process finds its files and pages, and the flags a test run sets.
+ * Where the main process finds its files and pages, the web preferences its windows share, and the flags a
+ * test run sets.
  */
 
 import path from 'node:path';
+import type { WebPreferences } from 'electron';
 
 export const STATIC_ROOT = path.resolve(__dirname, '..', '..', '..', 'vendor', 'vault', 'static');
 export const PRELOAD = path.join(__dirname, '..', '..', 'preload', 'index.js');
@@ -29,3 +31,16 @@ export const TRAY_SELFTEST = process.env.DOCKVAULT_TRAY_SELFTEST === '1';
 // rest on disk), yet it survives window destroy -> recreate on close-to-tray, resetting only on a
 // full quit/relaunch. Durable session persistence is handled separately by the encrypted store.
 export const UI_PARTITION = 'dockvault-ui';
+// The web preferences every first-party window opens with: the shared UI partition and preload, an isolated
+// sandboxed renderer without Node, and no insecure content.
+export const SECURE_WEB_PREFERENCES: WebPreferences = {
+  partition: UI_PARTITION,
+  preload: PRELOAD,
+  contextIsolation: true,
+  sandbox: true,
+  nodeIntegration: false,
+  nodeIntegrationInWorker: false,
+  webSecurity: true,
+  allowRunningInsecureContent: false,
+  spellcheck: false,
+};

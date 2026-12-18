@@ -9,7 +9,7 @@ import { appState } from '../core/app-state';
 import * as folderMarker from '../folder/folder-marker';
 import { createTroubleshoot } from './troubleshoot';
 import { verifySetup } from '../core/setup-verify';
-import { APP_ICON, UI_PARTITION, PRELOAD, TROUBLESHOOT_PAGE } from '../core/shell-constants';
+import { APP_ICON, SECURE_WEB_PREFERENCES, TROUBLESHOOT_PAGE } from '../core/shell-constants';
 import { mainHttpJson, storedConfig } from '../core/main-io';
 import { showOrCreateWindow } from '../core/main-window';
 import { serverConfigState, changeServer } from '../network/server-switch';
@@ -53,17 +53,7 @@ export async function openTroubleshoot(): Promise<void> {
       icon: APP_ICON,
       backgroundColor: '#0a0f18',
       autoHideMenuBar: true,
-      webPreferences: {
-        partition: UI_PARTITION,
-        preload: PRELOAD,
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-        nodeIntegrationInWorker: false,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        spellcheck: false,
-      },
+      webPreferences: SECURE_WEB_PREFERENCES,
     });
     appState.troubleshootWindow = win;
     troubleshootInstance = createTroubleshoot({

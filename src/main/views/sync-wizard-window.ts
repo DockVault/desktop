@@ -20,7 +20,7 @@ import { probeSftp } from '../network/sftp-probe';
 import type { SftpProbeResult } from '../network/sftp-probe';
 import * as sftpEndpoint from '../network/sftp-endpoint';
 import * as hostName from '../core/host-name';
-import { APP_ICON, UI_PARTITION, PRELOAD, WIZARD_PAGE } from '../core/shell-constants';
+import { APP_ICON, SECURE_WEB_PREFERENCES, WIZARD_PAGE } from '../core/shell-constants';
 import { resolveAccountToken, mainHttpJson, storedConfig } from '../core/main-io';
 import { refreshSessionBeforeOpening } from '../core/main-window';
 import {
@@ -104,17 +104,7 @@ export async function openSyncWizard(): Promise<void> {
       icon: APP_ICON,
       backgroundColor: '#0a0f18',
       autoHideMenuBar: true,
-      webPreferences: {
-        partition: UI_PARTITION,
-        preload: PRELOAD,
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-        nodeIntegrationInWorker: false,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        spellcheck: false,
-      },
+      webPreferences: SECURE_WEB_PREFERENCES,
     });
     appState.wizardWindow = win;
     win.setMenuBarVisibility(false);
