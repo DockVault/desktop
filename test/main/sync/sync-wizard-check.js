@@ -133,7 +133,7 @@ app.whenReady().then(async () => {
 
   // A) happy path
   {
-    const r = await scenario('A_happy', { ioSpec: { facts: { deviceStatus: 'absent' }, folders: ['__ROOT__/Sync/Photos'] }, drive: async (win, ctx) => {
+    const r = await scenario('A_happy', { ioSpec: { facts: { deviceStatus: 'absent' }, folders: ['__ROOT__/Sync/Photos'] }, drive: async (win) => {
       // The picker's answer needs the scratch root: patch it in now that we know it.
       const s1 = await ev(win, waitNew(''));
       const okSetup = await ev(win, click('Set up this computer'));

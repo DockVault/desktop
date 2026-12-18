@@ -139,8 +139,7 @@ test('a launch that withholds the launcher\'s own corroboration is not a launch'
   const full = { [PORTABLE_ENV]: dir, [PORTABLE_FILE_ENV]: file, [PORTABLE_APP_ENV]: APP };
 
   for (const missing of [PORTABLE_FILE_ENV, PORTABLE_APP_ENV]) {
-    const env = { ...full };
-    delete env[missing];
+    const env = Object.fromEntries(Object.entries(full).filter(([k]) => k !== missing));
     const r = portableLaunch({ env, fs, execPath: runningExe, platform: 'win32', appName: APP });
     assert.equal(r.portable, false, `omitting ${missing} must not skip its check`);
     assert.equal(typeof r.why, 'string');

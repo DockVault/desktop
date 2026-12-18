@@ -101,7 +101,7 @@ const watchdog = setTimeout(async () => { row('watchdog', false, 'timed out'); a
 app.on('window-all-closed', () => {});
 async function api(pathname, init = {}) {
   const res = await httpJson(`${API}${pathname}`, init);
-  let body = null; try { body = await res.json(); } catch { body = null; }
+  let body; try { body = await res.json(); } catch { body = null; }
   return { ok: res.ok, status: res.status, body };
 }
 const auth = (token, extra = {}) => ({ Authorization: `Bearer ${token}`, ...extra });

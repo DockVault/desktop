@@ -460,9 +460,8 @@ test('a persistent auth-failed for a PASSWORD-PROTECTED vault latches needs-unlo
 });
 
 test('without a password (or no predicate), a persistent auth-failed still latches the plain sign-in outcome', async () => {
-  let runs = 0;
   const { sch, log } = harness({
-    runSync: async () => { runs += 1; return { ok: true, ran: true, result: 'auth-failed' }; },
+    runSync: async () => ({ ok: true, ran: true, result: 'auth-failed' }),
     vaultHasPassword: () => false,
   });
   sch.requestSync('a');

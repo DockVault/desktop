@@ -246,8 +246,8 @@ test('the device secret is NEVER logged (self-checked capture, in plaintext or b
   const origErr = process.stderr.write.bind(process.stderr);
   process.stdout.write = (chunk) => { seen.push(String(chunk)); return true; };
   process.stderr.write = (chunk) => { seen.push(String(chunk)); return true; };
-  let selfCheckCaught = false;
-  let pinnedOk = false;
+  let selfCheckCaught;
+  let pinnedOk;
   try {
     // Non-vacuity: prove the capture actually catches a logged secret BEFORE trusting the real sweep.
     console.log('planted', SECRET);

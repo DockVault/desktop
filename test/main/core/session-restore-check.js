@@ -29,7 +29,7 @@ app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
 const watchdog = setTimeout(() => { dump(); app.exit(3); }, 45000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch {} }
+function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
 
 async function seedInto(win) {
   await win.loadURL(`${APP_ORIGIN}${schemeMod.SEED_PATH}`);
@@ -72,7 +72,7 @@ app.whenReady().then(async () => {
   out.seededCarriesOver = seeded === BUNDLE.authToken;
   wb.destroy();
 
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }
   out.ok = out.captured.hasToken
     && (out.safeStorage.secure ? (out.persist.persisted && out.roundTrip) : !out.persist.persisted)
     && out.seededCarriesOver;

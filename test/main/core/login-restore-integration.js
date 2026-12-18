@@ -31,7 +31,7 @@ app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
 const watchdog = setTimeout(() => { dump(); app.exit(3); }, 45000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch {} }
+function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
 
 function makeWin(partition) {
   return new BrowserWindow({ show: false, webPreferences: { partition, contextIsolation: true, sandbox: true, nodeIntegration: false } });

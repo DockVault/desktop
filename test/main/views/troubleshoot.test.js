@@ -281,8 +281,8 @@ test('every leg kind has its own sentence in the house voice, and the leg states
 // ---------------------------------------------------------------------------------------------
 
 const FOLDERS = [
-  { vaultId: 'v1', name: 'Photos', folder: 'C:\Users\a\Photos' },
-  { vaultId: 'v2', name: 'Invoices', folder: 'C:\Users\a\Invoices' },
+  { vaultId: 'v1', name: 'Photos', folder: 'C:\\Users\\a\\Photos' },
+  { vaultId: 'v2', name: 'Invoices', folder: 'C:\\Users\\a\\Invoices' },
 ];
 function folderIo({ folders = FOLDERS, inspect = async () => ({ kind: 'ok' }) } = {}) {
   const asked = [];
@@ -300,8 +300,8 @@ test('it shows which folder each vault syncs, so a person can see what is expect
   const d = view.describe('folder-missing');
   assert.equal(d.canProbe, true);
   assert.deepEqual(d.facts.map((f) => [f.label, f.value]), [
-    ['Photos', 'C:\Users\a\Photos'],
-    ['Invoices', 'C:\Users\a\Invoices'],
+    ['Photos', 'C:\\Users\\a\\Photos'],
+    ['Invoices', 'C:\\Users\\a\\Invoices'],
   ]);
   for (const f of d.facts) assert.equal(f.mono, true, 'a path is shown as a path');
 });

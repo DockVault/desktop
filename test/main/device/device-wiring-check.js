@@ -67,11 +67,10 @@ const recFetch = async (url, init) => {
 };
 const since = () => calls.length;
 const callsSince = (n) => calls.slice(n);
-const presentedRetired = () => calls.filter((c) => retired.some((r) => r && c.bearer === r));
 
 async function api(pathname, init = {}) {
   const res = await httpJson(`${API}${pathname}`, init);
-  let body = null; try { body = await res.json(); } catch { body = null; }
+  let body; try { body = await res.json(); } catch { body = null; }
   return { ok: res.ok, status: res.status, body };
 }
 const auth = (t, extra = {}) => ({ Authorization: `Bearer ${t}`, ...extra });

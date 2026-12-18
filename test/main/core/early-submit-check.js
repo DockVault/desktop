@@ -37,7 +37,7 @@ app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
 const watchdog = setTimeout(() => { out.fatal = 'timeout'; dump(); app.exit(3); }, 60000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch {} }
+function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
 
 // A copy of the pinned tree in which the main scripts have not run: they are served empty.
 function withheldTree(dir) {
@@ -81,7 +81,7 @@ async function trySignIn(name, root) {
     return 'sent';
   })()`, true);
   await new Promise((r) => setTimeout(r, 2000));
-  let href = null;
+  let href;
   try { href = await win.webContents.executeJavaScript('location.href', true); } catch (e) { href = `unreadable: ${e.message}`; }
   win.destroy();
   const leaked = navigations.concat(href || '').some((u) => u.includes(PASSWORD));
@@ -94,7 +94,7 @@ app.whenReady().then(async () => {
     out.bundle = await trySignIn('bundle', withheldTree(path.join(tmp, 'bundle')));
     out.control = await trySignIn('control', controlTree(path.join(tmp, 'control')));
   } finally {
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best-effort */ }
   }
   out.bundleStayed = out.bundle.sent === 'sent' && out.bundle.navigations.length === 0 && out.bundle.href === `${APP_ORIGIN}/` && !out.bundle.leaked;
   out.controlShowsDefect = out.control.sent === 'sent' && out.control.leaked;

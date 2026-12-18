@@ -36,7 +36,7 @@ app.disableHardwareAcceleration();
 schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
 const watchdog = setTimeout(() => { dump(); app.exit(3); }, 30000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch {} }
+function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
 
 app.whenReady().then(async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dv-enable-check-'));
@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
     classifyCtx: () => ({ home, userData: dir, refuseRoots: syncConfig.platformRefuseRoots(process.platform, process.env), existingFolders: store.loadConfig(safeStorage, dir).map((e) => e.localFolder) }),
     confirmCloud: async () => true,
     confirmConsent: async () => true,
-    ensureFolder: (p) => { fs.mkdirSync(p, { recursive: true, mode: 0o700 }); try { fs.chmodSync(p, 0o700); } catch {} },
+    ensureFolder: (p) => { fs.mkdirSync(p, { recursive: true, mode: 0o700 }); try { fs.chmodSync(p, 0o700); } catch { /* best-effort */ } },
     onRefuse: async () => {},
     save: (entry) => { store.saveConfig(safeStorage, dir, syncConfig.upsertEntry(store.loadConfig(safeStorage, dir), entry)); },
   };
@@ -93,7 +93,7 @@ app.whenReady().then(async () => {
   out.noList = await win.webContents.executeJavaScript(`typeof window.dockvault?.sync?.list === 'undefined'`, true);
   win.destroy();
 
-  try { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); } catch { /* best-effort */ }
 
   out.ok = !!(r.enabled && out.remoteDerived && out.folderExists && out.wrappedMatchesStore && out.roundTrip
     && out.storeCredFree && out.permsOk && out.hasStatus && out.hasOnStatus && out.noSetup && out.noList

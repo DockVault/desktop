@@ -92,11 +92,11 @@ function rcloneConfig() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(pathname, init = {}) {
   const res = await httpJson(`${API}${pathname}`, init);
-  let body = null; try { body = await res.json(); } catch { body = null; }
+  let body; try { body = await res.json(); } catch { body = null; }
   return { ok: res.ok, status: res.status, body };
 }
 const auth = (token, extra = {}) => ({ Authorization: `Bearer ${token}`, ...extra });
-const jsonBody = (o) => ({ 'Content-Type': 'application/json' });
+const jsonBody = () => ({ 'Content-Type': 'application/json' });
 function psql(sql) {
   if (!DB_CONTAINER) return null;
   return execFileSync('docker', ['exec', DB_CONTAINER, 'psql', '-U', 'sftp_user', '-d', 'sftp_db', '-t', '-A', '-c', sql]).toString().trim();
@@ -305,7 +305,6 @@ app.whenReady().then(async () => {
   if (DB_CONTAINER) {
     const reg2 = await registerDevice({ serverOrigin: API, accountToken: JWT, label: 'Proof laptop two', dir, safeStorage }, { fetchFn: httpJson });
     const g3 = reg2.ok ? await deviceGrant.grantAndRecord({ serverOrigin: API, accountToken: JWT, deviceId: reg2.deviceId, vaultId: VID, vaultType: 'standard', vaultName: VAULT_NAME, vaultPassword: rot.ok ? VPW2 : VPW, dir, safeStorage }, { fetchFn: httpJson }) : { ok: false };
-    let suspended = null;
     if (reg2.ok && g3.ok) {
       const cur = deviceSecretStore.readDeviceSecret(safeStorage, dir, API);
       const oldSecret = cur.secret; cur.secret = null;
@@ -317,7 +316,7 @@ app.whenReady().then(async () => {
         deviceSecretStore.storeDeviceSecret(safeStorage, dir, { deviceId: reg2.deviceId, secret: newSecret, epoch: (cur.epoch || 1) + 1, serverOrigin: API });
         psql(`update devices set prev_secret_retired_at = now() - interval '10 minutes' where id='${reg2.deviceId}';`);
         const replay = await api('/device/grants', { headers: auth(oldSecret) }); // a retired secret, past its grace
-        suspended = psql(`select suspended from devices where id='${reg2.deviceId}';`);
+        const suspended = psql(`select suspended from devices where id='${reg2.deviceId}';`);
         const ms = await rawMint();
         row('suspend-stops-sync', replay.status === 401 && /t/.test(String(suspended)) && ms === 'device-suspended', { replay: replay.status, suspended, mint: ms });
         const elS = await mintPath.begin(VID);

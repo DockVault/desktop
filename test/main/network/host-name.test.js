@@ -212,7 +212,8 @@ test('a setting saved in the ASCII form by an earlier version keeps working: rea
     assert.deepEqual([bundle.host, bundle.port], [GREEK_ASCII, 2322]);
     const conf = formatSftpRemote('dv', { host: bundle.host, port: bundle.port, user: 'u', obscuredPass: 'x', hostKeys: bundle.hostKeys });
     assert.match(conf, new RegExp(`^host = ${GREEK_ASCII}$`, 'm'));
-    assert.doesNotMatch(conf, /[^\x00-\x7f]/, 'nothing but ASCII reaches the rclone configuration');
+    // eslint-disable-next-line no-control-regex -- anything outside ASCII is what this looks for
+  assert.doesNotMatch(conf, /[^\x00-\x7f]/, 'nothing but ASCII reaches the rclone configuration');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

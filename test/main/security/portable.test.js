@@ -201,7 +201,7 @@ test('applying it sets the path, makes the folder, and reports a refusal instead
   const roaming = mk('dv-roaming-');
   let set = null;
   const app = { setPath: (k, v) => { assert.equal(k, 'userData'); set = v; }, getPath: () => { throw new Error('must not be asked'); } };
-  const r = applyDataDir(app, { env: real.env, fs, localAppData: mk('dv-local-'), appName: 'dockvault-desktop', roamingDir: roaming, platform: 'win32', appName: 'dockvault-desktop', execPath: real.execPath });
+  const r = applyDataDir(app, { env: real.env, fs, localAppData: mk('dv-local-'), appName: 'dockvault-desktop', roamingDir: roaming, platform: 'win32', execPath: real.execPath });
   assert.equal(r.applied, true);
   assert.equal(set, path.join(real.exeDir, besideDirName(real.env[PORTABLE_FILE_ENV])));
   assert.ok(fs.existsSync(set));
@@ -215,7 +215,7 @@ test('applying it sets the path, makes the folder, and reports a refusal instead
   assert.equal(ordinary.portable, false);
   // A setPath that throws is reported, not raised, so the caller can refuse to start.
   const bad = applyDataDir({ setPath: () => { throw new Error('no'); }, getPath: () => '' },
-    { env: real.env, fs, localAppData: mk('dv-local-'), appName: 'dockvault-desktop', roamingDir: roaming, platform: 'win32', appName: 'dockvault-desktop', execPath: real.execPath });
+    { env: real.env, fs, localAppData: mk('dv-local-'), appName: 'dockvault-desktop', roamingDir: roaming, platform: 'win32', execPath: real.execPath });
   assert.equal(bad.applied, false);
   assert.equal(bad.portable, true);
 });

@@ -223,7 +223,7 @@ test('NEVER-LOGGED (sweep): no register path writes the secret or account token 
   const se = process.stderr.write.bind(process.stderr);
   process.stdout.write = (c) => { seen.push(String(c)); return true; };
   process.stderr.write = (c) => { seen.push(String(c)); return true; };
-  let selfCheck = false;
+  let selfCheck;
   try {
     console.log('planted', SECRET); // non-vacuity: prove the capture catches a logged secret
     selfCheck = seen.some((l) => l.includes(SECRET));

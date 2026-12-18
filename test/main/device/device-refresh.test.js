@@ -220,7 +220,7 @@ test('after a restart, a stale mark still stops every presentation: a fresh sele
   assert.strictEqual(realStore.markDeviceSecretStale(dir), true);
   // "restart": brand-new objects over the same directory, no in-memory state
   const requests = [];
-  const fetchFn = async (url, init) => { requests.push(url); return { ok: true, status: 200, json: async () => ({ grants: [] }) }; };
+  const fetchFn = async (url) => { requests.push(url); return { ok: true, status: 200, json: async () => ({ grants: [] }) }; };
   const selector = new MintPathSelector({
     readSecret: () => { const r = realStore.readDeviceSecret(safe, dir, A); r.secret = null; return { status: r.status }; },
     listGrants: async () => { const r = realStore.readDeviceSecret(safe, dir, A); if (r.status !== 'ok') throw Object.assign(new Error('no identity'), { reason: 'device-secret-stale' }); return { ok: true, grants: [] }; },

@@ -483,7 +483,7 @@ test('the shell asks only WHEN a vault was unlocked, never for the password, and
   // particular way of returning a password is absent, is what actually holds the line here.
   assert.match(body, /return typeof ts === 'number'/, 'it answers with a number');
   //  excludes vaultPasswordTimestamp, which it does legitimately return: the moment, never the secret.
-  assert.doesNotMatch(body, /return[^;]*vaultPassword/, 'and the password itself never leaves the page');
+  assert.doesNotMatch(body, /return[^;]*\bvaultPassword\b/, 'and the password itself never leaves the page');
   assert.match(body, /JSON\.stringify\(vaultId\)/, 'the vault id is bound into the page, not spliced as text');
 
   const clearAt = src.indexOf('async function clearWaitsAnsweredByAnUnlock(');

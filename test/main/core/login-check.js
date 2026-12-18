@@ -31,7 +31,7 @@ schemeMod.registerPrivileged();
 app.on('window-all-closed', () => {});
 
 const watchdog = setTimeout(() => { dump(); app.exit(3); }, 45000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch {} }
+function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
 
 app.whenReady().then(async () => {
   schemeMod.installHandler(STATIC_ROOT, buildCsp(), () => serverConfig.readServerOrigin(app.getPath('userData')));

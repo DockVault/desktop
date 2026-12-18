@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { readStamp, stampLine, stampNote, stampMetadata, aboutDialog, SHORT } = require('../../../built/main/core/build-stamp');
+const { readStamp, stampLine, stampNote, aboutDialog, SHORT } = require('../../../built/main/core/build-stamp');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const FULL = '3d6bcc8f0e1d2c3b4a5968778695a4b3c2d1e0f9';
@@ -147,12 +147,16 @@ test('the About box holds up when it is told nothing about the machine', () => {
 // The stamp only works if the side that WRITES it and the side that READS it name the same fields.
 // These two assert that agreement across the three files it spans, so renaming one of them breaks a
 // test rather than quietly shipping installers that all say "not stamped" again.
+// process.env and require.cache are Node's own objects; deleting a key is how an entry is removed from them.
+// eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+const unset = (obj, key) => { delete obj[key]; };
+
 test('the build configuration bakes the stamp in, from the environment, with the shapes checked', () => {
   const builderPath = path.join(root, 'electron-builder.ts');
   const load = (env) => {
-    for (const k of ['DOCKVAULT_BUILD_COMMIT', 'DOCKVAULT_BUILD_DATE']) delete process.env[k];
+    for (const k of ['DOCKVAULT_BUILD_COMMIT', 'DOCKVAULT_BUILD_DATE']) unset(process.env, k);
     Object.assign(process.env, env);
-    delete require.cache[require.resolve(builderPath)];
+    unset(require.cache, require.resolve(builderPath));
     return require(builderPath).extraMetadata;
   };
   const saved = { DOCKVAULT_BUILD_COMMIT: process.env.DOCKVAULT_BUILD_COMMIT, DOCKVAULT_BUILD_DATE: process.env.DOCKVAULT_BUILD_DATE };
@@ -175,8 +179,8 @@ test('the build configuration bakes the stamp in, from the environment, with the
     // checked against it later.
     assert.equal(load({ DOCKVAULT_BUILD_COMMIT: FULL }).buildCommit.length, 40);
   } finally {
-    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    delete require.cache[require.resolve(builderPath)];
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) unset(process.env, k); else process.env[k] = v; }
+    unset(require.cache, require.resolve(builderPath));
   }
 });
 

@@ -345,7 +345,7 @@ test('a refused or malformed address never reaches the network', async () => {
 
 test('a REMOTE address whose health check redirects onto a loopback http origin is refused as redirected; a typed loopback address may still land on loopback http', async () => {
   const { probeServer } = require('../../../built/main/network/server-probe');
-  const landing = async (url) => ({ ok: true, status: 200, url: 'http://127.0.0.1:8080/health', json: async () => ({ status: 'healthy' }) });
+  const landing = async () => ({ ok: true, status: 200, url: 'http://127.0.0.1:8080/health', json: async () => ({ status: 'healthy' }) });
   const remote = await probeServer('https://front.example.com', { httpJson: landing });
   assert.deepEqual(remote, { kind: 'redirected', origin: 'https://front.example.com', host: 'front.example.com' });
   const local = await probeServer('http://localhost:9000', { httpJson: landing });

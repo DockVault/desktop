@@ -85,7 +85,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function api(pathname, init = {}) {
   const res = await httpJson(`${API}${pathname}`, init);
-  let body = null; try { body = await res.json(); } catch { body = null; }
+  let body; try { body = await res.json(); } catch { body = null; }
   return { ok: res.ok, status: res.status, body };
 }
 const auth = (token, extra = {}) => ({ Authorization: `Bearer ${token}`, ...extra });
@@ -98,7 +98,7 @@ const js = (win, code) => win.webContents.executeJavaScript(code, true);
 async function waitFor(win, code, ms, what) {
   const end = Date.now() + ms;
   for (;;) {
-    let v = null;
+    let v;
     try { v = await js(win, code); } catch { v = null; }
     if (v) return v;
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);

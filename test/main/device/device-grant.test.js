@@ -108,7 +108,7 @@ test('NEVER-LOGGED: no grant path writes the vault password or account token to 
   const se = process.stderr.write.bind(process.stderr);
   process.stdout.write = (c) => { seen.push(String(c)); return true; };
   process.stderr.write = (c) => { seen.push(String(c)); return true; };
-  let selfCheck = false;
+  let selfCheck;
   try {
     console.log('planted', PASSWORD);
     selfCheck = seen.some((l) => l.includes(PASSWORD));

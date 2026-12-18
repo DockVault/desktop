@@ -265,8 +265,8 @@ test('it is reachable from the app itself, not only from the tray', () => {
 test('a folder that is watched, and one that is not, are told apart', () => {
   const { io: i } = io({
     configured: () => [
-      { vaultId: V1, vaultName: 'Photos', localFolder: 'C:\p', enabled: true },
-      { vaultId: V2, vaultName: 'Invoices', localFolder: 'C:\i', enabled: true },
+      { vaultId: V1, vaultName: 'Photos', localFolder: 'C:\\p', enabled: true },
+      { vaultId: V2, vaultName: 'Invoices', localFolder: 'C:\\i', enabled: true },
     ],
     liveStatus: () => ({ state: 'up-to-date', label: 'Up to date', vaults: [] }),
   });
@@ -292,7 +292,7 @@ test('with no watcher running at all, no row claims to be degraded', () => {
 
 test('a vault with sync switched off is not reported as unwatched', () => {
   const { io: i } = io({
-    configured: () => [{ vaultId: V1, vaultName: 'Photos', localFolder: 'C:\p', enabled: false }],
+    configured: () => [{ vaultId: V1, vaultName: 'Photos', localFolder: 'C:\\p', enabled: false }],
     liveStatus: () => ({ state: 'off', label: 'Off', vaults: [] }),
   });
   i.watchedLive = () => [];
@@ -303,7 +303,7 @@ test('a vault with sync switched off is not reported as unwatched', () => {
 test('the id is matched however it is cased, so a watched folder is never reported as unwatched', () => {
   const MIXED = 'aabbccdd-eeff-4a1b-9c2d-3e4f5a6b7c8d';
   const { io: i } = io({
-    configured: () => [{ vaultId: MIXED.toUpperCase(), vaultName: 'Photos', localFolder: 'C:\p', enabled: true }],
+    configured: () => [{ vaultId: MIXED.toUpperCase(), vaultName: 'Photos', localFolder: 'C:\\p', enabled: true }],
     liveStatus: () => ({ state: 'up-to-date', label: 'Up to date', vaults: [] }),
   });
   // The two sides are spelled DIFFERENTLY on purpose. An earlier version had the config upper-cased and the

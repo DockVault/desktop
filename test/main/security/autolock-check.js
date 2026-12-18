@@ -17,7 +17,7 @@ const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'autolock-check.
 const out = {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const watchdog = setTimeout(() => { dump(); app.exit(3); }, 15000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch {} }
+function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
 
 app.whenReady().then(async () => {
   const { AutoLock } = require('../../../built/main/security/auto-lock');

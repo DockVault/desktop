@@ -19,7 +19,7 @@ const { execFileSync } = require('node:child_process');
 const RESULT = path.join(__dirname, '..', '..', '..', '.local', 'daemon-check.json');
 const out = {};
 const watchdog = setTimeout(() => { dump(); app.exit(3); }, 30000);
-function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch {} }
+function dump() { try { fs.mkdirSync(path.dirname(RESULT), { recursive: true }); fs.writeFileSync(RESULT, JSON.stringify(out, null, 2)); } catch { /* best-effort */ } }
 
 // Resolve a real rclone binary + its pin so the daemon can verify it (mirrors the bundled-binary config).
 function rcloneConfig() {
@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
 
   out.ok = !!(out.ready && out.ready.type === 'ready' && out.ready.encrypted === true
     && out.pong === true && out.zkLockAck === true && syncOk && credOk && out.dbExists && out.dbEncrypted && dbkExists);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }
   clearTimeout(watchdog);
   dump();
   app.quit();
