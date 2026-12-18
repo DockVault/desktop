@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { MAIN_FILES } = require('../main-source');
 
 const main = path.resolve(__dirname, '..', '..', '..', 'built', 'main');
 const read = (f) => fs.readFileSync(path.join(main, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
@@ -27,9 +28,8 @@ test('the request helper is built on Electron net and contains no Node http(s) c
 });
 
 test('main binds the helper to Electron net once and passes it everywhere', () => {
-  const src = read('index.js');
-  assert.match(src, /createHttpJson\)\(electron_1\.net\)/);
-  assert.doesNotMatch(src, /\.httpJson\b/);
+  assert.match(read(path.join('core', 'main-io.js')), /createHttpJson\)\(electron_1\.net\)/);
+  for (const f of MAIN_FILES) assert.doesNotMatch(read(f.replace(/\.ts$/, '.js')), /\.httpJson\b/, f);
 });
 
 test('no main-process module reaches for Node http(s) on its own', () => {

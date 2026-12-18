@@ -23,6 +23,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { portableLaunch, chooseDataDir, applyDataDir, insideOrSame, canonical, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV, DATA_DIR_NAME, besideDirName, fallbackDirName } = require('../../../built/main/core/portable');
+const { mainSource } = require('../main-source');
 
 // Real directories, because the module deliberately asks the filesystem what a path is, and a test
 // over invented strings could not tell a working canonicaliser from a broken one.
@@ -237,15 +238,16 @@ test('a portable run does not register itself to start at login, or claim to be 
   }
   // An INSTALLED first run still does register, or this would have broken what it guards.
   assert.deepEqual(decideOnLaunch({ storedChoice: null, isPackaged: true }), { register: true, notify: true, store: true });
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
-  assert.match(main, /decideOnLaunch\(\{[^}]*isPortable: portableRun\.portable/);
+  const main = mainSource();
+  assert.match(main, /decideOnLaunch\(\{[^}]*isPortable: appState\.isPortable/);
+  assert.match(main, /appState\.isPortable = portableRun\.portable;/);
 });
 
 // ---------------------------------------------------------------------------------------------
 // Wiring, and the build
 
 test('the app points itself at that folder before anything can read the old one', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+  const main = mainSource();
   const apply = main.indexOf('portable.applyDataDir(');
   const lock = main.indexOf('requestSingleInstanceLock');
   assert.ok(apply > 0 && lock > 0);

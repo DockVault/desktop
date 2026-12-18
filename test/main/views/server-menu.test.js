@@ -5,10 +5,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 
 const { serverMenuItems, changeServerConsent, stillListedNotice } = require('../../../built/main/views/tray-presentation');
+const { mainSource } = require('../main-source');
 
 test('a saved server silently overridden by the environment is named in the menu, and cannot be "changed" into a file the variable would ignore', () => {
   const items = serverMenuItems({ status: 'env', origin: 'https://env.example.com', envOrigin: 'https://env.example.com', fileOrigin: 'https://saved.example.com', envOverrides: true });
@@ -50,7 +49,7 @@ test('a switch that could not remove this computer from the old server says so a
 // The consent promises that the switch removes this computer from the old server. That step was once an empty
 // function, so this reads the app's own switch and checks the order it needs.
 test('switching servers removes this computer from the old server', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const main = mainSource().replace(/\r\n/g, '\n');
   const bodyOf = (name) => { const at = main.indexOf(`async function ${name}(`); assert.ok(at > 0, name); return main.slice(at, main.indexOf('\n}\n', at)); };
   const inOrder = (body, steps) => steps.reduce((from, step) => { const at = body.indexOf(step, from); assert.ok(at >= from, `in order: ${step}`); return at + step.length; }, 0);
   inOrder(bodyOf('changeServer'), ['await forgetServerRelationship(s.origin)', 'if (stillListedOn)', 'stillListedNotice(']);

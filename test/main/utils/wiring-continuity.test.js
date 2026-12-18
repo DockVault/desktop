@@ -32,13 +32,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { mainSource } = require('../main-source');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 // Line endings are normalised, because the block searches below look for a bare '\n' and these files are CRLF on Windows.
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n');
 
 const preload = read('src', 'preload', 'index.ts');
-const main = read('src', 'main', 'index.ts');
+const main = mainSource();
 
 const RENDERERS = ['manage.ts', 'sync-wizard.ts', 'troubleshoot.ts', 'status.ts', 'server-setup.ts'];
 

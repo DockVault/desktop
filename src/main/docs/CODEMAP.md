@@ -23,32 +23,29 @@
 
 ### Entry Point: `index.ts`
 
-The main entry point that wires together all modules. Key sections:
+`index.ts` runs the startup: the portable data folder, the single-instance lock, `boot()`, `registerIpc()` and the
+application menu. Nothing imports it.
 
-```
-├─ Boot & Init (lines 308-446)
-│  ├─ appStamp() — version/build metadata
-│  ├─ boot() — full initialization sequence
-│  │  ├─ self-test → tray → daemon → rclone → sync config
-│  │  └─ window creation based on setup state
-│
-├─ IPC Registration (lines 496-596)
-│  ├─ fromSetupPage — server setup flows
-│  ├─ fromWizardPage — sync wizard actions
-│  ├─ fromManagePage — computer management
-│  ├─ fromStatusPage — sync status updates
-│  ├─ fromShellPage — shell commands
-│
-├─ Window Management
-│  ├─ BrowserWindow creation with hardened prefs
-│  ├─ Context Isolation + Sandbox enabled
-│  ├─ Node Integration disabled
-│
-└─ Tray & Notifications
-   ├─ Tray assembly
-   ├─ Menu building
-   ├─ Notifications (must-act, completion, etc.)
-```
+The Electron wiring for each area lives in its own file. These files import each other, so every call between them
+happens inside a function, never while a module loads. State that several of them share is in `core/app-state.ts`.
+
+| File | What it wires |
+|------|---------------|
+| `core/shell-constants.ts` | File paths, page names, the UI partition, and the smoke and tray self-test flags |
+| `core/dialogs.ts` | Message and folder dialogs, attached to the main window while it is open |
+| `core/main-io.ts` | Saved sync settings, the account token, the online check, the shared JSON client |
+| `core/main-window.ts` | The main window, close-to-tray, saved bounds, and saving the account session |
+| `core/start-at-login.ts` | The start-at-login choice and the tray toggle |
+| `core/startup-checks.ts` | The smoke check and the tray self-test |
+| `network/server-switch.ts` | The server setup screen and switching servers |
+| `folder/synced-folder.ts` | Finding, marking and moving each vault's synced folder |
+| `device/device-setup.ts` | This computer's sync identity: setup, rotation, reset, grants, migration |
+| `sync/sync-runner.ts` | The scheduler and its timers, vault passwords, manual syncs, enable-sync |
+| `views/tray.ts` | The tray icon and menu, and the must-act actions |
+| `views/notifications.ts` | Sync notifications and the status pushed to open windows |
+| `views/sync-wizard-window.ts` | The Set up sync window |
+| `views/manage-window.ts` | The Computers and sync status windows |
+| `views/troubleshoot-window.ts` | The Troubleshoot window |
 
 ---
 

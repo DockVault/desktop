@@ -111,7 +111,7 @@ The DockVault desktop client uses a **multi-context Electron architecture**:
 
 | Subdirectory | Responsibility | Files |
 |-------------|----------------|-------|
-| **Entry Point** | Boot sequence, IPC registration, window management | `index.ts` |
+| **Entry Point** | Boot sequence, IPC registration | `index.ts` |
 | **Core** | App identity, config, build metadata | `core/` (5 files) |
 | **Security** | Key management, CSP, lock state, secrets | `security/` (8 files) |
 | **Device** | Registration, grants, minting, rotation | `device/` (8 files) |

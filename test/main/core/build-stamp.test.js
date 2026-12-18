@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { readStamp, stampLine, stampNote, aboutDialog, SHORT } = require('../../../built/main/core/build-stamp');
+const { mainSource } = require('../main-source');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const FULL = '3d6bcc8f0e1d2c3b4a5968778695a4b3c2d1e0f9';
@@ -253,7 +254,7 @@ test('the running app finds its own package metadata', () => {
 test('the app shows the build where a person can find it, in both places', () => {
   const html = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'src', 'renderer', 'manage.ts'), 'utf8');
-  const main = fs.readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
+  const main = mainSource();
   // The Computers window: a footer element, a function that fills it, and the CALL that runs it.
   assert.match(html, /<span class="build" id="build">/);
   assert.match(js, /getElementById\('build'\)/);

@@ -20,10 +20,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const { mainSource } = require('../main-source');
 
-const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+const main = mainSource();
 
 // The body of a top-level `async function name(): Promise<void> { ... }`, by brace depth, so "does this function do
 // X" is asked of the function and not of the file.

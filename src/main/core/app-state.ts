@@ -39,6 +39,8 @@ export interface AppState {
   trayAvailable: boolean;
   /** Set on a real quit, so closing the window does not turn into close-to-tray. */
   isQuitting: boolean;
+  /** Whether this is a portable run, with its own data folder. Set once at startup, before anything reads it. */
+  isPortable: boolean;
 
   // --- Session and security ---
   /** The in-memory session every window of the vault's interface runs on. */
@@ -115,6 +117,7 @@ const appState: AppState = {
   tray: null,
   trayAvailable: false,
   isQuitting: false,
+  isPortable: false,
 
   uiSession: null,
   sessionBundle: null,
@@ -140,5 +143,25 @@ const appState: AppState = {
 
   setupMode: null,
 };
+
+
+/** The page's answer to the crypto self-test. */
+export interface RendererProbe {
+  ok: boolean;
+  code?: string;
+  detail?: string;
+  isSecureContext?: boolean;
+}
+
+/** What the smoke check reports about this start. */
+interface StartStatus {
+  mainSelfTest: SelfTestResult | null;
+  rendererProbe: RendererProbe | null;
+  shown: boolean;
+  failCode: string | null;
+  keyMode: KeyMode | null;
+}
+
+export const status: StartStatus = { mainSelfTest: null, rendererProbe: null, shown: false, failCode: null, keyMode: null };
 
 export { appState };

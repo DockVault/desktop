@@ -32,6 +32,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { portableLaunch, chooseDataDir, applyDataDir, insideOrSame, PORTABLE_ENV, PORTABLE_FILE_ENV, PORTABLE_APP_ENV } = require('../../../built/main/core/portable');
+const { mainSource } = require('../main-source');
 
 const APP = 'dockvault-desktop';
 const tmps = [];
@@ -493,7 +494,7 @@ test('a run that was told it was portable and refused produces a reason to repor
   assert.equal(reportDemotion(demoted, () => { throw new Error('no console here'); }), true);
 
   // The shell still has to call it. Source text for the wiring only — everything above is behaviour.
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+  const main = mainSource();
   assert.match(main.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'),
     /portable\.reportDemotion\(portableRun/, 'index.ts hands the result to the reporter');
 });
@@ -524,7 +525,7 @@ test('the decision path does not read a temp folder, by construction', () => {
     assert.ok(!pattern.test(code), `the decision must not read ${pattern} — see the note in portable.js`);
   }
   // The caller must not be quietly handing one over either.
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+  const main = mainSource();
   const call = main.slice(main.indexOf('portable.applyDataDir('), main.indexOf('});', main.indexOf('portable.applyDataDir(')));
   assert.ok(call.length > 0, 'the app applies a data dir');
   assert.ok(!/tmpDir/.test(call.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')),
@@ -625,7 +626,7 @@ test('an ordinary run and a successful portable launch say nothing at all', () =
 });
 
 test('the app shows that message once it has something to show it with', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+  const main = mainSource();
   const code = main.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
   assert.match(code, /const demotionToShow = portable\.demotionMessage\(portableRun\)/,
     'the message is composed where the decision is made');

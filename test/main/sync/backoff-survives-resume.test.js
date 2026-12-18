@@ -21,14 +21,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
 
 const { SyncScheduler, REFUSAL_BACKOFF_BASE_MS, REFUSAL_BACKOFF_MAX_MS } = require('../../../built/main/sync/sync-scheduler');
 const { LockState } = require('../../../built/main/security/lock-state');
 const { AutoLock } = require('../../../built/main/security/auto-lock');
 const { classifyBisyncOutcome, classifyConnectionFailure, maskFileNames, RESULT } = require('../../../built/daemon/bisync-outcome');
 const { turnedAwayBody } = require('../../../built/main/sync/manual-sync-copy');
+const { mainSource } = require('../main-source');
 
 const vault = (id) => ({ vaultId: id, vaultName: id.toUpperCase(), localFolder: `/folders/${id}`, remotePath: id.toUpperCase(), enabled: true });
 const CHANNEL_REFUSED = async () => ({ result: 'channel-refused', ran: true, resyncRequired: null, needsAttention: true });
@@ -210,7 +209,7 @@ test('clearRefusalBackoff re-opens the door without also handing back the spent 
 });
 
 test('the shell wires it that way: the presence resume releases holds only, and EVERY identity change goes through the one helper', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+  const src = mainSource();
 
   // The presence resume: holds lifted, endpoint gate opened, back-off untouched. Checked over the WHOLE
   // handler statement, not one line, so moving the wipe onto the next line cannot slip past.
@@ -474,7 +473,7 @@ test('a vault waiting on its password is offered up so the shell can notice the 
 });
 
 test('the shell asks only WHEN a vault was unlocked, never for the password, and acts only on a newer unlock', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+  const src = mainSource();
   const at = src.indexOf('async function pullVaultUnlockStamp(');
   assert.ok(at > 0, 'the stamp-only probe exists');
   const body = src.slice(at, src.indexOf('\n}', at));
@@ -496,7 +495,7 @@ test('the shell asks only WHEN a vault was unlocked, never for the password, and
 });
 
 test('the shell clears the wait at the moment the re-proof lands', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+  const src = mainSource();
   const at = src.indexOf('if (out.granted.length)');
   assert.ok(at > 0, 'the re-proof success branch is there');
   const branch = src.slice(at, at + 600);

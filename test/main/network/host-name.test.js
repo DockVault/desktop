@@ -18,6 +18,7 @@ const { createServerSetup } = require('../../../built/main/network/server-setup'
 const { createTroubleshoot } = require('../../../built/main/views/troubleshoot');
 const { formatSftpRemote } = require('../../../built/daemon/ephemeral-config');
 const serverConfig = require('../../../built/main/network/server-config');
+const { mainSource } = require('../main-source');
 
 // "τεστ" is the reported example; its ASCII form is what the URL parser (and an address bar) produces.
 const GREEK = 'τεστ';
@@ -238,7 +239,7 @@ test('a Greek SFTP address typed on the setup screen is saved in the ASCII form,
 // address, not a note) is the readable form alone; the Computers page gets the ASCII forms and makes the display
 // itself (manage-view.js, tested there).
 test('main names the server with its ASCII form beside it on the switch-server prompt and in the walk-through', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+  const src = mainSource();
   const once = (anchor) => {
     const i = src.indexOf(anchor);
     assert.ok(i >= 0, `found: ${anchor}`);
