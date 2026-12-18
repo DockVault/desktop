@@ -28,10 +28,13 @@
 
 import os from 'node:os';
 import { isSecureBackend } from '../utils/token-store';
-import type { SafeStorageLike } from '../utils/token-store';
 import * as defaultStore from './device-secret-store';
-import type { DeviceSecretRead, DeviceSecretStatus } from './device-secret-store';
-import type { FetchFn, FetchInit } from './device-http';
+import type {
+  DeviceSecretRead,
+  DeviceSecretStatus,
+  DeviceStoreLocation,
+} from './device-secret-store';
+import type { AccountRequest, FetchFn, FetchInit } from './device-http';
 
 /** The device secret store, or a stand-in with the same functions. */
 export type DeviceStore = typeof defaultStore;
@@ -58,6 +61,24 @@ export interface ServerDevice {
   created_at?: string | null;
   last_seen?: string | null;
   expires_at?: string | null;
+}
+
+interface OrphanCleanupArgs {
+  serverOrigin: string | null | undefined;
+  accountToken: unknown;
+  deviceId: string;
+  dir: string;
+  store: DeviceStore;
+  fetchFn: FetchFn;
+}
+
+interface RegisterArgs extends AccountRequest, DeviceStoreLocation {
+  label?: unknown;
+}
+
+interface RevokeArgs extends AccountRequest {
+  deviceId: unknown;
+  fetchFn: FetchFn;
 }
 
 export type EnableStep = {
@@ -203,10 +224,7 @@ function accountInit(accountToken: unknown, method: string, body?: unknown): Fet
  * @returns {Promise<{supported:boolean, reason:'ok'|'too-old'|'auth'|'indeterminate', devices?:Array}>}
  */
 async function checkDeviceSyncSupported(
-  {
-    serverOrigin,
-    accountToken,
-  }: { serverOrigin?: string | null | undefined; accountToken?: unknown },
+  { serverOrigin, accountToken }: AccountRequest,
   fetchFn: FetchFn,
 ): Promise<{ supported: boolean; reason: string; devices?: ServerDevice[] }> {
   let res: Awaited<ReturnType<FetchFn>> | undefined;
@@ -258,14 +276,7 @@ async function cleanupOrphan({
   dir,
   store,
   fetchFn,
-}: {
-  serverOrigin: string | null | undefined;
-  accountToken: unknown;
-  deviceId: string;
-  dir: string;
-  store: DeviceStore;
-  fetchFn: FetchFn;
-}): Promise<{ orphanCleaned: boolean; orphanDeviceId?: string }> {
+}: OrphanCleanupArgs): Promise<{ orphanCleaned: boolean; orphanDeviceId?: string }> {
   let res: Awaited<ReturnType<FetchFn>> | null;
   try {
     res = await fetchFn(
@@ -290,19 +301,7 @@ async function cleanupOrphan({
  * @returns {Promise<{ok:true, deviceId:string} | {ok:false, reason:string, orphanCleaned?:boolean, orphanDeviceId?:string}>}
  */
 async function registerDevice(
-  {
-    serverOrigin,
-    accountToken,
-    label,
-    dir,
-    safeStorage,
-  }: {
-    serverOrigin?: string | null | undefined;
-    accountToken?: unknown;
-    label?: unknown;
-    dir: string;
-    safeStorage?: SafeStorageLike | null | undefined;
-  },
+  { serverOrigin, accountToken, label, dir, safeStorage }: RegisterArgs,
   deps: RegisterDeps = {} as RegisterDeps,
 ): Promise<{
   ok: boolean;
@@ -441,17 +440,7 @@ async function registerDevice(
  * @returns {Promise<{cleared:boolean, revoked:boolean, deviceId:(string|null), otherOrigin?:string, hintKept?:boolean}>}
  */
 async function forgetDevice(
-  {
-    serverOrigin,
-    accountToken,
-    dir,
-    safeStorage,
-  }: {
-    serverOrigin?: string | null | undefined;
-    accountToken?: unknown;
-    dir: string;
-    safeStorage?: SafeStorageLike | null | undefined;
-  },
+  { serverOrigin, accountToken, dir, safeStorage }: AccountRequest & DeviceStoreLocation,
   deps: RegisterDeps = {} as RegisterDeps,
 ): Promise<{
   cleared: boolean;
@@ -531,12 +520,7 @@ async function revokeById({
   accountToken,
   deviceId,
   fetchFn,
-}: {
-  serverOrigin?: string | null | undefined;
-  accountToken?: unknown;
-  deviceId: unknown;
-  fetchFn: FetchFn;
-}): Promise<boolean> {
+}: RevokeArgs): Promise<boolean> {
   if (
     typeof deviceId !== 'string' ||
     !deviceId ||

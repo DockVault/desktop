@@ -16,6 +16,8 @@
  * API when an SFTP-enabled deployment is available.)
  */
 
+import type { ServerTarget } from '../device/device-http';
+
 /** The slice of a fetch response the credential mint reads. */
 export interface CredFetchResponse {
   ok?: boolean;
@@ -29,6 +31,17 @@ export type CredFetchFn = (
 ) => Promise<CredFetchResponse | null | undefined>;
 
 type StatusError = Error & { status?: number | null | undefined; reason?: string };
+
+/** A request made under the account session. */
+interface SessionRequest extends ServerTarget {
+  sessionToken?: unknown;
+}
+
+interface SftpAccessArgs extends SessionRequest {
+  vaultId?: unknown;
+  validityMinutes?: number | undefined;
+  vaultPassword?: unknown;
+}
 
 const SFTP_PORT = 2222;
 
@@ -90,19 +103,7 @@ async function postJson(
 
 // POST /auth/temp-credentials over the account session; return only { user, password, expiresAt }.
 async function mintTempCred(
-  {
-    serverOrigin,
-    sessionToken,
-    vaultId,
-    validityMinutes = 15,
-    vaultPassword,
-  }: {
-    serverOrigin?: string | null | undefined;
-    sessionToken?: unknown;
-    vaultId?: unknown;
-    validityMinutes?: number | undefined;
-    vaultPassword?: unknown;
-  },
+  { serverOrigin, sessionToken, vaultId, validityMinutes = 15, vaultPassword }: SftpAccessArgs,
   fetchFn: CredFetchFn,
 ): Promise<{ user: string; password: string; expiresAt: string | null }> {
   const body = { ...buildSyncScope(vaultId, vaultPassword), validity_minutes: validityMinutes };
@@ -128,10 +129,7 @@ async function mintTempCred(
 // server must expose its full public key, or a separate step must fetch the full key and verify it
 // against this fingerprint before pinning).
 async function fetchHostKey(
-  {
-    serverOrigin,
-    sessionToken,
-  }: { serverOrigin?: string | null | undefined; sessionToken?: unknown },
+  { serverOrigin, sessionToken }: SessionRequest,
   fetchFn: CredFetchFn,
 ): Promise<string> {
   const res = await fetchFn(`${serverOrigin}/sftp/host-key`, {
@@ -177,19 +175,7 @@ async function fetchHostKey(
 // The full flow: mint the scoped cred + fetch the pinned host key. Returns the per-run bundle for the
 // daemon. Contains no account token and no vault-password proof.
 async function mintSftpAccess(
-  {
-    serverOrigin,
-    sessionToken,
-    vaultId,
-    validityMinutes,
-    vaultPassword,
-  }: {
-    serverOrigin?: string | null | undefined;
-    sessionToken?: unknown;
-    vaultId?: unknown;
-    validityMinutes?: number | undefined;
-    vaultPassword?: unknown;
-  },
+  { serverOrigin, sessionToken, vaultId, validityMinutes, vaultPassword }: SftpAccessArgs,
   fetchFn: CredFetchFn,
 ) {
   const hostKeys = await fetchHostKey({ serverOrigin, sessionToken }, fetchFn);

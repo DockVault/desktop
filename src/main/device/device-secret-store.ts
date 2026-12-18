@@ -97,6 +97,12 @@ export interface DeviceSecretPayload {
 
 type Safe = SafeStorageLike | null | undefined;
 
+/** Where this computer keeps its device identity, and the OS secret store that protects it. */
+export interface DeviceStoreLocation {
+  dir: string;
+  safeStorage?: Safe;
+}
+
 const BLOB = 'device-secret.bin'; // encrypted source of truth
 const SIDECAR = 'device-id.json'; // advisory plaintext { v, deviceId }
 const STALE = 'device-secret.stale'; // non-secret marker { v, markedAt }: the stored secret is retired on the server

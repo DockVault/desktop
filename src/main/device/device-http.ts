@@ -39,6 +39,22 @@ export type FetchFn = (url: string, init: FetchInit) => Promise<FetchResponse>;
 
 export type RouteName = 'mint' | 'refresh' | 'grants';
 
+/** The server a request goes to. A caller may not have one yet, so it can be missing. */
+export interface ServerTarget {
+  serverOrigin?: string | null | undefined;
+}
+
+/** A request made under the account session. */
+export interface AccountRequest extends ServerTarget {
+  accountToken?: unknown;
+}
+
+interface DeviceRequestArgs extends ServerTarget {
+  deviceSecret?: unknown;
+  route?: string;
+  body?: unknown;
+}
+
 const ROUTES = Object.freeze({
   mint: Object.freeze({ method: 'POST', path: '/device/sync-credential' }),
   refresh: Object.freeze({ method: 'POST', path: '/device/refresh' }),
@@ -120,17 +136,7 @@ async function reasonFor(res: FetchResponse | null | undefined): Promise<string>
  * @returns {Promise<any>} the parsed 2xx response body
  */
 async function deviceRequest(
-  {
-    serverOrigin,
-    deviceSecret,
-    route,
-    body,
-  }: {
-    serverOrigin?: string | null | undefined;
-    deviceSecret?: unknown;
-    route?: string;
-    body?: unknown;
-  } = {},
+  { serverOrigin, deviceSecret, route, body }: DeviceRequestArgs = {},
   fetchFn: FetchFn,
 ): Promise<unknown> {
   // OWN-property check: a bracket lookup would also resolve inherited Object.prototype members

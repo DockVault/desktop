@@ -39,8 +39,11 @@ import { deviceRequest, KNOWN_REASONS } from './device-http';
 import * as defaultStore from './device-secret-store';
 import { canonicalOrigin } from './device-secret-store';
 import type { FetchFn } from './device-http';
-import type { DeviceSecretRead, DeviceSecretStatus } from './device-secret-store';
-import type { SafeStorageLike } from '../utils/token-store';
+import type {
+  DeviceSecretRead,
+  DeviceSecretStatus,
+  DeviceStoreLocation,
+} from './device-secret-store';
 
 /** The device secret store, or a stand-in with the same functions. */
 export type RefreshStore = typeof defaultStore;
@@ -48,6 +51,11 @@ export type RefreshStore = typeof defaultStore;
 export interface RefreshDeps {
   fetchFn: FetchFn;
   store?: RefreshStore | undefined;
+}
+
+interface RefreshArgs extends DeviceStoreLocation {
+  serverOrigin: string;
+  now?: (() => number) | undefined;
 }
 
 export type RefreshResult =
@@ -161,17 +169,7 @@ function reconcileRotationMarker(
  *   local store could not be written.
  */
 async function refreshDeviceSecret(
-  {
-    serverOrigin,
-    dir,
-    safeStorage,
-    now,
-  }: {
-    serverOrigin: string;
-    dir: string;
-    safeStorage?: SafeStorageLike | null | undefined;
-    now?: (() => number) | undefined;
-  } = {} as { serverOrigin: string; dir: string },
+  { serverOrigin, dir, safeStorage, now }: RefreshArgs = {} as RefreshArgs,
   deps: RefreshDeps = {} as RefreshDeps,
 ): Promise<RefreshResult> {
   const store = deps.store || defaultStore;

@@ -25,9 +25,9 @@
 import { accountInit } from './device-register'; // single source for the account-Bearer request builder
 import { deviceRequest } from './device-http'; // read-only device-Bearer client (grants route)
 import * as defaultGrantStore from './device-grant-store';
-import type { FetchFn } from './device-http';
+import type { AccountRequest, FetchFn, ServerTarget } from './device-http';
 import type { GrantMetaMap } from './device-grant-store';
-import type { SafeStorageLike } from '../utils/token-store';
+import type { DeviceStoreLocation } from './device-secret-store';
 
 /** The grant metadata store, or a stand-in with the same functions. */
 export type GrantStore = typeof defaultGrantStore;
@@ -49,6 +49,21 @@ export interface MyGrant {
   vaultType: string | null;
   hasPassword: boolean | null;
   metaKnown: boolean;
+}
+
+interface GrantVaultArgs extends AccountRequest {
+  deviceId?: unknown;
+  vaultId?: unknown;
+  vaultType?: unknown;
+  vaultPassword?: string | Buffer | null | undefined;
+}
+
+interface ListGrantsArgs extends ServerTarget, DeviceStoreLocation {
+  deviceSecret?: unknown;
+}
+
+interface GrantAndRecordArgs extends GrantVaultArgs, DeviceStoreLocation {
+  vaultName?: unknown;
 }
 
 // Best-effort scrub of the transient proof. An immutable JS string cannot be erased in place (the caller
@@ -79,21 +94,7 @@ function grantRefusalReason(status: number): string {
  * @returns {Promise<{ok:true, vaultId:string, hasPassword:boolean, grantedAt:(string|null)} | {ok:false, reason:string}>}
  */
 async function grantDeviceVault(
-  {
-    serverOrigin,
-    accountToken,
-    deviceId,
-    vaultId,
-    vaultType,
-    vaultPassword,
-  }: {
-    serverOrigin?: string | null | undefined;
-    accountToken?: unknown;
-    deviceId?: unknown;
-    vaultId?: unknown;
-    vaultType?: unknown;
-    vaultPassword?: string | Buffer | null | undefined;
-  },
+  { serverOrigin, accountToken, deviceId, vaultId, vaultType, vaultPassword }: GrantVaultArgs,
   deps: GrantDeps = {} as GrantDeps,
 ): Promise<GrantResult> {
   const fetchFn = deps.fetchFn;
@@ -159,17 +160,7 @@ async function grantDeviceVault(
  * @returns {Promise<{ok:true, grants:Array} | {ok:false, reason:string}>}
  */
 async function listMyGrants(
-  {
-    serverOrigin,
-    deviceSecret,
-    dir,
-    safeStorage,
-  }: {
-    serverOrigin?: string | null | undefined;
-    deviceSecret?: unknown;
-    dir: string;
-    safeStorage?: SafeStorageLike | null | undefined;
-  },
+  { serverOrigin, deviceSecret, dir, safeStorage }: ListGrantsArgs,
   deps: GrantDeps = {} as GrantDeps,
 ): Promise<{ ok: true; grants: MyGrant[] } | { ok: false; reason: string }> {
   const store = deps.store || defaultGrantStore;
@@ -238,17 +229,7 @@ async function grantAndRecord(
     vaultPassword,
     dir,
     safeStorage,
-  }: {
-    serverOrigin?: string | null | undefined;
-    accountToken?: unknown;
-    deviceId?: unknown;
-    vaultId?: unknown;
-    vaultType?: unknown;
-    vaultName?: unknown;
-    vaultPassword?: string | Buffer | null | undefined;
-    dir: string;
-    safeStorage?: SafeStorageLike | null | undefined;
-  },
+  }: GrantAndRecordArgs,
   deps: GrantDeps = {} as GrantDeps,
 ): Promise<
   Extract<GrantResult, { ok: false }> | (Extract<GrantResult, { ok: true }> & { recorded: boolean })
