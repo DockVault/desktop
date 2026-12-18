@@ -1,0 +1,84 @@
+# The vault interface and the account session
+
+[Back to the architecture overview](../README.md)
+
+## What the person sees
+
+The main window shows the vault's own web interface, the same one the server serves in a browser. The
+person signs in there, browses files and works with zero-knowledge vaults, which are encrypted and
+decrypted inside the window. After a restart the person is still signed in. Signing out in the window
+also stops sync from using the account.
+
+The server versions this needs, and what differs from a browser, are in the
+[README](../../../README.md#server-requirements).
+
+## Where it starts
+
+`showOrCreateWindow` in `src/main/core/main-window.ts`, called from `boot()`, from the tray's "Open
+DockVault", from `second-instance` and from `activate`.
+
+## Control flow
+
+### Opening the window
+
+1. `showOrCreateWindow` reuses the window in `appState.mainWindow` when it exists and shows it.
+2. Otherwise it creates a `BrowserWindow` on the `UI_PARTITION` session with the preload script,
+   `contextIsolation`, `sandbox` and no Node integration.
+3. It refuses every popup, and blocks navigation away from `dockvault://app` and to the shell pages.
+4. It picks what to load:
+   - a failed boot self-test loads the failure page through `loadFailInto`
+   - no saved server, or `appState.setupMode === 'change'`, loads the server setup page. See
+     [server setup](server-setup.md)
+   - otherwise `seedRestoredSession`, then `dockvault://app/`
+5. After the load it runs the renderer probe (`selftest.rendererProbeExpression`). The probe checks that
+   the page is a secure context and that Web Crypto decrypts and encrypts a known answer with AES-GCM and
+   makes a P-384 key. A failed probe loads the failure page. Otherwise the window shows, and
+   `wireCloseToTray` and `wireBoundsPersistence` hook the close button and the window size.
+6. `pushLockState` tells the page the current lock state, so a new window never assumes it is unlocked.
+
+### Serving `dockvault://app`
+
+The responder that `schemeMod.installHandler` registers in `src/main/network/scheme.ts` answers every
+request from the window, in this order:
+
+1. The download worker path serves `js/download-sw.js` with the headers a service worker needs.
+2. `SEED_PATH` (`/__dv_session_seed__`) serves a blank page. It exists only so the session can be
+   written into storage for the right origin.
+3. Paths that resolve to a file under `vendor/vault/static` are served from disk. HTML gets the content
+   security policy from `security/csp.ts`. A path that leaves the folder is refused.
+4. `SHELL_PATH` (`/__dv_shell__/`) serves DockVault's own pages from `src/renderer`, also with the
+   policy.
+5. Every other path goes to `proxy.proxyRequest` (`network/proxy.ts`) when a server is configured. The
+   proxy forwards to the server with `net.fetch`, drops hop-by-hop headers, keeps redirects manual, and
+   answers 502 when the server cannot be reached.
+6. With no server configured, those paths answer 404.
+
+### Keeping the session
+
+1. The vault interface keeps its session in `localStorage`. Main never reads the interface's memory.
+2. Every 30 seconds, and before a window that needs the session opens (`refreshSessionBeforeOpening`),
+   `captureSession` reads the keys in `SESSION_KEYS` from the page.
+3. Signed in: `tokenStore.persistSession` (`utils/token-store.ts`) encrypts the bundle with
+   `safeStorage` and writes it to the data folder, and `appState.sessionBundle` holds it for the main
+   process. A change from signed out to signed in calls `syncScheduler.clearCredentialRefusals`, so
+   vaults that were waiting for a sign-in try again.
+4. Signed out: `tokenStore.clearSession`, `credCache.clear` and `daemon.clearSftpCred`. No credential
+   minted with the old session survives.
+5. On the next start `tokenStore.loadSession` reads the bundle back, and `seedRestoredSession` loads
+   `SEED_PATH` and writes the keys into `localStorage` once, before the interface loads.
+
+## Rules the code enforces
+
+- The window has no Node access. The renderer probe checks the page's cryptography on every new window.
+- The window cannot navigate to another origin or open popups.
+- The session is stored only through `safeStorage`. It is never logged.
+- Signing out clears every credential that came from the session.
+- Every HTML response carries the content security policy.
+
+## Tests
+
+- `test/main/network/proxy.test.js`, `test/main/security/csp.test.js`,
+  `test/main/security/token-store.test.js`, `test/main/security/session-visible-on-sign-in.test.js`,
+  `test/main/core/bundled-ui.test.js`, `test/main/device/scheme-worker.test.js`.
+- By hand under Electron: `test/main/core/session-restore-check.js`, `test/main/network/proxy-check.js`,
+  `test/main/network/partition-check.js`, `test/web-ui/spa-boot-check.js`.
