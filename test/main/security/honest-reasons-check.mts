@@ -359,6 +359,8 @@ app
         consented: true,
       },
     ];
+    // The scheduler's clock, stepped by `skew` so its "Sync now" cooldown is passed without waiting it out.
+    let skew = 0;
     const io = schedulerIo.makeSchedulerIo({
       listConfigured: cfg,
       snapshot: { get: () => runState.value, fresh: () => runState.fresh },
@@ -398,6 +400,7 @@ app
         }
       },
     });
+    io.now = () => Date.now() + skew;
     io.credentialPath = (vaultId) => mintPath.current(vaultId);
     io.verifyEligible = async (vaultId) => {
       const d = await mintPath.begin(vaultId);
@@ -444,9 +447,9 @@ app
     }
 
     // The baseline press started this vault's "Sync now" cooldown, so a second press right behind it would be
-    // turned away without running (that is the previous phase working). Wait it out, so the failure below is
-    // answered by a real run and a real press.
-    await sleep(MANUAL_SYNC_COOLDOWN_MS + 3000);
+    // turned away without running (that is the previous phase working). Step the scheduler's clock past it, so
+    // the failure below is answered by a real run and a real press.
+    skew += MANUAL_SYNC_COOLDOWN_MS + 1000;
 
     // ---- the real failure: a file the vault has no room for ----------------------------------------------------
     {
