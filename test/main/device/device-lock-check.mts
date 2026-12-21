@@ -370,6 +370,9 @@ app
     // The check's own deliberate runs are not a person pressing "Sync now": `press: false` keeps them clear of
     // the per-vault "Sync now" cooldown, which would otherwise turn the second run away with no event at all.
     const DELIBERATE = { manual: true, press: false };
+    // Enough small files that the run is still in flight once the lock has settled. Each row asserts that it
+    // was (scheduler.current()), so a faster machine fails the row instead of passing it by accident.
+    const BULK_FILES = 100;
     const waitFor = async (pred: () => boolean, ms: number) => {
       const t0 = Date.now();
       while (!pred() && Date.now() - t0 < ms) await sleep(50);
@@ -395,7 +398,8 @@ app
 
     // ---- the screen locks MID-TRANSFER; the device vault carries on ------------------------------------
     // at the top of the folder, so the server's own file listing is the witness that they landed
-    for (let i = 0; i < 400; i++)
+    const lastBulk = `bulk-f${BULK_FILES - 1}.bin`;
+    for (let i = 0; i < BULK_FILES; i++)
       fs.writeFileSync(path.join(localA, `bulk-f${i}.bin`), crypto.randomBytes(4096));
     const markA = since();
     await snapshot.refresh([VID_A, VID_B]);
@@ -417,6 +421,7 @@ app
     );
     await sleep(400); // let a couple of idle polls run: input alone must not lift the lock
     const lockedDuringTransfer = {
+      stillInFlight: scheduler.current() === VID_A,
       accountUsable: lockState.isAccountUsable(),
       zkUnlocked: lockState.isUnlocked(),
       reason: lockState.snapshot().reason,
@@ -425,6 +430,7 @@ app
       'lock-fired-mid-transfer',
       running === true &&
         zkBefore === true &&
+        lockedDuringTransfer.stillInFlight === true &&
         lockedDuringTransfer.accountUsable === false &&
         lockedDuringTransfer.zkUnlocked === false,
       { request: verdictA, running, zkBefore, ...lockedDuringTransfer },
@@ -443,10 +449,10 @@ app
       'device-vault-finishes-its-transfer-under-lock',
       !!lockedRun &&
         /ok/.test(String(lockedRun.outcome && lockedRun.outcome.result)) &&
-        namesA.includes('bulk-f399.bin'),
+        namesA.includes(lastBulk),
       {
         result: lockedRun && lockedRun.outcome && lockedRun.outcome.result,
-        landed: namesA.includes('bulk-f399.bin'),
+        landed: namesA.includes(lastBulk),
       },
     );
 
@@ -490,7 +496,7 @@ app
     // ---- the idle trigger fires the same purge, mid-transfer -------------------------------------------
     lockState.resumeAccount(); // back from the lock for this row
     lockState.markUnlocked();
-    for (let i = 0; i < 300; i++)
+    for (let i = 0; i < BULK_FILES; i++)
       fs.writeFileSync(path.join(localA, `idle-g${i}.bin`), crypto.randomBytes(4096));
     const markI = since();
     await snapshot.refresh([VID_A, VID_B]);
@@ -503,13 +509,17 @@ app
     power.idleSeconds = 5; // the OS says: no input for longer than the policy
     for (let i = 0; i < 60 && lockState.isAccountUsable(); i++) await sleep(100);
     const idleState = {
+      stillInFlight: scheduler.current() === VID_A,
       accountUsable: lockState.isAccountUsable(),
       zkUnlocked: lockState.isUnlocked(),
       reason: lockState.snapshot().reason,
     };
     row(
       'idle-purge-fires-mid-transfer',
-      running2 === true && idleState.zkUnlocked === false && idleState.reason === 'idle',
+      running2 === true &&
+        idleState.stillInFlight === true &&
+        idleState.zkUnlocked === false &&
+        idleState.reason === 'idle',
       idleState,
     );
     await settle();
