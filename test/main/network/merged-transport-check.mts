@@ -15,7 +15,7 @@
  *      internal error on both, because an internal error is never retried and a bug must not masquerade as
  *      a network blip.
  *
- *   node_modules/electron/dist/electron.exe test/merged-transport-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/network/merged-transport-check.mts
  */
 import { app, net } from 'electron';
 import http from 'node:http';

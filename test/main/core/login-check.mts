@@ -5,7 +5,7 @@
  * shell's own origin.
  *
  *   DOCKVAULT_SERVER=http://localhost:PORT DV_USER=<u> DV_PASS=<p> \
- *     node_modules/electron/dist/electron.exe test/login-check.mts
+ *     node_modules/electron/dist/electron.exe test/main/core/login-check.mts
  *
  * Credentials are read from the environment in the main process and injected into the renderer for
  * one login POST; the result records only statuses and booleans — never the token, never the

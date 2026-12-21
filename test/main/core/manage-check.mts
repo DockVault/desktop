@@ -26,7 +26,7 @@
  *      on the same origin with the same preload, is told nothing about which build this is.
  * Writes .local/manage-check.json and prints one PASS/FAIL line. Exit 0 = PASS.
  *
- *   node_modules/electron/dist/electron.exe test/manage-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/core/manage-check.mts
  */
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import fs from 'node:fs';

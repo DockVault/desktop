@@ -6,7 +6,7 @@
  * states, labels, and symbolic reasons, never a credential, host key, token, or raw helper output.
  * Writes .local/sync-status-check.json.
  *
- *   node_modules/electron/dist/electron.exe test/sync-status-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/sync/sync-status-check.mts
  */
 
 import { app, BrowserWindow, ipcMain, session } from 'electron';

@@ -306,7 +306,7 @@ test('the workflow that builds the installers supplies the stamp the build confi
   // and it passed for as long as the workflow was broken, because it pinned the broken expression:
   // `github.run_started_at` is not a property of the `github` context, so it rendered empty and every
   // leg refused to build. Matching source text cannot tell whether a value arrives, so the question is
-  // asked where it can be answered — test/build-date-source.test.js traces the date to a producing job
+  // asked where it can be answered — test/main/core/build-date-source.test.mts traces the date to a producing job
   // and RUNS that job's script, and runs the guard below against dates that did and did not arrive.
   // And it is exported BEFORE the build step that consumes it.
   assert.ok(
@@ -327,7 +327,7 @@ test('the workflow refuses to build without a stamp, and refuses a build the sta
   // the two `if [[ ... ]]` patterns copied out as regexes plus a count of the string "refusing to
   // build", and all three were shape: they restated the guard's source instead of asking whether it
   // refuses. The count was the clearest case — adding a THIRD refusal to the workflow broke it, though
-  // nothing had got worse. test/build-date-source.test.js lifts these guards out of the YAML and runs
+  // nothing had got worse. test/main/core/build-date-source.test.mts lifts these guards out of the YAML and runs
   // them against values that are empty, malformed, or carrying a second line.
   // After: the packaged app must really carry it, and the check must run before the artifacts leave.
   const check = yml.indexOf('- name: Check the packaged app really carries the stamp');
@@ -343,7 +343,7 @@ test('the workflow refuses to build without a stamp, and refuses a build the sta
 // written, never that it runs. So it asserts the CALL SITES — the line that fills the footer, and the
 // item pushed into the menu the tray is actually given — because those are what a merge drops. What
 // proves the two surfaces really carry the line is elsewhere and is run separately, since neither can
-// run under `node --test`: test/manage-check.mts scenario L drives the real page over the real preload
+// run under `node --test`: test/main/core/manage-check.mts scenario L drives the real page over the real preload
 // in a real window, and the tray self-test (DOCKVAULT_TRAY_SELFTEST=1) reads the drawn menu, in a
 // packaged build as well as from source. Deleting `void showBuild();` passes this file and fails those.
 test('the running app finds its own package metadata', () => {

@@ -28,7 +28,7 @@
  * Writes .local/small-download-check.json (one row per step and per download) and prints one line.
  * Exit 0 = PASS. No password or token is written to the result.
  *
- *   node_modules/electron/dist/electron.exe test/small-download-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/sync/small-download-check.mts
  */
 
 import { app, BrowserWindow, session } from 'electron';

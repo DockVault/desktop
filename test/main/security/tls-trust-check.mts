@@ -10,7 +10,7 @@
  * it again (expect tls-untrusted). Prints one JSON line; the driver decides PASS/FAIL. No network beyond
  * 127.0.0.1; nothing is written to the app's data folder.
  *
- *   DV_TLS_DIR=<dir> node_modules/electron/dist/electron.exe test/tls-trust-check.mts
+ *   DV_TLS_DIR=<dir> node_modules/electron/dist/electron.exe test/main/security/tls-trust-check.mts
  */
 import { app, net } from 'electron';
 import fs from 'node:fs';

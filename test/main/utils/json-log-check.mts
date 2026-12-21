@@ -17,7 +17,7 @@
  *
  * A NOTE ON THE NAMES. Windows forbids ':' '*' '?' '"' '<' '>' '|' in a file name, so the impersonations that
  * need a colon ("ssh: rejected:", "knownhosts: key mismatch") CANNOT exist on disk here; they are covered by
- * test/json-log.test.js against recorded output. What is planted below is every impersonation that is legal
+ * test/main/utils/json-log.test.mts against recorded output. What is planted below is every impersonation that is legal
  * on this filesystem — which includes both safety aborts and the critical error, the three that latch.
  *
  *   DOCKVAULT_PROOF_API            the vault's API origin (required)
@@ -29,7 +29,7 @@
  * Writes .local/json-log-check.json (one row per proof step) and prints one PASS/FAIL line. Exit 0 = PASS.
  * No secret, token, or password is ever written to the result.
  *
- *   node_modules/electron/dist/electron.exe test/json-log-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/utils/json-log-check.mts
  */
 import { app, safeStorage } from 'electron';
 import fs from 'node:fs';

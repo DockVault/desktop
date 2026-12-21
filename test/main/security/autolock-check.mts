@@ -4,7 +4,7 @@
  * visibility-independent idle poll fires a lock, and the unattended escalation destroys a still-locked
  * window. Uses a stand-in lock state + window (no real key material). Writes .local/autolock-check.json.
  *
- *   node_modules/electron/dist/electron.exe test/autolock-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/security/autolock-check.mts
  */
 
 import { app, powerMonitor } from 'electron';

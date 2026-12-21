@@ -5,7 +5,7 @@
  * them, and the payload carries only { state, reason } — never key material.
  * Writes .local/lockstate-push-check.json.
  *
- *   node_modules/electron/dist/electron.exe test/lockstate-push-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/device/lockstate-push-check.mts
  */
 
 import { app, BrowserWindow, session } from 'electron';

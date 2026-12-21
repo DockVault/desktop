@@ -4,7 +4,7 @@
  * state DB and reports ready, a health ping round-trips, and the DB exists encrypted at rest.
  * Writes .local/daemon-check.json (no key material).
  *
- *   node_modules/electron/dist/electron.exe test/daemon-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/security/daemon-check.mts
  */
 
 import { app } from 'electron';

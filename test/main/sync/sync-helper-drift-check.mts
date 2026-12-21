@@ -12,7 +12,7 @@
  * Scratch-only (a fresh mkdtemp under the OS temp dir) — never the real userData; no network. Writes
  * .local/sync-helper-drift-check.json and prints one PASS/FAIL line. Exit 0 = PASS.
  *
- *   node_modules/electron/dist/electron.exe test/sync-helper-drift-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/sync/sync-helper-drift-check.mts
  */
 
 import { app } from 'electron';

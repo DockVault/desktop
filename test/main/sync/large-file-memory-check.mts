@@ -24,7 +24,7 @@
  * Writes .local/large-file-memory-check.json (one row per proof step, plus the per-process peaks) and prints
  * one PASS/FAIL line. Exit 0 = PASS. No secret, token, or password is ever written to the result.
  *
- *   node_modules/electron/dist/electron.exe test/large-file-memory-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/sync/large-file-memory-check.mts
  */
 import { app, safeStorage } from 'electron';
 import fs from 'node:fs';

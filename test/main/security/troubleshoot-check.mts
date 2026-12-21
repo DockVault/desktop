@@ -16,7 +16,7 @@
  *   I) Run again keeps the keyboard on the button, and the verdict box is a live region.
  * Writes .local/troubleshoot-check.json and prints one PASS/FAIL line. Exit 0 = PASS.
  *
- *   node_modules/electron/dist/electron.exe test/troubleshoot-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/security/troubleshoot-check.mts
  */
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import fs from 'node:fs';

@@ -92,7 +92,7 @@ export async function finishTraySelftestIfNeeded(): Promise<void> {
   if (!TRAY_SELFTEST) return;
   // ISOLATION (fail-closed): refuse UNLESS an explicit --user-data-dir override is present, regardless of packaging.
   // An unpackaged run with no override would land on the DEFAULT profile, where the seed replaces the server origin
-  // and the whole sync config — so require the override always (it is how every packaged *-check.js and this check
+  // and the whole sync config — so require the override always (it is how every packaged *-check.mts and this check
   // are launched). NEVER a real profile, so it cannot touch a person's data.
   if (!app.commandLine.hasSwitch('user-data-dir')) {
     try {

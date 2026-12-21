@@ -9,7 +9,7 @@
  * real preload is checked for the observe-only sync surface.
  * Writes .local/sync-enable-check.json.
  *
- *   node_modules/electron/dist/electron.exe test/sync-enable-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/sync/sync-enable-check.mts
  */
 
 import { app, BrowserWindow, session, safeStorage } from 'electron';

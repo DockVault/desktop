@@ -15,7 +15,7 @@
  * does not show the defect, the check fails, because it could not have seen it either.
  * Writes .local/early-submit-check.json.
  *
- *   node_modules/electron/dist/electron.exe test/early-submit-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/core/early-submit-check.mts
  */
 
 import { app, BrowserWindow, session } from 'electron';

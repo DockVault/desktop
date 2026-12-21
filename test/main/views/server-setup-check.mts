@@ -33,7 +33,7 @@
  *      wholly in one script with its ASCII form beside it; the SFTP suggestion still echoes what was typed.
  * Writes .local/server-setup-check.json and prints one PASS/FAIL line. Exit 0 = PASS.
  *
- *   node_modules/electron/dist/electron.exe test/server-setup-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/views/server-setup-check.mts
  */
 import { app, BrowserWindow, ipcMain, session, net } from 'electron';
 import fs from 'node:fs';

@@ -10,7 +10,7 @@
  * Cleans up after itself (the Run value and the startup-approval flag are removed at the end). It never
  * touches the app's data folder. Writes .local/login-item-check.json and prints one PASS/FAIL line.
  *
- *   node_modules/electron/dist/electron.exe test/login-item-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/core/login-item-check.mts
  */
 import { app } from 'electron';
 import fs from 'node:fs';

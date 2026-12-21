@@ -9,7 +9,7 @@
  * scratch for C so the fetched one is never altered; no network. Writes .local/bundled-helper-check.json and
  * prints one PASS/FAIL line. Exit 0 = PASS. Run `node scripts/fetch-rclone.mts` first.
  *
- *   node_modules/electron/dist/electron.exe test/bundled-helper-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/network/bundled-helper-check.mts
  */
 import { app } from 'electron';
 import fs from 'node:fs';

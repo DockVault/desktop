@@ -5,8 +5,8 @@
  * what the first wrote). Credentials come from the environment (login only, no data changes); the
  * result records statuses/booleans, never the token.
  *
- *   DV_PHASE=1 DV_DATADIR=<dir> DOCKVAULT_SERVER=<url> DV_USER=<u> DV_PASS=<p> electron test/login-restore-integration.mts
- *   DV_PHASE=2 DV_DATADIR=<dir> DOCKVAULT_SERVER=<url>                          electron test/login-restore-integration.mts
+ *   DV_PHASE=1 DV_DATADIR=<dir> DOCKVAULT_SERVER=<url> DV_USER=<u> DV_PASS=<p> electron test/main/core/login-restore-integration.mts
+ *   DV_PHASE=2 DV_DATADIR=<dir> DOCKVAULT_SERVER=<url>                          electron test/main/core/login-restore-integration.mts
  */
 
 import { app, BrowserWindow, session, safeStorage } from 'electron';

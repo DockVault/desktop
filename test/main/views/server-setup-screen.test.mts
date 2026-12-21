@@ -7,7 +7,7 @@
  * the server address itself.
  *
  * The page runs in a small DOM that keeps each element's value and listeners — enough to type into a field and
- * press Check; the full screen is exercised under Electron by test/server-setup-check.mts.
+ * press Check; the full screen is exercised under Electron by test/main/views/server-setup-check.mts.
  */
 
 import test from 'node:test';

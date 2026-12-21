@@ -33,7 +33,7 @@
  * Writes .local/sync-cooldown-check.json (one row per proof step) and prints one PASS/FAIL line. Exit 0 = PASS.
  * No secret, token, or password is ever written to the result.
  *
- *   node_modules/electron/dist/electron.exe test/sync-cooldown-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/sync/sync-cooldown-check.mts
  */
 import { app, safeStorage, powerMonitor } from 'electron';
 import fs from 'node:fs';

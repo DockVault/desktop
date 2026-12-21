@@ -9,7 +9,7 @@
  * parsed, and there were no policy-violation console errors. Writes
  * .local/spa-boot-check.json.
  *
- *   node_modules/electron/dist/electron.exe test/spa-boot-check.mts
+ *   node_modules/electron/dist/electron.exe test/web-ui/spa-boot-check.mts
  */
 
 import { app, BrowserWindow } from 'electron';

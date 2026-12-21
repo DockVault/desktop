@@ -3,7 +3,7 @@
  * is app-lifetime — its web storage survives a window being destroyed and recreated (the
  * close-to-tray -> reopen path), while never persisting to disk. Writes .local/partition-check.json.
  *
- *   node_modules/electron/dist/electron.exe test/partition-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/network/partition-check.mts
  */
 
 import { app, BrowserWindow, session } from 'electron';

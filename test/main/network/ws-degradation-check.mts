@@ -4,7 +4,7 @@
  * "connecting". Mirrors the real network cancel from src/main hardenSession. Writes
  * .local/ws-degradation-check.json.
  *
- *   node_modules/electron/dist/electron.exe test/ws-degradation-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/network/ws-degradation-check.mts
  */
 
 import { app, BrowserWindow, session } from 'electron';

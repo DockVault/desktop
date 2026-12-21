@@ -8,7 +8,7 @@
  *   - no listener / port is ever opened (inherent: one-shot, no rc server).
  * Writes .local/rclone-runner-check.json.
  *
- *   node test/rclone-runner-check.mts
+ *   node test/main/sync/rclone-runner-check.mts
  */
 
 import fs from 'node:fs';

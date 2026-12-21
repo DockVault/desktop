@@ -10,7 +10,7 @@
  *   D) a body past the 5 MB cap is refused while it streams, without buffering it all.
  * Loopback only; nothing touches the app's data folder. Prints one PASS/FAIL line. Exit 0 = PASS.
  *
- *   node_modules/electron/dist/electron.exe test/net-helper-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/network/net-helper-check.mts
  */
 import { app, net } from 'electron';
 import http from 'node:http';

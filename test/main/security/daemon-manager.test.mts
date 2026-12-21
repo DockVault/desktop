@@ -5,7 +5,7 @@ import { DaemonManager } from '#built/main/ipc/daemon-manager.js';
 import type { SftpCredBundle } from '#built/daemon/protocol.js';
 
 // These exercise the zk-lock request->ack contract in isolation with a fake child; the full forked
-// round-trip is covered by the Electron functional check (test/daemon-check.mts).
+// round-trip is covered by the Electron functional check (test/main/security/daemon-check.mts).
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);

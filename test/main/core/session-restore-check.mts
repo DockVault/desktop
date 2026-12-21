@@ -5,7 +5,7 @@
  * pre-seed restores it so a freshly loaded UI sees it. Writes .local/session-restore-check.json
  * (no token). Mirrors the real mechanism in src/main (seed page -> set storage -> load UI).
  *
- *   node_modules/electron/dist/electron.exe test/session-restore-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/core/session-restore-check.mts
  */
 
 import { app, BrowserWindow, session, safeStorage } from 'electron';

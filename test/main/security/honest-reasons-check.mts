@@ -28,7 +28,7 @@
  * Writes .local/honest-reasons-check.json (one row per proof step) and prints one PASS/FAIL line. Exit 0 = PASS.
  * No secret, token, or password is ever written to the result.
  *
- *   node_modules/electron/dist/electron.exe test/honest-reasons-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/security/honest-reasons-check.mts
  */
 import { app, safeStorage } from 'electron';
 import fs from 'node:fs';

@@ -17,7 +17,7 @@
  *   H) the sender gate: a page at the interface root cannot read or answer the wizard.
  * Writes .local/sync-wizard-check.json and prints one PASS/FAIL line. Exit 0 = PASS.
  *
- *   node_modules/electron/dist/electron.exe test/sync-wizard-check.mts
+ *   node_modules/electron/dist/electron.exe test/main/sync/sync-wizard-check.mts
  */
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import fs from 'node:fs';
