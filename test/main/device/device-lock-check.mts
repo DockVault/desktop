@@ -367,6 +367,14 @@ app
     };
     const since = () => events.length;
     const eventsSince = (n) => events.slice(n);
+    // The check's own deliberate runs are not a person pressing "Sync now": `press: false` keeps them clear of
+    // the per-vault "Sync now" cooldown, which would otherwise turn the second run away with no event at all.
+    const DELIBERATE = { manual: true, press: false };
+    const waitFor = async (pred: () => boolean, ms: number) => {
+      const t0 = Date.now();
+      while (!pred() && Date.now() - t0 < ms) await sleep(50);
+      return pred();
+    };
     const listFiles = async (vid) =>
       JSON.stringify(
         (await api(`/vaults/${vid}/files`, { headers: auth(JWT, { 'X-Vault-Password': VPW }) }))
@@ -376,7 +384,7 @@ app
     // ---- a baseline for the device vault, unlocked ----------------------------------------------------
     fs.writeFileSync(path.join(localA, 'baseline.txt'), `baseline ${rand}\n`);
     await snapshot.refresh([VID_A, VID_B]);
-    scheduler.requestSync(VID_A, { manual: true });
+    scheduler.requestSync(VID_A, DELIBERATE);
     await settle();
     const baselineDone = events.filter((e) => e.vaultId === VID_A && e.phase === 'done').pop();
     row(
@@ -391,7 +399,7 @@ app
       fs.writeFileSync(path.join(localA, `bulk-f${i}.bin`), crypto.randomBytes(4096));
     const markA = since();
     await snapshot.refresh([VID_A, VID_B]);
-    scheduler.requestSync(VID_A, { manual: true });
+    const verdictA = scheduler.requestSync(VID_A, DELIBERATE);
     // wait for the run to be genuinely in flight, then fire the OS lock
     let running = false;
     for (let i = 0; i < 600 && !running; i++) {
@@ -399,8 +407,14 @@ app
       if (!running) await sleep(50);
     }
     const zkBefore = lockState.isUnlocked();
+    const lockMark = lockEvents.length;
     power.emit('lock-screen'); // the OS says: screen locked
-    await sleep(300);
+    // the purge is a request and acknowledgement with the busy daemon; wait for it to settle either way
+    await waitFor(
+      () =>
+        lockEvents.slice(lockMark).some((e) => e.state === 'locked' || e.state === 'lock-error'),
+      10000,
+    );
     await sleep(400); // let a couple of idle polls run: input alone must not lift the lock
     const lockedDuringTransfer = {
       accountUsable: lockState.isAccountUsable(),
@@ -413,7 +427,7 @@ app
         zkBefore === true &&
         lockedDuringTransfer.accountUsable === false &&
         lockedDuringTransfer.zkUnlocked === false,
-      lockedDuringTransfer,
+      { request: verdictA, running, zkBefore, ...lockedDuringTransfer },
     );
     row(
       'lock-still-purges-the-zero-knowledge-key',
@@ -480,7 +494,7 @@ app
       fs.writeFileSync(path.join(localA, `idle-g${i}.bin`), crypto.randomBytes(4096));
     const markI = since();
     await snapshot.refresh([VID_A, VID_B]);
-    scheduler.requestSync(VID_A, { manual: true });
+    scheduler.requestSync(VID_A, DELIBERATE);
     let running2 = false;
     for (let i = 0; i < 600 && !running2; i++) {
       running2 = eventsSince(markI).some((e) => e.vaultId === VID_A && e.phase === 'running');
