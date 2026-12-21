@@ -77,8 +77,8 @@ request from the window, in this order:
 
 ## Tests
 
-- `test/main/network/proxy.test.js`, `test/main/security/csp.test.js`,
-  `test/main/security/token-store.test.js`, `test/main/security/session-visible-on-sign-in.test.js`,
-  `test/main/core/bundled-ui.test.js`, `test/main/device/scheme-worker.test.js`.
-- By hand under Electron: `test/main/core/session-restore-check.js`, `test/main/network/proxy-check.js`,
-  `test/main/network/partition-check.js`, `test/web-ui/spa-boot-check.js`.
+- `test/main/network/proxy.test.mts`, `test/main/security/csp.test.mts`,
+  `test/main/security/token-store.test.mts`, `test/main/security/session-visible-on-sign-in.test.mts`,
+  `test/main/core/bundled-ui.test.mts`, `test/main/device/scheme-worker.test.mts`.
+- By hand under Electron: `test/main/core/session-restore-check.mts`, `test/main/network/proxy-check.mts`,
+  `test/main/network/partition-check.mts`, `test/web-ui/spa-boot-check.mts`.

@@ -98,7 +98,7 @@ The scheduler then runs `secureFolder` and `classify` on the resolved path befor
 
 ## Tests
 
-- `test/main/folder/folder-identity.test.js`, `test/main/folder/folder-marker.test.js`,
-  `test/main/folder/folder-secure.test.js`, `test/main/folder/folder-watch.test.js`,
-  `test/main/device/watch-gate.test.js`, `test/main/sync/relink.test.js`,
-  `test/main/network/remote-path-carry.test.js`.
+- `test/main/folder/folder-identity.test.mts`, `test/main/folder/folder-marker.test.mts`,
+  `test/main/folder/folder-secure.test.mts`, `test/main/folder/folder-watch.test.mts`,
+  `test/main/device/watch-gate.test.mts`, `test/main/sync/relink.test.mts`,
+  `test/main/network/remote-path-carry.test.mts`.

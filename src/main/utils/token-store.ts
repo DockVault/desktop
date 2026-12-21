@@ -19,7 +19,7 @@ import type { SessionBundle } from '../core/app-state';
 /** The slice of Electron's safeStorage this store uses. */
 export interface SafeStorageLike {
   isEncryptionAvailable?(): boolean;
-  getSelectedStorageBackend?(): string;
+  getSelectedStorageBackend?(): string | undefined;
   encryptString(plain: string): Buffer;
   decryptString(encrypted: Buffer): string;
 }
@@ -29,7 +29,7 @@ const FILE = 'session.bin';
 function backendName(safeStorage: SafeStorageLike | null | undefined): string {
   try {
     if (safeStorage && typeof safeStorage.getSelectedStorageBackend === 'function') {
-      return safeStorage.getSelectedStorageBackend();
+      return safeStorage.getSelectedStorageBackend() ?? 'unknown';
     }
   } catch {
     /* fall through */

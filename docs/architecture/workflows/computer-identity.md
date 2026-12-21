@@ -100,11 +100,11 @@ sync wizard. `computeMigration` builds what the tray shows.
 
 ## Tests
 
-- `test/main/device/device-register.test.js`, `test/main/device/device-secret-store.test.js`,
-  `test/main/device/device-refresh.test.js`, `test/main/device/device-grant.test.js`,
-  `test/main/device/device-grant-store.test.js`, `test/main/device/device-pending-grant.test.js`,
-  `test/main/device/device-grant-resume.test.js`, `test/main/device/device-mint.test.js`,
-  `test/main/device/device-migrate.test.js`, `test/main/device/device-http.test.js`,
-  `test/main/device/device-sync-states.test.js`.
-- By hand under Electron: `test/main/device/device-sync-check.js`, `test/main/device/device-lock-check.js`,
-  `test/main/device/device-wiring-check.js`.
+- `test/main/device/device-register.test.mts`, `test/main/device/device-secret-store.test.mts`,
+  `test/main/device/device-refresh.test.mts`, `test/main/device/device-grant.test.mts`,
+  `test/main/device/device-grant-store.test.mts`, `test/main/device/device-pending-grant.test.mts`,
+  `test/main/device/device-grant-resume.test.mts`, `test/main/device/device-mint.test.mts`,
+  `test/main/device/device-migrate.test.mts`, `test/main/device/device-http.test.mts`,
+  `test/main/device/device-sync-states.test.mts`.
+- By hand under Electron: `test/main/device/device-sync-check.mts`, `test/main/device/device-lock-check.mts`,
+  `test/main/device/device-wiring-check.mts`.

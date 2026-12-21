@@ -87,8 +87,8 @@ stops `AutoLock` and calls `daemon.stop()`, which sends `shutdown` to the daemon
 
 ## Tests
 
-- `test/main/security/portable*.test.js`, `test/main/security/selftest.test.js`,
-  `test/main/core/login-item.test.js`, `test/main/core/app-menu.test.js`.
-- Source checks over the wiring files use `test/main/main-source.js`.
+- `test/main/security/portable*.test.mts`, `test/main/security/selftest.test.mts`,
+  `test/main/core/login-item.test.mts`, `test/main/core/app-menu.test.mts`.
+- Source checks over the wiring files use `test/main/main-source.mts`.
 - By hand under Electron: `DOCKVAULT_SMOKE=1` and the tray self-test. See
   [scripts-and-build.md](../scripts-and-build.md#9-tests).

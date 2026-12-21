@@ -73,8 +73,8 @@ The callbacks passed in `boot()`:
 
 ## Tests
 
-- `test/main/sync/sync-status-hub.test.js`, `test/main/sync/sync-status-model.test.js`,
-  `test/main/sync/sync-progress.test.js`, `test/main/views/tray-presentation.test.js`,
-  `test/main/security/honest-reasons.test.js`, `test/main/device/device-sync-states.test.js`.
-- By hand under Electron: `test/main/sync/sync-status-check.js`,
-  `test/main/security/honest-reasons-check.js`, and the tray self-test.
+- `test/main/sync/sync-status-hub.test.mts`, `test/main/sync/sync-status-model.test.mts`,
+  `test/main/sync/sync-progress.test.mts`, `test/main/views/tray-presentation.test.mts`,
+  `test/main/security/honest-reasons.test.mts`, `test/main/device/device-sync-states.test.mts`.
+- By hand under Electron: `test/main/sync/sync-status-check.mts`,
+  `test/main/security/honest-reasons-check.mts`, and the tray self-test.

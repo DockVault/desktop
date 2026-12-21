@@ -74,5 +74,5 @@ Each is gated by `fromTroubleshootPage` in `registerIpc()`.
 
 ## Tests
 
-- `test/main/views/troubleshoot.test.js`.
-- By hand under Electron: `test/main/security/troubleshoot-check.js`.
+- `test/main/views/troubleshoot.test.mts`.
+- By hand under Electron: `test/main/security/troubleshoot-check.mts`.

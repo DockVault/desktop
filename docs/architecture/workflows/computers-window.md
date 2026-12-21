@@ -101,5 +101,5 @@ The pages are `src/renderer/manage.ts` and `src/renderer/status.ts`.
 
 ## Tests
 
-- `test/main/core/manage-view.test.js`, `test/main/views/status-view.test.js`.
-- By hand under Electron: `test/main/core/manage-check.js`.
+- `test/main/core/manage-view.test.mts`, `test/main/views/status-view.test.mts`.
+- By hand under Electron: `test/main/core/manage-check.mts`.

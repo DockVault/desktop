@@ -59,7 +59,7 @@ the shared `preload/types.ts` are described in [code-structure.md](code-structur
 | Command                | What it runs                                                          |
 | ---------------------- | --------------------------------------------------------------------- |
 | `npm start`            | `npm run build`, then `electron .`                                    |
-| `npm test`             | `npm run build`, then `node --test "test/**/*.test.js"`               |
+| `npm test`             | `npm run build`, then `node --test "test/**/*.test.mts"`              |
 | `npm run typecheck`    | `tsc --noEmit` for the main project, then the same for `src/renderer` |
 | `npm run lint`         | `eslint .`                                                            |
 | `npm run format:check` | `prettier . --check`                                                  |
@@ -181,15 +181,15 @@ the first start and kept in `.local/test-server/.env`, which git ignores. Point 
 
 ## 9. Tests
 
-`npm test` builds, then runs every `test/**/*.test.js` with Node's built-in test runner. The tests load
+`npm test` builds, then runs every `test/**/*.test.mts` with Node's built-in test runner. The tests load
 the compiled code from `built`, so they check what ships.
 
-| Folder          | What it covers                                                                                                              |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `test/main`     | The main process, in subfolders by area. The folders are not the same as the folders of `src/main`.                         |
-| `test/preload`  | `preload-surface.test.js` checks that the exposed surface holds no forbidden capability.                                    |
-| `test/renderer` | `renderer-smoke.test.js` loads each page in a stub DOM and drives its first paint.                                          |
-| `test/web-ui`   | `shell-pages.test.js` checks that the shell pages resolve to real files and that nothing outside the named pages is served. |
+| Folder          | What it covers                                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `test/main`     | The main process, in subfolders by area. The folders are not the same as the folders of `src/main`.                          |
+| `test/preload`  | `preload-surface.test.mts` checks that the exposed surface holds no forbidden capability.                                    |
+| `test/renderer` | `renderer-smoke.test.mts` loads each page in a stub DOM and drives its first paint.                                          |
+| `test/web-ui`   | `shell-pages.test.mts` checks that the shell pages resolve to real files and that nothing outside the named pages is served. |
 
 Four kinds of test sit side by side:
 
@@ -199,12 +199,12 @@ Four kinds of test sit side by side:
 - **Source-text tests.** About forty files read the source of `src/main` and check it with regular
   expressions: that a call exists, that one thing comes before another, that a forbidden name is absent.
   They guard wiring that a unit test cannot reach. The ones that read the main process go through
-  `test/main/main-source.js`, which returns `index.ts` and every wiring file together, so a check does not
+  `test/main/main-source.mts`, which returns `index.ts` and every wiring file together, so a check does not
   depend on which file a piece of wiring lives in. Prettier decides where lines break, so these patterns
   allow any whitespace.
-- **Functional checks under Electron.** Files ending in `-check.js`, and `login-restore-integration.js`,
+- **Functional checks under Electron.** Files ending in `-check.mts`, and `login-restore-integration.mts`,
   run under Electron by hand, for example `node_modules/electron/dist/electron.exe
-test/main/sync/sync-enable-check.js`. They open real windows and use the real operating system secret
+test/main/sync/sync-enable-check.mts`. They open real windows and use the real operating system secret
   store. They are not part of `npm test`.
 - **Startup self-checks.** `DOCKVAULT_SMOKE=1` makes the app boot, load the interface, write
   `.local/shell-smoke-result.json` and exit. `DOCKVAULT_TRAY_SELFTEST=1` forces the tray into one drawn

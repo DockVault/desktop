@@ -80,7 +80,7 @@ The callback passed to `new LockState(...)` in `src/main/index.ts`:
 
 ## Tests
 
-- `test/main/sync/lock-state.test.js`, `test/main/security/auto-lock.test.js`,
-  `test/main/sync/backoff-survives-resume.test.js`.
-- By hand under Electron: `test/main/security/autolock-check.js`, `test/main/device/device-lock-check.js`,
-  `test/main/device/lockstate-push-check.js`.
+- `test/main/sync/lock-state.test.mts`, `test/main/security/auto-lock.test.mts`,
+  `test/main/sync/backoff-survives-resume.test.mts`.
+- By hand under Electron: `test/main/security/autolock-check.mts`, `test/main/device/device-lock-check.mts`,
+  `test/main/device/lockstate-push-check.mts`.

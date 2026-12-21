@@ -116,9 +116,9 @@ vault is opened.
 
 ## Tests
 
-- `test/main/sync/sync-wizard.test.js`, `test/main/sync/sync-enable.test.js`,
-  `test/main/sync/relink.test.js`, `test/main/sync/sync-config.test.js`,
-  `test/main/sync/sync-config-store.test.js`, `test/main/device/device-enable.test.js`,
-  `test/main/device/device-register.test.js`, `test/main/device/device-grant.test.js`,
-  `test/main/device/device-pending-grant.test.js`, `test/main/folder/folder-secure.test.js`.
-- By hand under Electron: `test/main/sync/sync-wizard-check.js`, `test/main/sync/sync-enable-check.js`.
+- `test/main/sync/sync-wizard.test.mts`, `test/main/sync/sync-enable.test.mts`,
+  `test/main/sync/relink.test.mts`, `test/main/sync/sync-config.test.mts`,
+  `test/main/sync/sync-config-store.test.mts`, `test/main/device/device-enable.test.mts`,
+  `test/main/device/device-register.test.mts`, `test/main/device/device-grant.test.mts`,
+  `test/main/device/device-pending-grant.test.mts`, `test/main/folder/folder-secure.test.mts`.
+- By hand under Electron: `test/main/sync/sync-wizard-check.mts`, `test/main/sync/sync-enable-check.mts`.

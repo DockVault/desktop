@@ -29,10 +29,10 @@ import { isTransportError } from '../network/net-errors';
 export interface AccessBundle {
   user: string;
   password: string;
-  hostKeys?: string | null;
+  hostKeys: string;
   expiresAt?: string | null;
-  host?: string;
-  port?: number;
+  host: string;
+  port: number;
 }
 
 /** The helper's answer to a credential. On failure it carries a typed reason (`sub`), never a raw error string. */

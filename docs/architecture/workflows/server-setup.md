@@ -104,9 +104,9 @@ and the tray says so when it does.
 
 ## Tests
 
-- `test/main/views/server-setup.test.js`, `test/main/views/server-setup-screen.test.js`,
-  `test/main/views/server-config.test.js`, `test/main/views/server-probe.test.js`,
-  `test/main/views/server-menu.test.js`, `test/main/security/setup-verify.test.js`,
-  `test/main/security/sftp-probe.test.js`, `test/main/security/sftp-endpoint.test.js`,
-  `test/main/network/host-name.test.js`, `test/main/sync/sync-capability.test.js`.
-- By hand under Electron: `test/main/views/server-setup-check.js`, `test/main/security/tls-trust-check.js`.
+- `test/main/views/server-setup.test.mts`, `test/main/views/server-setup-screen.test.mts`,
+  `test/main/views/server-config.test.mts`, `test/main/views/server-probe.test.mts`,
+  `test/main/views/server-menu.test.mts`, `test/main/security/setup-verify.test.mts`,
+  `test/main/security/sftp-probe.test.mts`, `test/main/security/sftp-endpoint.test.mts`,
+  `test/main/network/host-name.test.mts`, `test/main/sync/sync-capability.test.mts`.
+- By hand under Electron: `test/main/views/server-setup-check.mts`, `test/main/security/tls-trust-check.mts`.

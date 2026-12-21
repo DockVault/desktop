@@ -13,14 +13,17 @@
   },
   "main": "built/main/index.js",
   "desktopName": "dockvault.desktop",
+  "imports": {
+    "#built/*": "./built/*"
+  },
   "scripts": {
     "lint": "eslint .",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "typecheck": "tsc --noEmit && tsc --noEmit --project src/renderer",
+    "typecheck": "tsc --noEmit && tsc --noEmit --project src/renderer && tsc --noEmit --project test",
     "build": "node scripts/build.mts",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test \"test/**/*.test.js\"",
+    "test": "npm run build && node --test \"test/**/*.test.mts\"",
     "test-server": "node scripts/test-server.mts",
     "fetch-rclone": "node scripts/fetch-rclone.mts",
     "pack": "npm run build && npm run fetch-rclone && electron-builder --dir",

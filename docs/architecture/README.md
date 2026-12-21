@@ -106,7 +106,7 @@ that keep it manageable, are in [code-structure.md](code-structure.md).
   directly. [scripts-and-build.md](scripts-and-build.md) explains each one, the build, the packaging, the
   pinned rclone and the CI workflows.
 - `test/` holds the tests. Most run under `node --test` against the compiled code in `built`. The files
-  that end in `-check.js` are functional checks that run under Electron by hand. The same page lists them.
+  that end in `-check.mts` are functional checks that run under Electron by hand. The same page lists them.
 
 ## 2. Overview of the workflows
 

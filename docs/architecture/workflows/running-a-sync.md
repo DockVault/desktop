@@ -116,13 +116,13 @@ first check that fails:
 
 ## Tests
 
-- `test/main/sync/sync-scheduler.test.js`, `test/main/sync/scheduler-io.test.js`,
-  `test/main/sync/sync-run.test.js`, `test/main/sync/sync-engine.test.js`,
-  `test/main/sync/resync-zeroloss.test.js`, `test/main/sync/resync-plan.test.js`,
-  `test/main/sync/bisync-outcome.test.js`, `test/main/sync/rclone-runner.test.js`,
-  `test/main/sync/sync-cooldown.test.js`, `test/main/sync/sync-progress.test.js`,
-  `test/main/network/endpoint-gate.test.js`, `test/main/security/cred-cache.test.js`,
-  `test/main/security/daemon-manager.test.js`, `test/main/core/mint-path.test.js`,
-  `test/main/core/run-state-snapshot.test.js`.
-- By hand under Electron: `test/main/sync/rclone-runner-check.js`, `test/main/sync/sync-cooldown-check.js`,
-  `test/main/device/device-sync-check.js`, `test/main/security/daemon-check.js`.
+- `test/main/sync/sync-scheduler.test.mts`, `test/main/sync/scheduler-io.test.mts`,
+  `test/main/sync/sync-run.test.mts`, `test/main/sync/sync-engine.test.mts`,
+  `test/main/sync/resync-zeroloss.test.mts`, `test/main/sync/resync-plan.test.mts`,
+  `test/main/sync/bisync-outcome.test.mts`, `test/main/sync/rclone-runner.test.mts`,
+  `test/main/sync/sync-cooldown.test.mts`, `test/main/sync/sync-progress.test.mts`,
+  `test/main/network/endpoint-gate.test.mts`, `test/main/security/cred-cache.test.mts`,
+  `test/main/security/daemon-manager.test.mts`, `test/main/core/mint-path.test.mts`,
+  `test/main/core/run-state-snapshot.test.mts`.
+- By hand under Electron: `test/main/sync/rclone-runner-check.mts`, `test/main/sync/sync-cooldown-check.mts`,
+  `test/main/device/device-sync-check.mts`, `test/main/security/daemon-check.mts`.

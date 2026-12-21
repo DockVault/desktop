@@ -4,6 +4,7 @@
   "compilerOptions": {
     "rootDir": "./src",
     "noEmit": false,
+    "declaration": true,
     "noEmitOnError": true,
     "allowImportingTsExtensions": false
   },

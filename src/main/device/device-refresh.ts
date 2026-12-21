@@ -111,7 +111,7 @@ function isRotationDue(
  * would suspend the device, so the caller stops presenting it and routes to setting the computer up again.
  */
 function identityIsStaleAfter(
-  result: { ok?: boolean; reason?: string } | null | undefined,
+  result: RefreshResult | { ok?: boolean; reason?: string } | null | undefined,
 ): boolean {
   if (!result || result.ok) return false;
   return (

@@ -604,7 +604,7 @@ function decidingRecord(name: keyof typeof SIG, v: Readings) {
 function classifyConnectionFailure(
   stdout: unknown,
   stderr: unknown,
-  records: unknown,
+  records?: unknown,
 ): string | null {
   // stderr ONLY, and deliberately so. The caller's stdout here is the server's file listing — one name per
   // line, every one of them chosen by whoever can put a file in the vault. Reading a connection verdict out of

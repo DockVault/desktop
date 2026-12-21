@@ -42,7 +42,6 @@ import * as schedulerIo from '../ipc/scheduler-io';
 import type { PressVerdict } from './manual-sync-copy';
 import { ensureFolderSecure, recoverOwnerOnly, classifyForeignAces } from '../folder/folder-secure';
 import { runIcacls, folderSecureIo } from '../folder/folder-permissions';
-import type { SftpCredBundle } from '../../daemon/protocol';
 import { SMOKE } from '../core/shell-constants';
 import { showMessageBox, showOpenDialog } from '../core/dialogs';
 import {
@@ -506,7 +505,7 @@ export function startSyncScheduler(): void {
     // Bind the send to the child epoch sampled at mint time: a restart mid-mint refuses delivery to the
     // replacement child (a credential minted for a child that is gone is never handed to its successor).
     // Every mint fills in the address, and the cache adds the pinned host key.
-    send: (bundle, epoch) => daemon.sendSftpCred(bundle as SftpCredBundle, 12000, epoch),
+    send: (bundle, epoch) => daemon.sendSftpCred(bundle, 12000, epoch),
     epoch: () => daemon.currentEpoch(),
   });
   appState.credCache = credCache;
