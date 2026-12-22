@@ -267,8 +267,8 @@ function keepsApart(dir: string, a: string, b: string) {
 
 // A local file plus a server-only file whose name rclone could pair with it. Where the disk keeps the names apart,
 // the server file is copied down under its own name before the resync. Where the disk treats them as one name, the
-// exclusive create refuses, the repair stops with 'name-clash' before any copy or resync, and the local file is
-// untouched. The test asserts whichever applies to the disk it runs on.
+// exclusive create refuses, the repair ends with the 'name-clash' outcome before any copy or resync, and the local
+// file is untouched. The test asserts whichever applies to the disk it runs on.
 async function assertServerTwin(localName: string, serverName: string) {
   const local = tmp();
   const apart = keepsApart(local, localName, serverName);
@@ -297,7 +297,11 @@ async function assertServerTwin(localName: string, serverName: string) {
     );
     assert.strictEqual(r.preserved, 1);
   } else {
-    await assert.rejects(run, (e: Error & { subReason?: string }) => e.subReason === 'name-clash');
+    const r = await run;
+    assert.strictEqual(r.result, 'name-clash');
+    assert.strictEqual(r.needsAttention, true);
+    assert.strictEqual(r.resyncRequired, null, 'the latch is left as it was');
+    assert.deepStrictEqual(r.detail, { file: serverName, maxBytes: null }, 'names the server file');
     assert.deepStrictEqual(
       rec.args.map((a) => a[0]),
       ['lsf'],
@@ -331,20 +335,19 @@ test('a file dropped into the folder under a server-only name while the copies r
       return { code: 0, stdout: '' };
     },
   });
-  await assert.rejects(
-    zeroLossResync({
-      runner,
-      db: null,
-      vault: 'v',
-      local,
-      remote: 'vault:V',
-      workdir: path.join(local, '..', path.basename(local) + '-wd'),
-      config: '/c',
-      now: () => AT.getTime(),
-    }),
-    (e: Error & { subReason?: string }) =>
-      e.subReason === 'name-clash' && /srvonly\.txt appeared in the folder/.test(e.message),
-  );
+  const r = await zeroLossResync({
+    runner,
+    db: null,
+    vault: 'v',
+    local,
+    remote: 'vault:V',
+    workdir: path.join(local, '..', path.basename(local) + '-wd'),
+    config: '/c',
+    now: () => AT.getTime(),
+  });
+  assert.strictEqual(r.result, 'name-clash');
+  assert.deepStrictEqual(r.detail, { file: 'srvonly.txt', maxBytes: null });
+  assert.strictEqual(r.preserved, 1, 'the copy already made is counted');
   assert.deepStrictEqual(ops, ['lsf', 'check', 'copyto'], 'no resync once the name appeared');
   assert.strictEqual(fs.readFileSync(path.join(local, 'srvonly.txt'), 'utf8'), 'dropped');
   fs.rmSync(local, { recursive: true, force: true });

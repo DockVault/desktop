@@ -56,7 +56,7 @@ const REMOTE_ARGS = Object.freeze([
   '--checkers',
   '1',
 ]);
-import { RESULT, classifyConnectionFailure } from './bisync-outcome';
+import { RESULT, classifyConnectionFailure, showableFileName } from './bisync-outcome';
 import { recordRun } from '../main/utils/state-db';
 
 // `rclone lsf -R --files-only` -> sorted rel paths (forward slashes, rclone's form).
@@ -132,7 +132,8 @@ function baseOf(rel: string) {
 // Reserve `rel` under `localRoot` with O_EXCL (path-contained), bumping a keep-both counter on collision
 // for a conflict copy, or failing closed for a server-only copy: its name being taken means this disk sees it as
 // the same name as a file already here (case or accent encoding), or a file appeared since the scan. The thrown
-// error carries subReason 'name-clash'; the person has to rename one of the two files before the repair can run.
+// error carries subReason 'name-clash', which the repair turns into its 'name-clash' outcome; the person has to
+// rename one of the two files before the repair can run.
 // Returns { full, rel } of the reserved (empty) file.
 function reserveLocalPath(
   localRoot: string,
@@ -156,11 +157,10 @@ function reserveLocalPath(
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       if (action.kind !== 'conflict-keep-both') {
         // The message is fixed on purpose: it must never carry the caught error's text.
-        const clash: RunnerError = new Error(
+        throw nameClash(
+          rel,
           `zero-loss resync: ${rel} is only on the server, but the folder already has a file this disk treats as the same name — refusing to resync`,
         );
-        clash.subReason = 'name-clash';
-        throw clash;
       }
       counter += 1;
       rel = dirOf(action.to) + keepBothName(baseOf(action.from), { source, at, counter });
@@ -206,11 +206,37 @@ function takenOnDisk(localRoot: string, rel: string) {
 function assertStillServerOnly(localRoot: string, names: string[]) {
   const appeared = names.find((rel) => takenOnDisk(localRoot, rel));
   if (appeared === undefined) return;
-  const clash: RunnerError = new Error(
+  throw nameClash(
+    appeared,
     `zero-loss resync: ${appeared} appeared in the folder during the repair, and the server has a file under that name — refusing to resync`,
   );
-  clash.subReason = 'name-clash';
-  throw clash;
+}
+
+// The error both checks above throw: subReason 'name-clash', plus the server file's path so the repair can name it.
+type NameClashError = RunnerError & { clashPath: string };
+function nameClash(rel: string, message: string): NameClashError {
+  const e = new Error(message) as NameClashError;
+  e.subReason = 'name-clash';
+  e.clashPath = rel;
+  return e;
+}
+function clashPathOf(e: unknown): string | null {
+  const c = e as Partial<NameClashError> | null;
+  return c && c.subReason === 'name-clash' && typeof c.clashPath === 'string' ? c.clashPath : null;
+}
+
+// A name clash as the repair's outcome rather than a thrown error, so it reaches the person as itself (which file,
+// and that renaming one of the two is the fix) instead of as an unexplained failure. The latch is left as it was:
+// nothing reached the resync, so no baseline was set or lost. Only the server file's base name travels.
+function nameClashOutcome(rel: string, preserved: number): SyncOutcome {
+  return {
+    ran: true,
+    result: RESULT.NAME_CLASH,
+    preserved,
+    resyncRequired: null,
+    needsAttention: true,
+    detail: { file: showableFileName(rel), maxBytes: null },
+  };
 }
 
 /**
@@ -335,7 +361,15 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
       const p = await prepare();
       if (!p.ok) return { ...credPrepareOutcome(p.reason, true), preserved };
     }
-    const { full, rel } = reserveLocalPath(o.local, action, source, at);
+    let reserved: { full: string; rel: string };
+    try {
+      reserved = reserveLocalPath(o.local, action, source, at);
+    } catch (e) {
+      const clash = clashPathOf(e);
+      if (clash !== null) return nameClashOutcome(clash, preserved);
+      throw e;
+    }
+    const { full, rel } = reserved;
     const cp = await o.runner
       .run(
         ['copyto', `${o.remote}/${action.from}`, full, ...REMOTE_ARGS, ...SYNC_LOG_ARGS],
@@ -353,7 +387,13 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
     preserved += 1;
   }
 
-  assertStillServerOnly(o.local, leftToResync);
+  try {
+    assertStillServerOnly(o.local, leftToResync);
+  } catch (e) {
+    const clash = clashPathOf(e);
+    if (clash !== null) return nameClashOutcome(clash, preserved);
+    throw e;
+  }
 
   // 5. Establish the clean baseline. resync:true satisfies runBisync's gate and CLEARS a resync-required
   //    block; this is the deliberate user action, never an automatic response to an abort.

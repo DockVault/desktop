@@ -252,6 +252,8 @@ const DOOR_REACHED_RESULTS = new Set<string | null | undefined>([
   'channel-refused',
   'abort-excessive-delete',
   'abort-all-changed',
+  // The repair listed the server before it found the clash, so the server was reached.
+  'name-clash',
 ]);
 const doorReached = (o: RunOutcome | null): boolean =>
   !!o && o.ran === true && (o.code === 0 || DOOR_REACHED_RESULTS.has(o.result));

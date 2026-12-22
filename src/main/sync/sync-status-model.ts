@@ -217,6 +217,9 @@ const OUTCOME_STATE: Readonly<Record<string, { state: VaultState; reason?: strin
     // NOT an account remedy: asking someone to sign in because a server is busy would be a lie.
     'channel-refused': { state: STATE.PAUSED, reason: 'sync-server-refusing' },
     'path-too-long': { state: STATE.NEEDS_DECISION, reason: 'path-too-long' },
+    // The repair stopped before its resync: a file only on the server has a name the folder here already holds
+    // (or one the disk treats as the same, ignoring letter case or accents). Only the person can rename one.
+    'name-clash': { state: STATE.NEEDS_DECISION, reason: 'name-clash' },
     // The three ways a file did not land on the server, kept apart because the person's next step differs and
     // because saying the wrong one is worse than saying the vague one:
     //   - the server named a size limit the file is over: nothing is wrong with the sync, one file is too big,
@@ -258,6 +261,7 @@ const EXPLAINS_ITSELF = new Set([
   'upload-not-stored',
   'vault-full',
   'path-too-long',
+  'name-clash',
 ]);
 
 /**

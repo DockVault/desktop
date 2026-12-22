@@ -99,6 +99,7 @@ const REASON_DETAIL: Readonly<Record<string, string>> = Object.freeze({
   'sync-server-unverified': "what's at that address isn't answering as a sync server",
   // An earlier sync of this folder was cut short or is still going, and its lock has not expired yet.
   'earlier-sync-clearing': 'waiting for an earlier sync to clear',
+  'name-clash': 'a file on the server has the same name as one in the folder — rename one',
   // The saved sync state exists but cannot be unlocked/opened on this machine. Lead with reassurance —
   // the person's actual files are never touched by this — because a bare "sync problem" over an unreadable
   // database could read as data loss. (The deliberate reset that clears it is a fast-follow.)
@@ -339,6 +340,13 @@ function reasonSentence(
     // free. It clears ITSELF, so the sentence gives the wait and, pointedly, the two remedies people reach for
     // and that do NOT help here: this is not an account matter and not a stale-credential matter, so anyone
     // told to sign in or to go deactivating credentials would be sent to do harmless, useless work.
+    // The repair stopped before its resync because a file only on the server has a name the folder here already
+    // holds, or one this computer's disk treats as the same (letter case, or an accent stored two ways). Nothing
+    // was overwritten, nothing retries its way out of it, and only the person can choose which file to rename.
+    case 'name-clash': {
+      const what = file || 'A file';
+      return `${what} on the server has the same name as a file in ${name}'s folder on this computer, or one that differs only in capital letters or accents, and this computer can't keep both. Rename one of them.${repairOwed ? thenRepair : ' DockVault will try again on its own.'} Nothing was overwritten.`;
+    }
     case 'sync-server-refusing':
       return `The sync server is temporarily limiting sync attempts from this computer for ${name}. It will try again on its own${wait ? ` in ${wait}` : ''} — signing in again or deactivating credentials won't help.`;
     default:
@@ -763,6 +771,7 @@ const RICH_ACTION: Readonly<Record<string, ActionKind>> = Object.freeze({
   'upload-not-stored': 'open',
   'server-no-space': 'open',
   'sync-server-refusing': 'open',
+  'name-clash': 'open',
 });
 
 function mustActItems(

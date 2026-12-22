@@ -101,6 +101,10 @@ const RESULT = Object.freeze({
   // An earlier run's lock on this folder pair has not expired yet (--max-lock): a run that was cut short, or one
   // still going. Nothing ran; it clears on its own once the lock expires.
   PAIR_LOCKED: 'pair-locked',
+  // The zero-loss repair stopped before its resync: a file only on the server has a name this computer's folder
+  // already holds (equal, or equal once the disk ignores letter case or accent encoding). Nothing was overwritten;
+  // the person has to rename one of the two. Produced by resync-zeroloss, not by reading a bisync run.
+  NAME_CLASH: 'name-clash',
   ERROR: 'error', // any other non-zero exit
 });
 

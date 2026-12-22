@@ -410,6 +410,46 @@ test('a failure nothing could classify still gets an honest sentence, never a ba
   assert.match(toast.body as string, /couldn't tell why/);
 });
 
+test('a name clash names the server file, says to rename one, and is not hidden behind the repair it may owe', () => {
+  assert.deepStrictEqual(OUTCOME_STATE['name-clash'], {
+    state: STATE.NEEDS_DECISION,
+    reason: 'name-clash',
+  });
+  const detail = { file: 'README.txt', maxBytes: null };
+  const item = tray.itemForVault({ vault: 'v', reason: 'name-clash', detail }, named);
+  assertHuman(item.label, 'the menu line');
+  // fileWord quotes the name (U+201C / U+201D), as every other sentence that names a file does.
+  assert.match(
+    item.label,
+    /^“README\.txt” on the server has the same name as a file in Photos's folder/,
+  );
+  assert.match(item.label, /Rename one of them\. DockVault will try again on its own\./);
+  assert.match(item.label, /Nothing was overwritten/);
+  assert.ok(tray.HANDLED_ACTION_KINDS.includes(item.kind));
+  // With a repair owed, the sentence says so instead of promising a retry.
+  const owed = tray.reasonSentence('name-clash', { name: 'Photos', detail, repairOwed: true });
+  assert.match(owed as string, /Then use Repair in the DockVault tray menu/);
+  assert.doesNotMatch(owed as string, /try again on its own/);
+  // Without a showable name it falls back to "A file", never a blank or a token.
+  assert.match(
+    tray.reasonSentence('name-clash', { name: 'Photos' }) as string,
+    /^A file on the server/,
+  );
+  // The press answer is the same sentence.
+  const toast = manualCompletionBody(
+    { phase: 'done', outcome: { result: 'name-clash', detail } },
+    'Photos',
+  );
+  assert.match(toast.body as string, /^“README\.txt” on the server has the same name/);
+  // A repair owed does not replace the reason with the generic "needs a repair".
+  const face = statusModelVaultState({
+    vault: 'v',
+    lastResult: 'name-clash',
+    resyncRequired: true,
+  });
+  assert.strictEqual(face.reason, 'name-clash');
+});
+
 test("an earlier run's lock reads as a calm wait, not as a failure nothing could explain", () => {
   assert.deepStrictEqual(OUTCOME_STATE['pair-locked'], {
     state: STATE.PAUSED,
