@@ -57,10 +57,15 @@ export function liveSocketScript(serverOrigin: string | null | undefined): strin
 `;
 }
 
-/** The vault page with the script loaded first in its <head>, or the page unchanged when it has no <head>. */
-export function withLiveSocket(html: string): string {
+/** The page with a script of the shell's as the first element of its <head>, or unchanged when it has no <head>. */
+export function withHeadScript(html: string, src: string): string {
   const head = /<head\b[^>]*>/i.exec(html);
   if (!head) return html;
   const at = head.index + head[0].length;
-  return `${html.slice(0, at)}<script src="${LIVE_SOCKET_PATH}"></script>${html.slice(at)}`;
+  return `${html.slice(0, at)}<script src="${src}"></script>${html.slice(at)}`;
+}
+
+/** The vault page with the script loaded first in its <head>, or the page unchanged when it has no <head>. */
+export function withLiveSocket(html: string): string {
+  return withHeadScript(html, LIVE_SOCKET_PATH);
 }

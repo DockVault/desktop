@@ -61,7 +61,7 @@ The output keeps the shape of `src`, so a path a module works out from its own l
 ## 3. Inside `src/main`: three kinds of module
 
 Every module in `src/main` is one of three kinds. Knowing which kind a file is tells you how to change it
-and how to test it. Only the second and third kind import `electron` at run time. That is 19 files, and
+and how to test it. Only the second and third kind import `electron` at run time. That is 20 files, and
 the rest use it for types or not at all.
 
 **Pure modules take their effects as arguments.** They hold the rules, the order of steps and the
@@ -76,6 +76,7 @@ operating system, the network or Electron, and they return plain values. Example
 | `device/device-enable.ts`   | Register this computer, grant a vault, switch servers | `DeviceSetupIo`                                     |
 | `views/manage-view.ts`      | The Computers model and the actions                   | `ManageViewIo`                                      |
 | `views/troubleshoot.ts`     | The checks and their wording                          | `TroubleshootIo`                                    |
+| `views/vault-notices.ts`    | Which call and message notices show, and their words  | `NoticeDeps`: show, close, flash, window, lock      |
 | `network/server-setup.ts`   | What the setup screen may know and what may be saved  | probes and writers                                  |
 | `sync/sync-status-model.ts` | One honest status from many signals                   | none, it is a function                              |
 
@@ -114,6 +115,7 @@ instances and call Electron. After the split of `index.ts` they are these files:
 | `views/sync-wizard-window.ts`  | The Set up sync window                                                    |
 | `views/manage-window.ts`       | The Computers window and the sync status window                           |
 | `views/troubleshoot-window.ts` | The Troubleshoot window                                                   |
+| `views/vault-notice-wiring.ts` | Notices of calls and messages from the vault page, and the taskbar flash  |
 
 The wording of what a person reads sits in pure modules next to the wiring: `views/tray-presentation.ts`,
 `sync/enable-copy.ts`, `sync/manual-sync-copy.ts` and `folder/relocate-copy.ts`. They return strings from
@@ -167,10 +169,13 @@ check, built with `serverSetupMod.isTrustedSetupSender`:
 | `fromManagePage`       | the Computers window    | `manage.html`       |
 | `fromStatusPage`       | the sync status window  | `status.html`       |
 | `fromTroubleshootPage` | the Troubleshoot window | `troubleshoot.html` |
+| `isVaultPageSender`    | the main window         | the vault page      |
 
 A message passes only when three things match: the sender is that window's `webContents`, the sender
 frame is the window's main frame, and the frame's URL is exactly `dockvault://app/__dv_shell__/<page>`.
-The vault's own interface runs at a different path of the same origin, so it fails all three checks. The
+The vault's own interface runs at a different path of the same origin, so it fails all three checks.
+`isVaultPageSender` is the one gate for the vault page: it accepts the main window's main frame at
+`dockvault://app/` or `/index.html`, and only for `dockvault:vault.notice`. The
 shell serves `__dv_shell__` from its own files before the proxy is consulted, so the server cannot
 supply content there.
 

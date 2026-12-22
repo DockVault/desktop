@@ -173,6 +173,16 @@ test('the vault page comes with the script and a policy that lets it reach the s
     const res = await handler(SERVER)(new Request(`dockvault://app${at}`));
     const body = await res.text();
     assert.ok(body.includes(`<script src="${LIVE_SOCKET_PATH}"></script>`), at);
+    const notices = body.indexOf('<script src="/__dv_notices__.js"></script>');
+    assert.ok(
+      notices > body.indexOf(LIVE_SOCKET_PATH),
+      `${at}: the notices script follows the live socket's`,
+    );
+    assert.equal(
+      body.search(/<script\b/i),
+      body.indexOf(`<script src="${LIVE_SOCKET_PATH}"`),
+      'which is first',
+    );
     assert.match(
       res.headers.get('content-security-policy') ?? '',
       /connect-src 'self' wss:\/\/vault\.example\.com/,

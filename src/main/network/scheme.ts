@@ -9,7 +9,7 @@
  *   - the interface's download worker ('/download-sw.js') is served from the same pinned tree, never
  *     forwarded, and it is the only service worker script the scheme ever answers;
  *   - the shell's live-socket script (live-socket.ts) is generated here, never forwarded, and the vault page
- *     loads it first;
+ *     loads it first; its notices script (views/vault-notices.ts) is served the same way and loads next;
  *   - every other path is forwarded to the configured server through the transparent proxy (the UI
  *     computes its API base from its own origin, so its API/auth calls arrive here). With no server
  *     configured yet, those paths return a clean 404.
@@ -22,7 +22,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { APP_SCHEME } from '../core/config';
 import * as proxy from './proxy';
-import { LIVE_SOCKET_PATH, liveSocketScript, withLiveSocket } from './live-socket';
+import { LIVE_SOCKET_PATH, liveSocketScript, withHeadScript, withLiveSocket } from './live-socket';
+import { NOTICES_PATH, PAGE_SCRIPT as NOTICES_SCRIPT } from '../views/vault-notices';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -152,9 +153,11 @@ function installHandler(
     const headers: Record<string, string> = { 'content-type': type };
     // The shell owns the policy for the UI document (the bundled UI ships none of its own).
     if (type.startsWith('text/html')) headers['Content-Security-Policy'] = policy();
-    // The vault page loads the shell's live-socket script before its own.
-    if (file === path.join(ROOT, 'index.html'))
-      return new Response(withLiveSocket(fs.readFileSync(file, 'utf8')), { headers });
+    // The vault page loads the shell's live-socket script, then its notices script, before its own.
+    if (file === path.join(ROOT, 'index.html')) {
+      const page = withLiveSocket(withHeadScript(fs.readFileSync(file, 'utf8'), NOTICES_PATH));
+      return new Response(page, { headers });
+    }
     return new Response(fs.readFileSync(file), { headers });
   }
 
@@ -194,6 +197,11 @@ function installHandler(
     }
     if (pathname === LIVE_SOCKET_PATH) {
       return new Response(liveSocketScript(resolveServerOrigin ? resolveServerOrigin() : null), {
+        headers: { 'content-type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+    if (pathname === NOTICES_PATH) {
+      return new Response(NOTICES_SCRIPT, {
         headers: { 'content-type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' },
       });
     }

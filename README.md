@@ -40,11 +40,13 @@ Windows, macOS, and Linux are treated as first-class targets.
   - **Chat and calls.** They work while the main window is open. Closing it to the tray ends the page, so
     a call does not ring and a new message does not show until you open the window again. Closing the
     window during a call asks first and ends the call if you go ahead, and locking the app ends any call.
-    Calls use the
+    While the window is open behind other windows, a call, a missed call or a new message shows a notice
+    and flashes the taskbar; the notice names the person unless the vault's "Hide names in notices" is on
+    or the app is locked. Calls use the
     microphone and the camera; on macOS the system asks the first time, and if it was refused there, allow
     DockVault under Privacy & Security in System Settings (the vault's message speaks of an address bar,
     which the app does not have). Showing your screen in a call is not available in the app yet, and
-    neither are notices of calls and messages through the browser's push service.
+    neither are notices while the window is closed.
   - **PDF preview.** A PDF shows as a blank page in the file preview, because the app's window has no PDF
     viewer. Download the file to read it.
 - **Folder sync** for Standard vaults requires vault 0.28.0 or later, the first release that lets a computer

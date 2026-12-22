@@ -19,6 +19,7 @@ import type { RendererProbe } from './app-state';
 import { messageOf } from './dialogs';
 import { serverConfigState } from '../network/server-switch';
 import { closeDuringCall } from './call-guard';
+import { wireVaultNoticeWindow } from '../views/vault-notice-wiring';
 
 // The keys the reused UI keeps its account session under in localStorage; only the bearer is secret, the
 // rest is session metadata. The bundle they make up is appState.sessionBundle.
@@ -202,6 +203,7 @@ export async function showOrCreateWindow(): Promise<BrowserWindow> {
   if (!SMOKE) win.show(); // in smoke mode the window stays hidden; only that it would show is asserted
   wireCloseToTray(win);
   wireBoundsPersistence(win);
+  wireVaultNoticeWindow(win);
   // A freshly (re-)created window starts from the authoritative state. It carries no zero-knowledge key
   // (the renderer's key is memory-only and died with any prior window), so re-showing requires re-auth
   // until an unlock flow marks it unlocked; the renderer is told the current state so it never assumes.

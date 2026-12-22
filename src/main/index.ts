@@ -41,6 +41,8 @@ import { APP_ORIGIN } from './core/config';
 import * as schemeMod from './network/scheme';
 import { buildCsp } from './security/csp';
 import { hardenSession } from './security/session-hardening';
+import { isVaultPageSender } from './views/vault-notices';
+import { vaultNotices } from './views/vault-notice-wiring';
 import * as liveSocket from './network/live-socket';
 import * as selftest from './security/selftest';
 import * as serverConfig from './network/server-config';
@@ -387,6 +389,8 @@ async function boot(): Promise<void> {
       // #5 clear-on-lock: a lock pauses sync dispatch, so drop the account-tier SFTP credential as hygiene
       // — the main-side cache AND the helper's prepared config — re-minted from the still-live session on
       // unlock/resume. (The account session itself persists across a lock; only the derived credential is dropped.)
+      // A lock takes the call and message notices down: what they named is not for whoever sits down next.
+      if (s === 'locking' || s === 'locked') vaultNotices.clear();
       if (s === 'locked') {
         if (appState.credCache) appState.credCache.clear();
         if (appState.daemon) void appState.daemon.clearSftpCred();
@@ -583,6 +587,15 @@ function registerIpc(): void {
   ipcMain.handle('dockvault:troubleshoot.close', (e) => {
     if (fromTroubleshootPage(e)) closeTroubleshoot();
     return null;
+  });
+
+  // A call or message the vault page saw (views/vault-notices.ts). Only the vault page in the main window's top
+  // frame may ask; main checks every field and writes the words.
+  ipcMain.handle('dockvault:vault.notice', (e, notice: unknown) => {
+    const win = appState.mainWindow;
+    const webContents = win && !win.isDestroyed() ? win.webContents : null;
+    if (!isVaultPageSender(e, { webContents, appOrigin: APP_ORIGIN })) return false;
+    return vaultNotices.handle(notice);
   });
 
   // Non-secret app facts, for any page. It sits HERE, below every page gate, because part of what it

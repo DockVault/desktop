@@ -205,6 +205,14 @@ const api: DockvaultApi = Object.freeze({
       ipcRenderer.invoke('dockvault:troubleshoot.relocate', { vaultId: String(vaultId) }),
     close: () => ipcRenderer.invoke('dockvault:troubleshoot.close'),
   }),
+  vault: Object.freeze<DockvaultApi['vault']>({
+    // A call ringing, a call over, a room's call starting or a message arriving, as the vault page saw it, so the
+    // app can show an OS notice while its window is behind another (views/vault-notices.ts). Main takes it only
+    // from the vault page in the main window's top frame, checks every field, writes the words itself, shows
+    // nothing while the window is in front, and limits how many messages a minute may bring. Resolves whether
+    // a notice was shown; it returns nothing else.
+    notice: (notice) => ipcRenderer.invoke('dockvault:vault.notice', notice),
+  }),
 });
 
 contextBridge.exposeInMainWorld('dockvault', api);

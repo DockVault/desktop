@@ -451,6 +451,22 @@ export interface IpcRequests {
   'dockvault:troubleshoot.open-server-setup': () => null;
   'dockvault:troubleshoot.relocate': (args: { vaultId: string }) => null;
   'dockvault:troubleshoot.close': () => null;
+
+  'dockvault:vault.notice': (notice: VaultNotice) => boolean;
+}
+
+/**
+ * A call or message the vault page saw while it may be behind another window (views/vault-notices.ts). Main
+ * checks every field and decides whether to show it; the page never chooses the words.
+ */
+export interface VaultNotice {
+  kind: 'call' | 'call-over' | 'group-call' | 'message';
+  id?: string | null;
+  conversation?: string | null;
+  name?: string | null;
+  place?: string | null;
+  video?: boolean;
+  missed?: boolean;
 }
 
 /** Everything main pushes to a page unasked, on dockvault:evt:<name>. */
@@ -520,6 +536,9 @@ export interface DockvaultApi {
     readonly openServerSetup: () => Answer<'dockvault:troubleshoot.open-server-setup'>;
     readonly relocateFolder: (vaultId: string) => Answer<'dockvault:troubleshoot.relocate'>;
     readonly close: () => Answer<'dockvault:troubleshoot.close'>;
+  };
+  readonly vault: {
+    readonly notice: (notice: VaultNotice) => Answer<'dockvault:vault.notice'>;
   };
 }
 

@@ -44,12 +44,14 @@ request from the window, in this order:
 1. The download worker path serves `js/download-sw.js` with the headers a service worker needs. Any
    other request for a service worker script is refused.
 2. `LIVE_SOCKET_PATH` (`/__dv_live_socket__.js`) serves the shell's live-socket script, made for the
-   configured server (`network/live-socket.ts`).
+   configured server (`network/live-socket.ts`), and `NOTICES_PATH` (`/__dv_notices__.js`) serves the
+   notices script (`views/vault-notices.ts`).
 3. `SEED_PATH` (`/__dv_session_seed__`) serves a blank page. It exists only so the session can be
    written into storage for the right origin.
 4. Paths that resolve to a file under `vendor/vault/static` are served from disk. HTML gets the content
    security policy from `security/csp.ts`. The vault page (`index.html`) gets the live-socket script as
-   the first element of its `<head>`. A path that leaves the folder is refused.
+   the first element of its `<head>`, and the notices script right after it. A path that leaves the
+   folder is refused.
 5. `SHELL_PATH` (`/__dv_shell__/`) serves DockVault's own pages from `src/renderer`, also with the
    policy.
 6. Every other path goes to `proxy.proxyRequest` (`network/proxy.ts`) when a server is configured. The
@@ -69,6 +71,24 @@ server's socket origin exactly. The socket needs no cookie: the page sends its t
 Chat, calls and the Activity page use this socket. It is open only while the main window is: closing the
 window destroys the page, so calls ring and messages arrive only while it is open. A close during a call
 asks first and ends the call cleanly, and a lock ends any call (`core/call-guard.ts`).
+
+### Notices of calls and messages
+
+While the window is open but not in front, the notices script tells main about a ringing call, a call
+that ended unanswered, a group call that started and a new message. It listens to the events the vault
+page fires (`dockvault:call`, `dockvault:group-call`, `dockvault:chat`), reads the caller or sender and
+the conversation from the page's own state, and calls `window.dockvault.vault.notice`.
+
+1. Main takes the notice only from the vault page in the main window's top frame
+   (`isVaultPageSender`), and checks every field with `readNotice`: ids must look like the vault's ids,
+   and names lose control and direction characters and are cut to 80 characters.
+2. `createVaultNotices` decides. With the window in front nothing shows. A ringing call shows a notice
+   that stays until the call is answered or ends, and flashes the taskbar. A call that ends unanswered
+   becomes a missed-call notice. Messages show at most 12 a minute, one notice per conversation.
+3. Names follow the vault's "Hide names in notices" setting, and never show while the app is locked.
+   Locking closes every notice.
+4. A click on a notice brings the window forward and opens the conversation through `Push.opened`
+   (`views/vault-notice-wiring.ts`).
 
 ### Keeping the session
 
@@ -99,7 +119,8 @@ asks first and ends the call cleanly, and a lock ends any call (`core/call-guard
 - `test/main/network/proxy.test.mts`, `test/main/security/csp.test.mts`,
   `test/main/security/token-store.test.mts`, `test/main/security/session-visible-on-sign-in.test.mts`,
   `test/main/core/bundled-ui.test.mts`, `test/main/device/scheme-worker.test.mts`,
-  `test/main/network/live-socket.test.mts`, `test/main/security/media-permission.test.mts`.
+  `test/main/network/live-socket.test.mts`, `test/main/security/media-permission.test.mts`,
+  `test/main/views/vault-notices.test.mts`.
 - By hand under Electron: `test/main/core/session-restore-check.mts`, `test/main/network/proxy-check.mts`,
   `test/main/network/partition-check.mts`, `test/web-ui/spa-boot-check.mts`,
-  `test/main/network/live-call-check.mts`.
+  `test/main/network/live-call-check.mts`, `test/main/views/vault-notices-check.mts`.
