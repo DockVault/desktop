@@ -98,6 +98,9 @@ const RESULT = Object.freeze({
   FILE_TOO_LARGE: 'file-too-large', // the server refused a file for exceeding a size limit it named
   SERVER_NO_SPACE: 'server-no-space', // the server said it had no room to receive the file
   UPLOAD_NOT_STORED: 'upload-not-stored', // the bytes went up and the file was not there afterwards — cause not knowable here
+  // An earlier run's lock on this folder pair has not expired yet (--max-lock): a run that was cut short, or one
+  // still going. Nothing ran; it clears on its own once the lock expires.
+  PAIR_LOCKED: 'pair-locked',
   ERROR: 'error', // any other non-zero exit
 });
 
@@ -309,6 +312,14 @@ const SIG = Object.freeze({
   // here — the main process asks the server's own numbers before anything specific is claimed.
   uploadNotStored:
     /partial file rename failed|rename failed: file does not exist|failed to copy: object not found|setmodtime stat failed: object not found/i,
+  // An earlier run still holds the pair's lock. Recorded from the pinned helper (1.75.0) on a second run after a
+  // killed one: exit 1 and, at NOTICE level with no subject, "Failed to bisync: <colour>prior lock file found:
+  // <workdir>\<pair>.lck" followed by a tip. Read only where nothing else explained the failure (see
+  // classifyBisyncOutcome), so it can only ever take the place of the generic 'error'.
+  pairLocked: new RegExp(
+    `${LINE_LEAD}` + String.raw`Failed to bisync:\s*(?:\x1b\[[0-9;]*m)*prior lock file found`,
+    'i',
+  ),
 });
 
 /*
@@ -337,6 +348,8 @@ const JSON_SIG: Partial<Record<keyof typeof SIG, RegExp>> = Object.freeze({
   // expects the whole sentence — would stop matching and nothing would latch the repair. Covering the
   // second costs a line; noticing that it had stopped being covered would cost a vault.
   allChanged: /^all files (?:were )?changed\b/im,
+  // The tool's own sentence from the start of the message; colour escapes are already stripped from records.
+  pairLocked: /^Failed to bisync:\s*prior lock file found\b/im,
 });
 
 // The remote-relative path rclone names on the line that FAILED. Only the file's own name is kept (never the
@@ -538,6 +551,9 @@ function haystack(stdout: unknown, stderr: unknown) {
  * `everything` — every record, whatever its level, plus the text. Used ONLY for the keep-both conflict
  *              signature, whose evidence the tool logs below error level. Nothing latching or alarming is
  *              read from it (see the note at the conflict check).
+ * `subjectless` — every record with no subject, whatever its level, and NOT cut to its opener, plus the text.
+ *              Used ONLY for the lock refusal, which the tool logs at notice level inside its "Failed to
+ *              bisync:" wrapper. Its signature is anchored to the start of the message, where a name cannot be.
  */
 function readings(stdout: unknown, stderr: unknown, records: unknown) {
   // Flattened again here, defensively. A message is anchored at its START by the signatures above, and that
@@ -568,6 +584,7 @@ function readings(stdout: unknown, stderr: unknown, records: unknown) {
     verdict: reading(verdictRecs),
     runVoice: reading(verdictRecs.filter((r) => r.object == null)),
     everything: reading(recs.map(cutToItsOpener)),
+    subjectless: reading(recs.filter((r) => r.object == null)),
   };
 }
 
@@ -767,6 +784,11 @@ function classifyBisyncOutcome(o: BisyncRunOutput): BisyncOutcome {
         needsAttention: true,
         detail: decided('pathTooLong').detail,
       };
+    // An earlier run's lock on the pair. Nothing ran, so no baseline changed, and it clears once the lock
+    // expires. Checked last on purpose: at worst it replaces the generic error, never an abort, a latch, or a
+    // connection verdict.
+    if (fires('pairLocked', v, v.subjectless))
+      return { result: RESULT.PAIR_LOCKED, resyncRequired: null, needsAttention: true };
     return { result: RESULT.ERROR, resyncRequired: null, needsAttention: true };
   }
 

@@ -97,6 +97,8 @@ const REASON_DETAIL: Readonly<Record<string, string>> = Object.freeze({
   // The server said it had no room for a file. Nothing on this computer to fix, and it may have room later.
   'server-no-space': 'the sync server has no free space for new files right now',
   'sync-server-unverified': "what's at that address isn't answering as a sync server",
+  // An earlier sync of this folder was cut short or is still going, and its lock has not expired yet.
+  'earlier-sync-clearing': 'waiting for an earlier sync to clear',
   // The saved sync state exists but cannot be unlocked/opened on this machine. Lead with reassurance —
   // the person's actual files are never touched by this — because a bare "sync problem" over an unreadable
   // database could read as data loss. (The deliberate reset that clears it is a fast-follow.)

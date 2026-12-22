@@ -236,6 +236,9 @@ const OUTCOME_STATE: Readonly<Record<string, { state: VaultState; reason?: strin
     // probe; persisting, the status sink escalates it to a problem that still names the real cause.
     'connect-failed': { state: STATE.PAUSED, reason: 'sync-server-unreachable' },
     'host-key-unverified': { state: STATE.PAUSED, reason: 'cannot-verify-yet' },
+    // An earlier run's lock on the folder pair has not expired yet (a run cut short, or one still going). Nothing
+    // ran and nothing is wrong with the vault; it clears on its own within minutes, so it is a calm wait.
+    'pair-locked': { state: STATE.PAUSED, reason: 'earlier-sync-clearing' },
     'host-key-mismatch': { state: STATE.SYNC_PROBLEM, reason: 'host-key-mismatch' },
     error: { state: STATE.SYNC_PROBLEM, reason: 'error' },
     // Persistent failure to sync at all (repeated run errors, or repeated failures before a run even starts).

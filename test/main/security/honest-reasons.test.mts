@@ -410,6 +410,23 @@ test('a failure nothing could classify still gets an honest sentence, never a ba
   assert.match(toast.body as string, /couldn't tell why/);
 });
 
+test("an earlier run's lock reads as a calm wait, not as a failure nothing could explain", () => {
+  assert.deepStrictEqual(OUTCOME_STATE['pair-locked'], {
+    state: STATE.PAUSED,
+    reason: 'earlier-sync-clearing',
+  });
+  const glance = tray.REASON_DETAIL['earlier-sync-clearing'];
+  assertHuman(glance, 'the tray glance suffix');
+  assert.match(glance, /earlier sync/);
+  const toast = manualCompletionBody(
+    { phase: 'done', outcome: { result: 'pair-locked' } },
+    'Photos',
+  );
+  assertHuman(toast.body, 'the press answer');
+  assert.match(toast.body as string, /waiting for an earlier sync to clear/);
+  assert.doesNotMatch(toast.body as string, /couldn't tell why/);
+});
+
 test('no reason the app can produce falls through to a bare token or a blank', () => {
   // Every outcome the helper (or the scheduler's re-typing) can produce, checked at the surface that actually
   // shows it: a reason that needs a person appears as a tray MENU ITEM, and one that is merely a wait appears

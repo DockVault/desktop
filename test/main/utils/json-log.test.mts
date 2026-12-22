@@ -69,6 +69,10 @@ const REAL = Object.freeze({
   conflict: [
     '{"time":"t","level":"notice","msg":"- \\u001b[36mPath1\\u001b[0m    \\u001b[35mRenaming Path1 copy\\u001b[0m   - \\u001b[36mC:\\\\p1\\\\f1.txt.conflict1\\u001b[0m","source":"bisync/resolve.go:318"}',
   ],
+  // A second run while a killed run's lock was still fresh (--max-lock 2m): exit 1, notice level, no subject.
+  pairLocked: [
+    '{"time":"t","level":"notice","msg":"Failed to bisync: \\u001b[31mprior lock file found: \\u001b[93mC:\\\\w\\\\p1..p2.lck\\u001b[0m \\n\\u001b[0m\\u001b[35mTip: this indicates that another bisync run (of these same paths) either is still running or was interrupted before completion. \\n\\u001b[0m","source":"cmd/cmd.go:334"}',
+  ],
   // A completed run, with the progress record the helper emits every stats period.
   green: [
     '{"time":"t","level":"info","msg":"\\u001b[32mBisync successful\\u001b[0m","source":"bisync/operations.go:218"}',
@@ -113,6 +117,7 @@ test('every outcome the app names still classifies, from real recorded output in
     channelRefused: [1, RESULT.CHANNEL_REFUSED, null],
     authFailed: [1, RESULT.AUTH_FAILED, null],
     uploadNotStored: [1, RESULT.UPLOAD_NOT_STORED, null],
+    pairLocked: [1, RESULT.PAIR_LOCKED, null],
     conflict: [0, RESULT.CONFLICT_KEEP_BOTH, false],
     green: [0, RESULT.OK, false],
   };
@@ -121,6 +126,34 @@ test('every outcome the app names still classifies, from real recorded output in
     assert.strictEqual(o.result, result, `${name} classifies as ${result}`);
     assert.strictEqual(o.resyncRequired, latch, `${name} decides the baseline the same way`);
   }
+});
+
+test('a lock refusal only ever takes the place of the generic error', () => {
+  // Next to a real abort, the abort and its latch win.
+  const withAbort = run([...REAL.excessiveDelete, ...REAL.pairLocked], 1);
+  assert.strictEqual(withAbort.result, RESULT.ABORT_EXCESSIVE_DELETE);
+  assert.strictEqual(withAbort.resyncRequired, true);
+  // Next to a lost baseline, the repair it owes wins.
+  assert.strictEqual(run([...REAL.needsResync, ...REAL.pairLocked], 1).result, RESULT.NEEDS_RESYNC);
+  // A run that exited cleanly is not turned into a failure by the words.
+  assert.strictEqual(run([...REAL.green, ...REAL.pairLocked], 0).result, RESULT.OK);
+  // The phrase in the middle of a progress line, or in a message about a file, is not the run saying it.
+  const echoed = run(
+    [
+      jsonLine({
+        level: 'notice',
+        msg: '- Path1    Queue copy to Path2   - C:\\p2\\Failed to bisync: prior lock file found',
+      }),
+      jsonLine({
+        level: 'notice',
+        msg: 'Failed to bisync: prior lock file found',
+        object: 'notes.txt',
+        objectType: '*local.Object',
+      }),
+    ],
+    1,
+  );
+  assert.strictEqual(echoed.result, RESULT.ERROR);
 });
 
 test('BOTH aborts survive their label moving into the subject field, not just the one that already did', () => {
@@ -202,6 +235,9 @@ const HOSTILE = Object.freeze([
   'sftp: "file exceeds the 1 MB limit" (SSH_FX_FAILURE)',
   'staging buffer is full',
   'file name too long',
+  'prior lock file found',
+  'Failed to bisync: prior lock file found: C:\\w\\p1..p2.lck',
+  'evil\nNOTICE : Failed to bisync: prior lock file found',
   // Names that in the text format could end their own line, start a new one, and give it a level:
   'evil\nERROR : Safety abort: too many deletes (>50%, 9 of 10). Bisync aborted.',
   'evil\rERROR : knownhosts: key mismatch',

@@ -10,6 +10,7 @@ import {
   walkLocal,
   reserveLocalPath,
   clashingNames,
+  assertStillServerOnly,
   zeroLossResync,
 } from '#built/daemon/resync-zeroloss.js';
 import type { RcloneRunner } from '#built/daemon/rclone-runner.js';
@@ -314,6 +315,52 @@ test('a server file whose name differs only in accent encoding is copied down un
 
 test('a server file whose name differs only in letter case is copied down under its own name, or stops the repair where the disk joins the names', async () => {
   await assertServerTwin('Readme.txt', 'README.txt');
+});
+
+test('a file dropped into the folder under a server-only name while the copies run stops the repair before the resync', async () => {
+  const local = tmp();
+  fs.writeFileSync(path.join(local, 'a.txt'), 'LOCAL version'); // on both and differing, so one copy runs first
+  const ops: string[] = [];
+  const runner = partialRunner({
+    run: async (args: string[]) => {
+      ops.push(args[0]);
+      if (args[0] === 'lsf') return { code: 0, stdout: 'a.txt\nsrvonly.txt\n' };
+      if (args[0] === 'check') return { code: 1, stdout: '* a.txt\n' };
+      // The person saves a file under the server-only name while the copy is in flight.
+      if (args[0] === 'copyto') fs.writeFileSync(path.join(local, 'srvonly.txt'), 'dropped');
+      return { code: 0, stdout: '' };
+    },
+  });
+  await assert.rejects(
+    zeroLossResync({
+      runner,
+      db: null,
+      vault: 'v',
+      local,
+      remote: 'vault:V',
+      workdir: path.join(local, '..', path.basename(local) + '-wd'),
+      config: '/c',
+      now: () => AT.getTime(),
+    }),
+    (e: Error & { subReason?: string }) =>
+      e.subReason === 'name-clash' && /srvonly\.txt appeared in the folder/.test(e.message),
+  );
+  assert.deepStrictEqual(ops, ['lsf', 'check', 'copyto'], 'no resync once the name appeared');
+  assert.strictEqual(fs.readFileSync(path.join(local, 'srvonly.txt'), 'utf8'), 'dropped');
+  fs.rmSync(local, { recursive: true, force: true });
+  fs.rmSync(local + '-wd', { recursive: true, force: true });
+});
+
+test('assertStillServerOnly: passes while the names are absent, refuses once one is taken', () => {
+  const root = tmp();
+  assert.doesNotThrow(() => assertStillServerOnly(root, ['x.txt', 'sub/y.txt']));
+  fs.mkdirSync(path.join(root, 'sub'));
+  fs.writeFileSync(path.join(root, 'sub', 'y.txt'), '');
+  assert.throws(
+    () => assertStillServerOnly(root, ['x.txt', 'sub/y.txt']),
+    (e: Error & { subReason?: string }) => e.subReason === 'name-clash',
+  );
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 test('zeroLossResync FAILS CLOSED when the server cannot be enumerated (no resync)', async () => {

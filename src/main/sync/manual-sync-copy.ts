@@ -89,6 +89,8 @@ function bodyForConditionReason(
       return `${name} can't sync: the sync server can't be reached right now. Run Troubleshoot in the DockVault tray menu to check the address.`;
     case 'sync-server-unverified':
       return `${name} can't sync: what's at the sync server address isn't answering as a sync server. Run Troubleshoot in the DockVault tray menu to check it.`;
+    case 'earlier-sync-clearing':
+      return `${name} is waiting for an earlier sync to clear. DockVault will try again on its own; nothing here was changed.`;
     case 'helper-not-ready':
       // The sync helper (rclone) isn't ready — a NON-retrying must-act (a wrong/missing/blocked binary, or one
       // that won't start), so NEVER the calm "try again in a moment" that would tell a different story than the

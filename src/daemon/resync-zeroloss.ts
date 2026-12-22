@@ -16,7 +16,8 @@
  *    keep-both collision bumps the counter and retries. A server-only collision fails closed: the disk already
  *    holds a file it treats as the same name (letter case or accent encoding on a case- or normalization-
  *    insensitive disk), or one appeared since the scan. A preservation copy that overwrote a real file would
- *    itself be the loss.
+ *    itself be the loss. The server-only names left to the resync are checked again just before it starts,
+ *    so a file dropped into the folder during the copies stops the repair instead of being paired.
  *  - PATH-CONTAINED: a preserved copy can only land inside the local target dir (a name with a separator
  *    cannot escape it).
  *  - TRANSIENT-CONTENT hygiene: the content compare streams via `rclone check --download` (no persisted
@@ -184,15 +185,32 @@ function clashingNames(localRoot: string, serverOnly: string[], localList: strin
   const uses = new Map<string, number>();
   for (const rel of [...localList, ...serverOnly])
     uses.set(fold(rel), (uses.get(fold(rel)) ?? 0) + 1);
-  const onDisk = (rel: string) => {
-    try {
-      fs.lstatSync(path.join(localRoot, rel));
-      return true;
-    } catch (e) {
-      return (e as NodeJS.ErrnoException).code !== 'ENOENT';
-    } // cannot tell: treat the name as taken
-  };
-  return serverOnly.filter((rel) => (uses.get(fold(rel)) ?? 0) > 1 || onDisk(rel));
+  return serverOnly.filter((rel) => (uses.get(fold(rel)) ?? 0) > 1 || takenOnDisk(localRoot, rel));
+}
+
+// Whether the disk already holds something under `rel`, by its own idea of a name (so letter case or accent
+// encoding count where the disk ignores them). An answer it cannot give is taken as yes.
+function takenOnDisk(localRoot: string, rel: string) {
+  try {
+    fs.lstatSync(path.join(localRoot, rel));
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== 'ENOENT';
+  }
+}
+
+// The server-only names left to the resync were checked once, when the plan was made. A file the person drops
+// into the folder under one of those names while the copies run would be paired with the server's file by the
+// resync, and the local one would win. So they are checked again right before it starts, and the repair stops
+// with 'name-clash' if one has appeared. Copies already made stay; they are the server's own files.
+function assertStillServerOnly(localRoot: string, names: string[]) {
+  const appeared = names.find((rel) => takenOnDisk(localRoot, rel));
+  if (appeared === undefined) return;
+  const clash: RunnerError = new Error(
+    `zero-loss resync: ${appeared} appeared in the folder during the repair, and the server has a file under that name — refusing to resync`,
+  );
+  clash.subReason = 'name-clash';
+  throw clash;
 }
 
 /**
@@ -304,8 +322,11 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
   }
 
   // 3. Plan + 4. preserve each losing version on LOCAL, exclusive-create, before the resync.
+  const clashing = clashingNames(o.local, serverOnly, localList);
+  const clashingSet = new Set(clashing);
+  const leftToResync = serverOnly.filter((rel) => !clashingSet.has(rel));
   const plan = planPreservation(
-    { serverOnly: clashingNames(o.local, serverOnly, localList), differing, localFiles: localList },
+    { serverOnly: clashing, differing, localFiles: localList },
     { source, at },
   );
   let preserved = 0;
@@ -331,6 +352,8 @@ async function zeroLossResync(o: SyncRequest): Promise<SyncOutcome> {
     }
     preserved += 1;
   }
+
+  assertStillServerOnly(o.local, leftToResync);
 
   // 5. Establish the clean baseline. resync:true satisfies runBisync's gate and CLEARS a resync-required
   //    block; this is the deliberate user action, never an automatic response to an abort.
@@ -391,4 +414,5 @@ export {
   walkLocal,
   reserveLocalPath,
   clashingNames,
+  assertStillServerOnly,
 };
