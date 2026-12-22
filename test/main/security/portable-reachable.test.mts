@@ -125,7 +125,9 @@ test('an installed app cannot be talked into being portable by whoever set the v
 // identity, session and database instead.
 test('a real portable launch is not demoted because of where it was downloaded to', () => {
   const exe = unpackedApp(); // <temp>\<id>\DockVault.exe, as the stub makes it
-  const ancestors = [os.tmpdir(), path.dirname(os.tmpdir()), path.parse(os.tmpdir()).root];
+  const ancestors = [
+    ...new Set([os.tmpdir(), path.dirname(os.tmpdir()), path.parse(os.tmpdir()).root]),
+  ];
   let checked = 0;
   for (const exeDir of ancestors) {
     const launcher = path.join(exeDir, 'DockVault-0.1.0-win-x64-portable.exe');
@@ -149,7 +151,13 @@ test('a real portable launch is not demoted because of where it was downloaded t
     });
     assert.equal(r.portable, true, `launched from ${exeDir}: this is a genuine portable run`);
   }
-  assert.ok(checked >= 2, 'at least the temp folder and its parent were reachable to test');
+  // On Windows, where portable builds run, the temp folder's parent is the person's own AppData\Local. Elsewhere
+  // it is usually the root, which only an administrator can write, so the temp folder alone is tested there.
+  const needed = process.platform === 'win32' ? 2 : 1;
+  assert.ok(
+    checked >= needed,
+    `at least ${needed} of the temp folder and its parents were reachable to test`,
+  );
 });
 
 // BLOCKER 3. The guard went on the LAUNCH path — whether the app registers itself unasked — and the
