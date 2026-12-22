@@ -1,5 +1,5 @@
 /*
- * A call is never left running by the shell: a close asks first and ends it, and a lock ends it.
+ * A call is never left running by the shell: a close or a quit asks first and ends it, and a lock ends it.
  */
 
 import test from 'node:test';
@@ -7,7 +7,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { IN_CALL_JS, END_CALLS_JS, closeDuringCall } from '#built/main/core/call-guard.js';
+import {
+  IN_CALL_JS,
+  END_CALLS_JS,
+  closeDuringCall,
+  createQuitGuard,
+} from '#built/main/core/call-guard.js';
 import { RENDERER_PURGE_JS } from '#built/main/security/lock-state.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
@@ -140,6 +145,100 @@ test('the close handler asks about a call before the page is destroyed', () => {
   const at = src.indexOf('function wireCloseToTray(');
   const body = src.slice(at, src.indexOf('\n}\n', at));
   const order = ['closeDuringCall(', "answer === 'keep'", 'captureSession()', 'win.destroy()'];
+  order.reduce((from, step) => {
+    const i = body.indexOf(step, from);
+    assert.ok(i >= from, `in order: ${step}`);
+    return i + step.length;
+  }, 0);
+});
+
+// The quit guard, with the page, the question and the second quit as stand-ins.
+function quitGuard(inCall: unknown, answer: boolean, withPage = true) {
+  const p = fakePage(inCall);
+  let quits = 0;
+  let asked = 0;
+  let release: () => void = () => {};
+  const settled = new Promise<void>((r) => (release = r));
+  const hold = createQuitGuard({
+    page: () => (withPage ? p : null),
+    ask: async () => (++asked, answer),
+    quit: () => {
+      quits++;
+      release();
+    },
+    timeoutMs: 20,
+  });
+  const event = () => {
+    let prevented = false;
+    return { e: { preventDefault: () => (prevented = true) }, prevented: () => prevented };
+  };
+  return { p, hold, event, settled, quits: () => quits, asked: () => asked };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 30));
+
+test('a quit with no window goes straight through', () => {
+  const g = quitGuard(false, true, false);
+  const ev = g.event();
+  assert.equal(g.hold(ev.e), false);
+  assert.equal(ev.prevented(), false);
+  assert.equal(g.quits(), 0);
+});
+
+test('a quit with no call is held only to ask the page, then goes through without a question', async () => {
+  const g = quitGuard(false, true);
+  const first = g.event();
+  assert.equal(g.hold(first.e), true);
+  assert.equal(first.prevented(), true);
+  await g.settled;
+  assert.equal(g.quits(), 1);
+  assert.equal(g.asked(), 0);
+  const again = g.event();
+  assert.equal(g.hold(again.e), false, 'the quit that comes back is let through');
+  assert.equal(again.prevented(), false);
+});
+
+test('a quit during a call asks: going ahead ends the call, then quits', async () => {
+  const g = quitGuard(true, true);
+  assert.equal(g.hold(g.event().e), true);
+  await g.settled;
+  assert.equal(g.asked(), 1);
+  assert.deepEqual(g.p.ran, ['ask-page', 'end']);
+  assert.equal(g.quits(), 1);
+});
+
+test('keeping the call keeps the app, and the next quit asks again', async () => {
+  const g = quitGuard(true, false);
+  assert.equal(g.hold(g.event().e), true);
+  await tick();
+  assert.equal(g.quits(), 0);
+  assert.deepEqual(g.p.ran, ['ask-page'], 'nothing is ended');
+  const next = g.event();
+  assert.equal(g.hold(next.e), true);
+  assert.equal(next.prevented(), true);
+  await tick();
+  assert.equal(g.asked(), 2);
+});
+
+test('a second quit while the first is deciding is held without a second question', async () => {
+  const g = quitGuard(true, true);
+  assert.equal(g.hold(g.event().e), true);
+  const second = g.event();
+  assert.equal(g.hold(second.e), true);
+  assert.equal(second.prevented(), true);
+  await g.settled;
+  assert.equal(g.asked(), 1);
+  assert.equal(g.quits(), 1);
+});
+
+test('before-quit asks about a call before it stops anything', () => {
+  const src = fs
+    .readFileSync(path.join(ROOT, 'src', 'main', 'index.ts'), 'utf8')
+    .replace(/\r\n/g, '\n');
+  const at = src.indexOf("app.on('before-quit'");
+  assert.ok(at > 0);
+  const body = src.slice(at, src.indexOf('\n  });\n', at));
+  const order = ['holdQuitForCall(e)', 'return;', 'appState.isQuitting = true', 'daemon.stop()'];
   order.reduce((from, step) => {
     const i = body.indexOf(step, from);
     assert.ok(i >= from, `in order: ${step}`);

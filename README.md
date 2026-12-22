@@ -39,7 +39,9 @@ Windows, macOS, and Linux are treated as first-class targets.
     for the audit log there.
   - **Chat and calls.** They work while the main window is open. Closing it to the tray ends the page, so
     a call does not ring and a new message does not show until you open the window again. Closing the
-    window during a call asks first and ends the call if you go ahead, and locking the app ends any call.
+    window or quitting during a call asks first and ends the call if you go ahead, and locking the app
+    ends any call. During a call the tray says "In a call", and its menu's "Back to the call" brings the
+    window forward.
     While the window is open behind other windows, a call, a missed call or a new message shows a notice
     and flashes the taskbar; the notice names the person unless the vault's "Hide names in notices" is on
     or the app is locked. Calls use the

@@ -115,7 +115,7 @@ instances and call Electron. After the split of `index.ts` they are these files:
 | `views/sync-wizard-window.ts`  | The Set up sync window                                                    |
 | `views/manage-window.ts`       | The Computers window and the sync status window                           |
 | `views/troubleshoot-window.ts` | The Troubleshoot window                                                   |
-| `views/vault-notice-wiring.ts` | Notices of calls and messages from the vault page, and the taskbar flash  |
+| `views/vault-notice-wiring.ts` | Call and message notices, the taskbar flash, whether a call is going on   |
 
 The wording of what a person reads sits in pure modules next to the wiring: `views/tray-presentation.ts`,
 `sync/enable-copy.ts`, `sync/manual-sync-copy.ts` and `folder/relocate-copy.ts`. They return strings from
@@ -175,7 +175,7 @@ A message passes only when three things match: the sender is that window's `webC
 frame is the window's main frame, and the frame's URL is exactly `dockvault://app/__dv_shell__/<page>`.
 The vault's own interface runs at a different path of the same origin, so it fails all three checks.
 `isVaultPageSender` is the one gate for the vault page: it accepts the main window's main frame at
-`dockvault://app/` or `/index.html`, and only for `dockvault:vault.notice`. The
+`dockvault://app/` or `/index.html`, and only for `dockvault:vault.notice` and `dockvault:vault.in-call`. The
 shell serves `__dv_shell__` from its own files before the proxy is consulted, so the server cannot
 supply content there.
 

@@ -32,8 +32,8 @@ A second launch does not start a second copy. It shows the window of the copy th
    Electron accepts this only before it is ready.
 4. `app.requestSingleInstanceLock()`. A second instance quits. The first one gets `second-instance` and
    calls `showOrCreateWindow`.
-5. App handlers: `second-instance` and `activate` call `showOrCreateWindow`. `before-quit` stops the
-   automatic lock and the daemon. `open-url` is refused.
+5. App handlers: `second-instance` and `activate` call `showOrCreateWindow`. `before-quit` asks about a
+   call, then stops the automatic lock and the daemon. `open-url` is refused.
 6. `app.whenReady().then(boot)`.
 
 ### `boot()`, the window and the tray
@@ -79,8 +79,11 @@ A second launch does not start a second copy. It shows the window of the copy th
 
 Closing the window destroys its page and keeps the app in the tray (`wireCloseToTray`). During a call it
 asks first, and ends the call before the page goes (`core/call-guard.ts`); a page that does not answer
-never holds the close up. "Quit" in the tray calls `app.quit()`. `before-quit`
-stops `AutoLock` and calls `daemon.stop()`, which sends `shutdown` to the daemon and then kills the child process.
+never holds the close up. "Quit" in the tray calls `app.quit()`. `before-quit` first runs
+`holdQuitForCall` (`createQuitGuard` in `core/call-guard.ts`): with the main window open it holds the quit
+while it asks the page about a call. During a call it asks "End the call and quit?"; keeping the call
+keeps the app, and going ahead ends the call and quits again. Then `before-quit` stops `AutoLock` and
+calls `daemon.stop()`, which sends `shutdown` to the daemon and then kills the child process.
 
 ## Rules the code enforces
 
@@ -92,7 +95,8 @@ stops `AutoLock` and calls `daemon.stop()`, which sends `shutdown` to the daemon
 ## Tests
 
 - `test/main/security/portable*.test.mts`, `test/main/security/selftest.test.mts`,
-  `test/main/core/login-item.test.mts`, `test/main/core/app-menu.test.mts`.
+  `test/main/core/login-item.test.mts`, `test/main/core/app-menu.test.mts`,
+  `test/main/core/call-guard.test.mts`.
 - Source checks over the wiring files use `test/main/main-source.mts`.
 - By hand under Electron: `DOCKVAULT_SMOKE=1` and the tray self-test. See
   [scripts-and-build.md](../scripts-and-build.md#9-tests).

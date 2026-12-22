@@ -14,6 +14,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {
   PAGE_SCRIPT,
+  IN_CALL_CHECK_MS,
   readNotice,
   noticeText,
   createVaultNotices,
@@ -34,26 +35,37 @@ const ROOM = '99999999-8888-7777-6666-555555555555';
 function page({ hideNames = false } = {}) {
   const listeners = new Map<string, ((e: { detail: unknown }) => void)[]>();
   const sent: Record<string, unknown>[] = [];
+  const inCallSaid: boolean[] = [];
   const incoming = new Map<string, unknown>();
   const byId = new Map<string, unknown>();
+  const now = { call: false, group: false };
   const window = {
     addEventListener: (type: string, fn: (e: { detail: unknown }) => void) =>
       listeners.set(type, [...(listeners.get(type) ?? []), fn]),
-    dockvault: { vault: { notice: (n: Record<string, unknown>) => sent.push({ ...n }) } },
-    Calls: { _state: { incoming } },
+    dockvault: {
+      vault: {
+        notice: (n: Record<string, unknown>) => sent.push({ ...n }),
+        inCall: (active: boolean) => inCallSaid.push(active),
+      },
+    },
+    Calls: { _state: { incoming }, inCall: () => now.call },
+    GroupCalls: { inCall: () => now.group },
     Chat: { _state: { byId } },
     Push: { config: () => ({ hide_names: hideNames }) },
   };
+  const every: { fn: () => void; ms: number }[] = [];
   const ctx = vm.createContext({
     window,
     currentUser: { id: 7 },
     String,
     setTimeout: (fn: () => void) => fn(), // the script's waits run at once here
+    setInterval: (fn: () => void, ms: number) => every.push({ fn, ms }),
   });
   vm.runInContext(PAGE_SCRIPT, ctx);
   const fire = (type: string, detail: unknown) =>
     (listeners.get(type) ?? []).forEach((fn) => fn({ detail }));
-  return { fire, sent, incoming, byId };
+  const tick = () => every.forEach((t) => t.fn());
+  return { fire, sent, incoming, byId, now, inCallSaid, every, tick };
 }
 
 test('a call ringing from someone else, as the vault shows it, is handed on with the caller and the kind', () => {
@@ -421,4 +433,25 @@ test('the bundled vault still offers what the page script reads', () => {
   assert.match(read('chat.js'), /function conv\(id\) \{ return S\.byId\.get\(String\(id\)\)/);
   const push = read('push.js');
   assert.match(push, /window\.Push = \{[^}]*\bopened\b[^}]*config: \(\) => P\.config/);
+});
+
+test('the page says when it is in a call and when it is not, once per change, on an event or the regular look', () => {
+  const p = page();
+  assert.deepEqual(
+    p.every.map((t) => t.ms),
+    [IN_CALL_CHECK_MS],
+    'one regular look',
+  );
+  p.tick();
+  assert.deepEqual(p.inCallSaid, [], 'nothing to say while not in a call');
+  p.now.call = true;
+  p.fire('dockvault:call', { call_event: 'answered', call_id: CALL });
+  p.tick();
+  assert.deepEqual(p.inCallSaid, [true], 'said once');
+  p.now.call = false;
+  p.tick();
+  assert.deepEqual(p.inCallSaid, [true, false], 'a call it ended itself, seen by the regular look');
+  p.now.group = true;
+  p.fire('dockvault:group-call', { call_event: 'joined', call_id: CALL, actor_id: 7 });
+  assert.deepEqual(p.inCallSaid, [true, false, true], "a room's call counts too");
 });

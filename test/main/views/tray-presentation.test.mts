@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert';
 import {
   tooltip,
+  withCall,
+  IN_CALL_ITEM,
   mustActItems,
   itemForVault,
   pendingSetupItems,
@@ -560,4 +562,11 @@ test('a lost folder is a relocate-folder must-act with a plain line per way of l
     'open',
   );
   assert.ok(REASON_DETAIL['config-unwritable']);
+});
+
+test('during a call the glance leads with it and keeps what sync says', () => {
+  assert.equal(withCall('DockVault — Up to date'), 'DockVault — In a call · Up to date');
+  assert.equal(withCall('DockVault'), 'DockVault — In a call');
+  assert.equal(withCall('DockVault — Not connected'), 'DockVault — In a call · Not connected');
+  assert.equal(IN_CALL_ITEM, 'Back to the call');
 });

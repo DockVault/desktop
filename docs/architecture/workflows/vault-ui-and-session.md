@@ -90,6 +90,12 @@ the conversation from the page's own state, and calls `window.dockvault.vault.no
 4. A click on a notice brings the window forward and opens the conversation through `Push.opened`
    (`views/vault-notice-wiring.ts`).
 
+The same script tells main whether the page is in a call it placed or answered, through
+`window.dockvault.vault.inCall`, behind the same gate. It looks on every call event and every 2 seconds
+(`IN_CALL_CHECK_MS`), because the vault fires no event for a call the page ends itself, and it speaks only
+when the answer changes. Main forgets the call when the page navigates, crashes or closes. The tray shows
+it (`refreshTray`).
+
 ### Keeping the session
 
 1. The vault interface keeps its session in `localStorage`. Main never reads the interface's memory.

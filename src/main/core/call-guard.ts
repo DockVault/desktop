@@ -5,7 +5,8 @@
  * inCall() and end(). end() stops the microphone, the camera and any shown screen at once, then tells the server,
  * so the others see the call end rather than wait for it to go silent. The shell uses them in two places:
  *   - closing the window to the tray destroys the page, which skips the page's own goodbye, so a close during a
- *     call asks first and, if the person goes ahead, ends the call before the page goes (main-window.ts);
+ *     call asks first and, if the person goes ahead, ends the call before the page goes (main-window.ts); quitting
+ *     destroys it too, so a quit during a call asks the same way (createQuitGuard, from before-quit);
  *   - locking the app ends any call, so no microphone or camera stays on behind a lock (lock-state.ts).
  */
 
@@ -74,4 +75,40 @@ export async function closeDuringCall(
     /* the page went: its call ends when it goes silent */
   }
   return 'close';
+}
+
+export interface QuitGuardDeps {
+  /** The vault page to ask, or null with no main window. */
+  page(): CallPage | null;
+  /** Ask the person whether to end the call and quit. */
+  ask(): Promise<boolean>;
+  /** Quit again: the call was ended, or there was none. Keeping the call does nothing: the app stays. */
+  quit(): void;
+  timeoutMs?: number;
+}
+
+/**
+ * A quit destroys the page like a close does, so it gets the same question. The returned function runs in
+ * `before-quit`: it holds the quit (and returns true) while it asks the page, then quits again once the call is
+ * ended or there was none. A second quit while it decides is held too; the quit after the decision goes through.
+ */
+export function createQuitGuard(deps: QuitGuardDeps): (e: { preventDefault(): void }) => boolean {
+  let decided = false;
+  let deciding = false;
+  return (e) => {
+    if (decided) return false;
+    const page = deps.page();
+    if (!page) return false;
+    e.preventDefault();
+    if (deciding) return true;
+    deciding = true;
+    const go = (answer: 'close' | 'keep') => {
+      deciding = false;
+      if (answer === 'keep') return;
+      decided = true;
+      deps.quit();
+    };
+    closeDuringCall(page, deps.ask, deps.timeoutMs).then(go, () => go('close'));
+    return true;
+  };
 }

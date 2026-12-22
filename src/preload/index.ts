@@ -212,6 +212,8 @@ const api: DockvaultApi = Object.freeze({
     // nothing while the window is in front, and limits how many messages a minute may bring. Resolves whether
     // a notice was shown; it returns nothing else.
     notice: (notice) => ipcRenderer.invoke('dockvault:vault.notice', notice),
+    // Whether the vault page is in a call, so the tray can say so. Same gate; main takes a boolean and nothing else.
+    inCall: (active) => ipcRenderer.invoke('dockvault:vault.in-call', active === true),
   }),
 });
 

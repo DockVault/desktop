@@ -1,6 +1,7 @@
 /*
  * The Electron side of the vault's call and message notices (vault-notices.ts): OS notices, the taskbar flash, and
- * a click that brings the window to the front and opens the conversation.
+ * a click that brings the window to the front and opens the conversation. It also holds whether the vault page is
+ * in a call, which the tray shows.
  */
 
 import { Notification } from 'electron';
@@ -82,9 +83,39 @@ export const vaultNotices = createVaultNotices({
 });
 
 /** A new main window: the flash stops when it comes to the front, and its notices go with it. */
+let inCall = false;
+let onCallChange: () => void = () => {};
+
+/** Whether the vault page in the main window is in a call, as it last said. */
+export function isInCall(): boolean {
+  return inCall;
+}
+
+/** Record what the vault page says about its call, and tell the watcher when it changes. */
+export function setInCall(active: boolean): void {
+  if (active === inCall) return;
+  inCall = active;
+  try {
+    onCallChange();
+  } catch {
+    /* the tray is best-effort */
+  }
+}
+
+/** The one watcher of the call state: index.ts sets it to refresh the tray. */
+export function watchCallState(fn: () => void): void {
+  onCallChange = fn;
+}
+
 export function wireVaultNoticeWindow(win: BrowserWindow): void {
   win.on('focus', () => {
     if (!win.isDestroyed()) win.flashFrame(false);
   });
-  win.on('closed', () => vaultNotices.clear());
+  // A page that goes cannot say its call is over, so a new page, a crashed one or a closed window ends it here.
+  win.webContents.on('did-navigate', () => setInCall(false));
+  win.webContents.on('render-process-gone', () => setInCall(false));
+  win.on('closed', () => {
+    vaultNotices.clear();
+    setInCall(false);
+  });
 }

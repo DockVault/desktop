@@ -10,10 +10,15 @@
  *     (readNotice), and shows an OS notice and flashes the taskbar only while the window is not in front. A
  *     message waits behind a limit, and a newer notice of the same call or conversation replaces the older one.
  *   - while the app is locked a notice names nobody, and a lock or a closed window takes every notice down.
+ * The same script tells main whether the page is in a call (dockvault.vault.inCall), for the tray: on every call
+ * event and every IN_CALL_CHECK_MS, since the vault fires no event for a call this page ends itself.
  */
 
 /** Where the vault page asks for the page script, on its own origin. */
 export const NOTICES_PATH = '/__dv_notices__.js';
+
+/** How often the page script looks whether the page is in a call. */
+export const IN_CALL_CHECK_MS = 2000;
 
 /** The page script: the vault's events in, typed notices out. Runs in the page's own world. */
 export const PAGE_SCRIPT = `(function () {
@@ -33,7 +38,21 @@ export const PAGE_SCRIPT = `(function () {
   function ringing(id) {
     try { return window.Calls._state.incoming.get(id) || null; } catch (_) { return null; }
   }
+  // Whether this page is in a call it placed or answered (not one ringing in), told to main only when it changes.
+  var inCall = false;
+  function checkCall() {
+    var now = false;
+    try {
+      now = !!((window.Calls && window.Calls.inCall && window.Calls.inCall()) ||
+        (window.GroupCalls && window.GroupCalls.inCall && window.GroupCalls.inCall()));
+    } catch (_) {}
+    if (now === inCall) return;
+    inCall = now;
+    try { window.dockvault.vault.inCall(now); } catch (_) { /* not the app, or not its page */ }
+  }
+  setInterval(checkCall, ${IN_CALL_CHECK_MS});
   window.addEventListener('dockvault:call', function (e) {
+    setTimeout(checkCall, 300);
     var ev = (e && e.detail) || {};
     var id = String(ev.call_id || '');
     if (!id) return;
@@ -54,6 +73,7 @@ export const PAGE_SCRIPT = `(function () {
     }
   });
   window.addEventListener('dockvault:group-call', function (e) {
+    setTimeout(checkCall, 300);
     var ev = (e && e.detail) || {};
     if (ev.call_event !== 'started' || String(ev.actor_id) === me()) return;
     var c = conv(ev.conversation_id);

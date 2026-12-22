@@ -1034,6 +1034,14 @@ function changeServerConsent(host: string | null | undefined): ConsentDialog {
   };
 }
 
+// During a call the glance leads with it, ahead of whatever sync says, and the menu offers the way back to the
+// window that holds the call. Short: the tooltip is cut at about 127 characters on Windows.
+const IN_CALL_ITEM = 'Back to the call';
+function withCall(tip: string): string {
+  const head = 'DockVault — ';
+  return tip.startsWith(head) ? `${head}In a call · ${tip.slice(head.length)}` : `${head}In a call`;
+}
+
 // Shown after a switch when the old server did not confirm that it removed this computer.
 function stillListedNotice(host: string): { title: string; detail: string } {
   return {
@@ -1044,6 +1052,8 @@ function stillListedNotice(host: string): { title: string; detail: string } {
 
 export {
   tooltip,
+  withCall,
+  IN_CALL_ITEM,
   lockedGlance,
   mustActItems,
   mustActBody,

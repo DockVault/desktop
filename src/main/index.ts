@@ -42,7 +42,7 @@ import * as schemeMod from './network/scheme';
 import { buildCsp } from './security/csp';
 import { hardenSession } from './security/session-hardening';
 import { isVaultPageSender } from './views/vault-notices';
-import { vaultNotices } from './views/vault-notice-wiring';
+import { vaultNotices, setInCall, watchCallState } from './views/vault-notice-wiring';
 import * as liveSocket from './network/live-socket';
 import * as selftest from './security/selftest';
 import * as serverConfig from './network/server-config';
@@ -75,7 +75,12 @@ import {
   TROUBLESHOOT_PAGE,
 } from './core/shell-constants';
 import { storedConfig } from './core/main-io';
-import { showOrCreateWindow, captureSession, pushLockState } from './core/main-window';
+import {
+  showOrCreateWindow,
+  captureSession,
+  pushLockState,
+  holdQuitForCall,
+} from './core/main-window';
 import { maybeRegisterLoginItem } from './core/start-at-login';
 import { finishSmokeIfNeeded, finishTraySelftestIfNeeded } from './core/startup-checks';
 import { serverScreenState, checkServer, connectServer } from './network/server-switch';
@@ -224,7 +229,12 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {
     /* tray-resident: never auto-quit here */
   });
-  app.on('before-quit', () => {
+  app.on('before-quit', (e) => {
+    // A quit during a call asks first; the quit comes back here once the call is ended, not if it is kept.
+    if (holdQuitForCall(e)) {
+      appState.isQuitting = false; // held: a close meanwhile still goes to the tray and asks
+      return;
+    }
     appState.isQuitting = true;
     if (appState.autoLock) appState.autoLock.stop();
     if (appState.daemon) appState.daemon.stop();
@@ -596,6 +606,16 @@ function registerIpc(): void {
     const webContents = win && !win.isDestroyed() ? win.webContents : null;
     if (!isVaultPageSender(e, { webContents, appOrigin: APP_ORIGIN })) return false;
     return vaultNotices.handle(notice);
+  });
+  // Whether the vault page is in a call, for the tray. Same gate; anything but a boolean is refused.
+  watchCallState(refreshTray);
+  ipcMain.handle('dockvault:vault.in-call', (e, active: unknown) => {
+    const win = appState.mainWindow;
+    const webContents = win && !win.isDestroyed() ? win.webContents : null;
+    if (!isVaultPageSender(e, { webContents, appOrigin: APP_ORIGIN })) return false;
+    if (typeof active !== 'boolean') return false;
+    setInCall(active);
+    return true;
   });
 
   // Non-secret app facts, for any page. It sits HERE, below every page gate, because part of what it

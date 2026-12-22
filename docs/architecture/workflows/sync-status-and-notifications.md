@@ -57,6 +57,9 @@ The callbacks passed in `boot()`:
      reason text added by `withReasonText` (`views/manage-window.ts`).
    - `refreshTray` (`views/tray.ts`) sets the tooltip and the menu from `trayPresentation.tooltip` and the
      menu builder. `views/tray-presentation.ts` holds all the tray text and has no Electron imports.
+     During a call in the main window the tooltip starts with "In a call" (`withCall`) and the menu starts
+     with "Back to the call", which brings the window forward (see
+     [the vault interface](vault-ui-and-session.md#notices-of-calls-and-messages)).
 2. `onNotify` calls `notifyMustAct`, which builds the text with `trayPresentation.mustActBody`. A click
    opens the main window.
 3. `onToast` calls `notifyFirstSuccess`.

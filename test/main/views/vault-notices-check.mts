@@ -10,6 +10,8 @@
  *   - page-loaded-the-script   the vault page asked for /__dv_notices__.js
  *   - main-window-reaches-main a vault call event in the main window arrives in main, through the gate, as a notice
  *   - other-window-is-refused  the same event in another window arrives but fails the gate
+ *   - page-says-in-call        a call starting and ending in the main window's page reaches main, through the gate,
+ *                              as dockvault.vault.inCall(true) and then (false), on the page's regular look
  */
 
 import { app, BrowserWindow, ipcMain, session } from 'electron';
@@ -18,7 +20,12 @@ import path from 'node:path';
 import { APP_ORIGIN } from '#built/main/core/config.js';
 import schemeMod from '#built/main/network/scheme.js';
 import { buildCsp } from '#built/main/security/csp.js';
-import { isVaultPageSender, readNotice, NOTICES_PATH } from '#built/main/views/vault-notices.js';
+import {
+  isVaultPageSender,
+  readNotice,
+  NOTICES_PATH,
+  IN_CALL_CHECK_MS,
+} from '#built/main/views/vault-notices.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const STATIC_ROOT = path.join(ROOT, 'vendor', 'vault', 'static');
@@ -74,6 +81,17 @@ app
       });
       return false;
     });
+    const calls: { gate: boolean; active: unknown }[] = [];
+    ipcMain.handle('dockvault:vault.in-call', (e, active: unknown) => {
+      calls.push({
+        gate: isVaultPageSender(e, {
+          webContents: main ? main.webContents : null,
+          appOrigin: APP_ORIGIN,
+        }),
+        active,
+      });
+      return false;
+    });
 
     main = new BrowserWindow({ show: false, webPreferences: prefs });
     await main.loadURL(`${APP_ORIGIN}/`);
@@ -102,9 +120,25 @@ app
     const second = got.shift();
     row('other-window-is-refused', !!second && second.gate === false, second ?? null);
     other.destroy();
+
+    // The vault's own Calls object, made to say it is in a call and then not; the page's regular look tells main.
+    const setCall = (v: boolean) =>
+      main?.webContents.executeJavaScript(`window.Calls.inCall = () => ${v}; true;`, true);
+    await setCall(true);
+    await wait(IN_CALL_CHECK_MS + 700);
+    await setCall(false);
+    await wait(IN_CALL_CHECK_MS + 700);
+    row(
+      'page-says-in-call',
+      calls.length === 2 &&
+        calls.every((c) => c.gate === true) &&
+        calls[0]?.active === true &&
+        calls[1]?.active === false,
+      calls,
+    );
     main.destroy();
 
-    out.ok = out.rows.length === 3 && out.rows.every((r) => r.ok);
+    out.ok = out.rows.length === 4 && out.rows.every((r) => r.ok);
     clearTimeout(watchdog);
     dump();
     app.exit(out.ok ? 0 : 1);

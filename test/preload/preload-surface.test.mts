@@ -126,10 +126,11 @@ test('the Computers surface hands over a kind and two ids, nothing that names a 
   for (const ch of channels)
     assert.match(ch, /^dockvault:(app|server|sync|wizard|manage|troubleshoot|status|vault)\./, ch);
   // `vault.` is the vault page's one way to reach main: a typed notice of a call or message, which main checks,
-  // words itself and may drop (views/vault-notices.ts). Nothing else may join it.
+  // words itself and may drop, and whether it is in a call, for the tray (views/vault-notices.ts). Nothing else
+  // may join it.
   assert.deepEqual(
     channels.filter((c) => c.startsWith('dockvault:vault.')),
-    ['dockvault:vault.notice'],
+    ['dockvault:vault.notice', 'dockvault:vault.in-call'],
   );
   // And it really is read-only: no channel in that namespace does anything but fetch the model.
   const statusChannels = channels.filter((c) => c.startsWith('dockvault:status.'));

@@ -18,7 +18,7 @@ import { status } from './app-state';
 import type { RendererProbe } from './app-state';
 import { messageOf } from './dialogs';
 import { serverConfigState } from '../network/server-switch';
-import { closeDuringCall } from './call-guard';
+import { closeDuringCall, createQuitGuard } from './call-guard';
 import { wireVaultNoticeWindow } from '../views/vault-notice-wiring';
 
 // The keys the reused UI keeps its account session under in localStorage; only the bearer is secret, the
@@ -260,7 +260,7 @@ function wireCloseToTray(win: BrowserWindow): void {
     if (closing) return;
     closing = true;
     // Destroying the page skips its own goodbye to a call, so a call is asked about and ended here first.
-    void closeDuringCall(win.webContents, () => askToEndCall(win))
+    void closeDuringCall(win.webContents, () => askToEndCall(win, 'close'))
       .then((answer) => {
         if (answer === 'keep' || win.isDestroyed()) return;
         maybeExplainCloseToTray();
@@ -276,15 +276,39 @@ function wireCloseToTray(win: BrowserWindow): void {
   });
 }
 
-async function askToEndCall(win: BrowserWindow): Promise<boolean> {
+/**
+ * Run from before-quit: true while the quit is held to ask about a call. Quitting destroys the page like a close
+ * does, so a quit during a call asks first and ends the call cleanly. Keeping the call keeps the app running;
+ * before-quit clears isQuitting while the quit is held, which the tray's and the menu's Quit set before quitting.
+ */
+export const holdQuitForCall = createQuitGuard({
+  page: () => {
+    const win = appState.mainWindow;
+    return win && !win.isDestroyed() ? win.webContents : null;
+  },
+  ask: () => {
+    const win = appState.mainWindow;
+    return win && !win.isDestroyed() ? askToEndCall(win, 'quit') : Promise.resolve(true);
+  },
+  quit: () => {
+    app.quit();
+  },
+});
+
+async function askToEndCall(win: BrowserWindow, action: 'close' | 'quit'): Promise<boolean> {
   try {
     const r = await dialog.showMessageBox(win, {
       type: 'question',
       title: "You're in a call",
       message: "You're in a call",
       detail:
-        'Closing this window ends the call. DockVault keeps running in the tray, but a call needs the window open.',
-      buttons: ['Keep the call', 'End the call and close'],
+        action === 'close'
+          ? 'Closing this window ends the call. DockVault keeps running in the tray, but a call needs the window open.'
+          : 'Quitting DockVault ends the call.',
+      buttons: [
+        'Keep the call',
+        action === 'close' ? 'End the call and close' : 'End the call and quit',
+      ],
       defaultId: 0,
       cancelId: 0,
       noLink: true,

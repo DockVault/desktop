@@ -453,6 +453,7 @@ export interface IpcRequests {
   'dockvault:troubleshoot.close': () => null;
 
   'dockvault:vault.notice': (notice: VaultNotice) => boolean;
+  'dockvault:vault.in-call': (active: boolean) => boolean;
 }
 
 /**
@@ -539,6 +540,7 @@ export interface DockvaultApi {
   };
   readonly vault: {
     readonly notice: (notice: VaultNotice) => Answer<'dockvault:vault.notice'>;
+    readonly inCall: (active: boolean) => Answer<'dockvault:vault.in-call'>;
   };
 }
 

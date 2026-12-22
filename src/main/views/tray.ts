@@ -19,6 +19,7 @@ import { APP_ICON } from '../core/shell-constants';
 import { showMessageBox } from '../core/dialogs';
 import { storedConfig } from '../core/main-io';
 import { showOrCreateWindow } from '../core/main-window';
+import { isInCall } from './vault-notice-wiring';
 import { loginItem, toggleLoginItem } from '../core/start-at-login';
 import { serverConfigState, changeServer } from '../network/server-switch';
 import { relocateFolder } from '../folder/synced-folder';
@@ -103,8 +104,9 @@ export function refreshTray(): void {
   if (!appState.tray) return;
   try {
     const server = serverConfigState();
+    const call = (tip: string) => (isInCall() ? trayPresentation.withCall(tip) : tip);
     if (!appState.syncHub) {
-      appState.tray.setToolTip(server.origin ? 'DockVault' : 'DockVault — Not connected');
+      appState.tray.setToolTip(call(server.origin ? 'DockVault' : 'DockVault — Not connected'));
       appState.tray.setContextMenu(buildTrayMenu([], null));
       return;
     }
@@ -120,11 +122,13 @@ export function refreshTray(): void {
       }
     })();
     appState.tray.setToolTip(
-      trayPresentation.tooltip(
-        model,
-        effectiveLockPhase(),
-        appState.rcloneCfg && appState.rcloneCfg.version,
-        { lockReason, server, now: Date.now() },
+      call(
+        trayPresentation.tooltip(
+          model,
+          effectiveLockPhase(),
+          appState.rcloneCfg && appState.rcloneCfg.version,
+          { lockReason, server, now: Date.now() },
+        ),
       ),
     );
     // A wait that is being counted down has to be RE-rendered, or it is not a countdown: the tooltip and the
@@ -190,6 +194,17 @@ function buildTrayMenu(
   migration: MigrationView | null = null,
 ): Menu {
   const template: MenuItemConstructorOptions[] = [];
+  // A call comes first: the window that holds it is the one thing the person most likely wants back.
+  if (isInCall())
+    template.push(
+      {
+        label: trayPresentation.IN_CALL_ITEM,
+        click: () => {
+          void showOrCreateWindow();
+        },
+      },
+      { type: 'separator' },
+    );
   for (const it of items) template.push({ label: it.label, click: () => handleMustAct(it) });
   if (items.length) template.push({ type: 'separator' });
   // The one door to setting up sync: it opens the in-app wizard, which handles this computer's identity, the
