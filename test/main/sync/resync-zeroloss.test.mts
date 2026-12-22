@@ -69,7 +69,7 @@ test('reserveLocalPath: exclusive-create (never clobbers), path-contained, keep-
     AT,
   );
   assert.ok(fs.existsSync(r1.full));
-  // a server-only whose name already exists = state changed = fail-closed
+  // a server-only whose name is already taken = fail-closed, with a typed reason
   assert.throws(
     () =>
       reserveLocalPath(
@@ -78,7 +78,9 @@ test('reserveLocalPath: exclusive-create (never clobbers), path-contained, keep-
         'the vault',
         AT,
       ),
-    /state changed/,
+    (e: Error & { subReason?: string }) =>
+      /already has a file this disk treats as the same name/.test(e.message) &&
+      e.subReason === 'name-clash',
   );
   // a keep-both collision bumps the counter (never overwrites the taken name)
   const kb = 'budget (conflicting copy from the vault, Sep 1 2026 2.14pm).xlsx';
@@ -229,6 +231,13 @@ test('clashingNames: names the disk or rclone would take for another file are pi
     'folder.txt',
     'twin.txt',
     'TWIN.txt',
+    // Greek final sigma: lower-casing alone leaves the first name ending in sigma (U+03C3) and the second in final
+    // sigma (U+03C2), yet a case-insensitive disk sees one name (both upper-case to the same capital sigma).
+    '\u039b\u039f\u0393\u0391\u03a1\u0399\u0391\u03a3\u039c\u039f\u03a3.pdf',
+    '\u03bb\u03bf\u03b3\u03b1\u03c1\u03b9\u03b1\u03c3\u03bc\u03bf\u03c2.pdf',
+    // The Kelvin sign: upper-casing alone leaves it as is, lower-casing gives 'k'.
+    '\u212aelvin.txt',
+    'kelvin.txt',
     'plain.txt',
     'sub/plain.txt',
   ];
@@ -238,16 +247,34 @@ test('clashingNames: names the disk or rclone would take for another file are pi
     'folder.txt',
     'twin.txt',
     'TWIN.txt',
+    '\u039b\u039f\u0393\u0391\u03a1\u0399\u0391\u03a3\u039c\u039f\u03a3.pdf',
+    '\u03bb\u03bf\u03b3\u03b1\u03c1\u03b9\u03b1\u03c3\u03bc\u03bf\u03c2.pdf',
+    '\u212aelvin.txt',
+    'kelvin.txt',
   ]);
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('a server file whose name differs only in accent encoding is copied down before the resync, under its own name', async () => {
+// Whether the disk under `dir` keeps two names apart. Case-insensitive disks (Windows, macOS by default) join
+// 'Readme.txt' and 'README.txt'; macOS also joins the composed and decomposed forms of an accented letter. Linux keeps both apart.
+function keepsApart(dir: string, a: string, b: string) {
+  fs.writeFileSync(path.join(dir, a), '');
+  const apart = !fs.existsSync(path.join(dir, b));
+  fs.rmSync(path.join(dir, a));
+  return apart;
+}
+
+// A local file plus a server-only file whose name rclone could pair with it. Where the disk keeps the names apart,
+// the server file is copied down under its own name before the resync. Where the disk treats them as one name, the
+// exclusive create refuses, the repair stops with 'name-clash' before any copy or resync, and the local file is
+// untouched. The test asserts whichever applies to the disk it runs on.
+async function assertServerTwin(localName: string, serverName: string) {
   const local = tmp();
-  fs.writeFileSync(path.join(local, 'caf\u00e9.txt'), 'mine');
+  const apart = keepsApart(local, localName, serverName);
+  fs.writeFileSync(path.join(local, localName), 'mine');
   const rec = newRec();
-  const runner = fakeRunner({ lsf: { code: 0, stdout: 'cafe\u0301.txt\nother.txt\n' } }, rec);
-  const r = await zeroLossResync({
+  const runner = fakeRunner({ lsf: { code: 0, stdout: `${serverName}\nother.txt\n` } }, rec);
+  const run = zeroLossResync({
     runner,
     db: null,
     vault: 'v',
@@ -257,17 +284,36 @@ test('a server file whose name differs only in accent encoding is copied down be
     config: '/c',
     now: () => AT.getTime(),
   });
-  assert.deepStrictEqual(
-    rec.map((c) => c.from),
-    ['vault:V/cafe\u0301.txt'],
-  );
-  assert.deepStrictEqual(
-    rec.args.map((a) => a[0]),
-    ['lsf', 'copyto', 'bisync'],
-  );
-  assert.strictEqual(r.preserved, 1);
+  if (apart) {
+    const r = await run;
+    assert.deepStrictEqual(
+      rec.map((c) => c.from),
+      [`vault:V/${serverName}`],
+    );
+    assert.deepStrictEqual(
+      rec.args.map((a) => a[0]),
+      ['lsf', 'copyto', 'bisync'],
+    );
+    assert.strictEqual(r.preserved, 1);
+  } else {
+    await assert.rejects(run, (e: Error & { subReason?: string }) => e.subReason === 'name-clash');
+    assert.deepStrictEqual(
+      rec.args.map((a) => a[0]),
+      ['lsf'],
+      'no copy and no resync once the name is refused',
+    );
+    assert.strictEqual(fs.readFileSync(path.join(local, localName), 'utf8'), 'mine');
+  }
   fs.rmSync(local, { recursive: true, force: true });
   fs.rmSync(local + '-wd', { recursive: true, force: true });
+}
+
+test('a server file whose name differs only in accent encoding is copied down under its own name, or stops the repair where the disk joins the names', async () => {
+  await assertServerTwin('caf\u00e9.txt', 'cafe\u0301.txt');
+});
+
+test('a server file whose name differs only in letter case is copied down under its own name, or stops the repair where the disk joins the names', async () => {
+  await assertServerTwin('Readme.txt', 'README.txt');
 });
 
 test('zeroLossResync FAILS CLOSED when the server cannot be enumerated (no resync)', async () => {

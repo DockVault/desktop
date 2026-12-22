@@ -13,8 +13,10 @@
  *    guard): if either side cannot be fully enumerated/compared, it THROWS and no resync runs. A missed
  *    file would be an unguarded overwrite/delete.
  *  - EXCLUSIVE-CREATE preservation writes (never clobber): each copy reserves its local path O_EXCL; a
- *    keep-both collision bumps the counter and retries, a server-only collision means the state changed
- *    under us and fails closed. A preservation copy that overwrote a real file would itself be the loss.
+ *    keep-both collision bumps the counter and retries. A server-only collision fails closed: the disk already
+ *    holds a file it treats as the same name (letter case or accent encoding on a case- or normalization-
+ *    insensitive disk), or one appeared since the scan. A preservation copy that overwrote a real file would
+ *    itself be the loss.
  *  - PATH-CONTAINED: a preserved copy can only land inside the local target dir (a name with a separator
  *    cannot escape it).
  *  - TRANSIENT-CONTENT hygiene: the content compare streams via `rclone check --download` (no persisted
@@ -27,7 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { planPreservation } from './resync-plan';
 import { keepBothName } from './keepboth-name';
-import type { RunResult } from './rclone-runner';
+import type { RunResult, RunnerError } from './rclone-runner';
 import {
   runBisync,
   type SyncRequest,
@@ -127,7 +129,9 @@ function baseOf(rel: string) {
 }
 
 // Reserve `rel` under `localRoot` with O_EXCL (path-contained), bumping a keep-both counter on collision
-// for a conflict copy, or failing closed for a server-only copy (its name existing means the state moved).
+// for a conflict copy, or failing closed for a server-only copy: its name being taken means this disk sees it as
+// the same name as a file already here (case or accent encoding), or a file appeared since the scan. The thrown
+// error carries subReason 'name-clash'; the person has to rename one of the two files before the repair can run.
 // Returns { full, rel } of the reserved (empty) file.
 function reserveLocalPath(
   localRoot: string,
@@ -149,9 +153,14 @@ function reserveLocalPath(
       return { full, rel };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      if (action.kind !== 'conflict-keep-both')
-        // eslint-disable-next-line preserve-caught-error -- the message is fixed on purpose; it must never carry the original text
-        throw new Error(`preserve target already exists (state changed): ${rel}`);
+      if (action.kind !== 'conflict-keep-both') {
+        // The message is fixed on purpose: it must never carry the caught error's text.
+        const clash: RunnerError = new Error(
+          `zero-loss resync: ${rel} is only on the server, but the folder already has a file this disk treats as the same name — refusing to resync`,
+        );
+        clash.subReason = 'name-clash';
+        throw clash;
+      }
       counter += 1;
       rel = dirOf(action.to) + keepBothName(baseOf(action.from), { source, at, counter });
     }
@@ -160,10 +169,18 @@ function reserveLocalPath(
 
 // The server-only files that could be taken for another file: this disk already holds something under the name, or
 // the name matches another one once letter case and accent encoding are ignored, which is how rclone pairs names.
-// The resync would let the local file overwrite the server's, so these are copied down one by one first. Every other
-// server-only file is left to the resync: a copy of its own costs a process and a login, and the server limits logins.
+// The resync would let the local file overwrite the server's, so these are copied down one by one first, each
+// under its own name with an exclusive create. On a disk that keeps the two names apart (Linux, NTFS for accents)
+// the copy lands; on a disk that treats them as one name the create fails and the repair stops with 'name-clash'
+// until the person renames one of the files. Every other server-only file is left to the resync: a copy of its
+// own costs a process and a login, and the server limits logins.
+//
+// The fold maps to upper case and back to lower case. Lower case alone misses pairs a case-insensitive disk joins:
+// Greek final sigma ('ς' and 'σ' both upper-case to 'Σ') and the Kelvin sign (upper case leaves it as is, lower case
+// gives 'k'). Folding too much only costs one extra copy for a rare name; folding too little lets two server files
+// land on one local file.
 function clashingNames(localRoot: string, serverOnly: string[], localList: string[]) {
-  const fold = (rel: string) => rel.normalize('NFC').toLowerCase();
+  const fold = (rel: string) => rel.normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
   const uses = new Map<string, number>();
   for (const rel of [...localList, ...serverOnly])
     uses.set(fold(rel), (uses.get(fold(rel)) ?? 0) + 1);

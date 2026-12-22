@@ -11,7 +11,8 @@
  *
  * Two loss modes, two preservations:
  *  - a file only on the SERVER whose name rclone could pair with another file -> copied down under its ORIGINAL
- *    name, so the resync keeps it (the resync itself brings down every other server-only file);
+ *    name, so the resync keeps it (the resync itself brings down every other server-only file). Where the local
+ *    disk treats that name as one already taken, the copy is refused and the repair stops instead;
  *  - a file on BOTH sides whose content DIFFERS -> the SERVER's version is copied down under a KEEP-BOTH
  *    name (the local original is left in place), so the resync keeps both.
  *
@@ -57,7 +58,8 @@ function planPreservation(
   const taken = new Set(diff.localFiles || []); // names already spoken for (existing local + planned)
   const plan: Preservation[] = [];
 
-  // Server-only: preserve under the original name — it cannot collide (absent locally by definition).
+  // Server-only: preserve under the original name. The exact name is absent locally, but a disk that ignores case or
+  // accent encoding can still see it as taken; the caller's exclusive create then stops the repair (no overwrite).
   for (const rel of serverOnly) {
     plan.push({ from: rel, to: rel, kind: 'server-only' });
     taken.add(rel);
