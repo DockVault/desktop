@@ -155,6 +155,28 @@ test('the notification says what is wrong, from exactly what the hub hands over'
   assert.strictEqual(textOf('needs-unlock'), 'Unlock Finance to sync it. Your files are safe.');
 });
 
+test('a helper that is not ready raises ONE notification for the app, however many vaults refuse on it', () => {
+  const { hub, notifies } = harness();
+  hub.setVaults(['a', 'b', 'c']);
+  const notReady = { state: STATE.SYNC_PROBLEM, reason: 'helper-not-ready', sub: 'binary-missing' };
+  for (const v of ['a', 'b', 'c']) hub.recordCondition(v, notReady);
+  // A vault-specific problem next to it still gets its own.
+  hub.recordCondition('c', { state: STATE.NEEDS_DECISION, reason: 'needs-unlock' });
+  const helper = notifies.filter((n) => n.reason === 'helper-not-ready');
+  assert.strictEqual(helper.length, 1, 'one notice, not one per vault');
+  assert.strictEqual(helper[0].scope, 'helper');
+  assert.match(mustActBody(helper[0]), /sync helper file is missing/);
+  assert.ok(notifies.some((n) => n.scope === 'vault' && n.reason === 'needs-unlock'));
+  // One vault clearing does not re-notify while another still refuses on it.
+  hub.recordOutcome('a', { result: 'ok' });
+  hub.recordCondition('a', notReady);
+  assert.strictEqual(notifies.filter((n) => n.reason === 'helper-not-ready').length, 1);
+  // Once every vault is clear of it, a return is a new notice. ('c' already shows needs-unlock instead.)
+  for (const v of ['a', 'b']) hub.recordOutcome(v, { result: 'ok' });
+  hub.recordCondition('b', notReady);
+  assert.strictEqual(notifies.filter((n) => n.reason === 'helper-not-ready').length, 2);
+});
+
 test('a must-act item notifies once, not on every recompute, and re-notifies only after it clears and recurs', () => {
   const { hub, notifies } = harness();
   hub.setVaults(['a']);

@@ -23,6 +23,19 @@ import type {
   SyncRunSpec,
 } from '../../daemon/protocol';
 import * as stateDb from '../utils/state-db';
+import { killHelperChildren } from './helper-kill';
+
+// The helper and the rclone it started (helper-kill.ts). The helper's own kill always follows, so a missing tool
+// or a helper with no pid ends it exactly as before.
+function killHelper(child: Pick<UtilityProcess, 'pid' | 'kill'>): void {
+  killHelperChildren(child.pid, () => {
+    try {
+      child.kill();
+    } catch {
+      /* ignore */
+    }
+  });
+}
 
 /** The rclone this app ships with, or null when it has none. */
 export interface RcloneConfig {
@@ -496,13 +509,10 @@ class DaemonManager {
     // daemon or route a stray 'need-sftp-cred' into the new one.
     this.stopping = true;
     this._drainPending();
-    if (old) {
-      try {
-        old.kill();
-      } catch {
-        /* ignore */
-      }
-    }
+    // The old helper goes with the rclone it started (see helper-kill.ts). The kill finishes after this returns;
+    // the handle guard in _spawn already ignores the old child, and the new helper cannot start a run before
+    // it has said hello, been initialised and been sent a credential.
+    if (old) killHelper(old);
     this.stopping = false;
     this.crashLoopLatched = false;
     this.restarts = 0;
@@ -802,6 +812,8 @@ class DaemonManager {
       } catch {
         /* ignore */
       }
+      // Only the helper: a sync it started finishes on its own. Ending that rclone mid-run makes bisync ask for a
+      // Repair once its lock expires (bisync-lock-check.mts), so a quit leaves it be. restart() ends it instead.
       try {
         this.child.kill();
       } catch {

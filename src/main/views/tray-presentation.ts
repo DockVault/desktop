@@ -838,8 +838,10 @@ function mustActBody(
   // the text names the tray menu.
   if (item.scope === 'daemon')
     return 'Sync stopped working. Your files are safe. Use Restart sync in the DockVault tray menu.';
+  // The helper item is app-wide too: the same words whichever vault ran into it.
+  if (item.scope === 'helper' || item.reason === 'helper-not-ready')
+    return helperDetail(item.sub, item.installed, pinned);
   if (!item.reason) return 'A sync item needs your attention. Your files are safe.';
-  if (item.reason === 'helper-not-ready') return helperDetail(item.sub, item.installed, pinned);
   const line = itemForVault(item, name ? { [item.vault]: name } : {});
   // A lost folder: the files may be wherever the folder went, so the one honest promise is what was NOT done.
   if (line.kind === 'relocate-folder')

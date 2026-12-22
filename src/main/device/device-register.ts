@@ -513,6 +513,29 @@ async function forgetDevice(
   return out;
 }
 
+/**
+ * Leave a server: run `forget` (forgetDevice, bound to its arguments) and answer which server may still list this
+ * computer, or null when none does. Used by the server switch, which tells the person when a server may still
+ * list it. A revoke that went through lists nothing; an identity bound to another server leaves that one listing
+ * it; an id kept because the revoke did not go through leaves `origin` listing it; nothing to forget lists
+ * nothing. A `forget` that throws (it is not meant to) leaves `origin` as the cautious answer, and never stops
+ * the switch.
+ */
+async function leaveServer(
+  forget: () => ReturnType<typeof forgetDevice>,
+  origin: string | null,
+): Promise<string | null> {
+  let gone: Awaited<ReturnType<typeof forgetDevice>>;
+  try {
+    gone = await forget();
+  } catch {
+    return origin;
+  }
+  if (gone.revoked) return null;
+  if (gone.otherOrigin) return gone.otherOrigin;
+  return gone.deviceId ? origin : null;
+}
+
 // DELETE /devices/{id} under the ACCOUNT session: the server scopes it to the account's own devices, so an
 // unknown or foreign id is refused and reads as not-revoked here. Never throws; never carries a secret.
 async function revokeById({
@@ -617,6 +640,7 @@ function decideEnableDeviceStep({
 export {
   registerDevice,
   forgetDevice,
+  leaveServer,
   mayRegisterHere,
   checkDeviceSyncSupported,
   validateDeviceLabel,

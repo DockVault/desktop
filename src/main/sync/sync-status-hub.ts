@@ -54,7 +54,15 @@ export type MustActItem =
       sub: string | null;
       installed: string | null;
     }
-  | { scope: 'daemon'; state: SyncState; reason: string };
+  | { scope: 'daemon'; state: SyncState; reason: string }
+  // The sync helper itself is not ready: one shared binary, so one item for the whole app, not one per vault.
+  | {
+      scope: 'helper';
+      state: SyncState;
+      reason: 'helper-not-ready';
+      sub: string | null;
+      installed: string | null;
+    };
 
 export interface StatusHubDeps {
   daemon?: HelperEvents | null;
@@ -399,7 +407,9 @@ class SyncStatusHub {
         // tray menu. Without them the one message a person gets without opening anything would fall back to a
         // generic "something needs your attention" while every other surface named the real cause — the exact
         // divergence honest reasons exist to close. `sub`/`installed` say what is wrong with the sync helper.
-        if (MUST_ACT.has(v.state) && v.reason !== 'sync-stopped')
+        // 'helper-not-ready' is the same kind of thing: one shared helper binary, so every vault refuses with the
+        // same words. It is raised once as the helper item below.
+        if (MUST_ACT.has(v.state) && v.reason !== 'sync-stopped' && v.reason !== 'helper-not-ready')
           nowActive.set(`${v.vault}:${v.state}:${v.reason || ''}`, {
             scope: 'vault',
             vault: v.vault,
@@ -420,6 +430,18 @@ class SyncStatusHub {
           scope: 'daemon',
           state: model.STATE.SYNC_PROBLEM,
           reason: 'sync-stopped',
+        });
+      }
+      // A helper that is not ready: one item for the app, carrying what is wrong with it (the first vault's sub and
+      // installed version; every vault reads the same helper). The tray already folds it into one menu line.
+      const hnr = m.vaults.find((v) => MUST_ACT.has(v.state) && v.reason === 'helper-not-ready');
+      if (hnr) {
+        nowActive.set('helper:helper-not-ready', {
+          scope: 'helper',
+          state: hnr.state,
+          reason: 'helper-not-ready',
+          sub: hnr.sub || null,
+          installed: hnr.installed || null,
         });
       }
     }

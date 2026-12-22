@@ -130,8 +130,10 @@ test('switching servers removes this computer from the old server', () => {
     'await forgetDeviceOn(origin, token)',
   ]);
   inOrder(bodyOf('forgetDeviceOn'), [
-    'await deviceRegister.forgetDevice(',
+    'await deviceRegister.leaveServer(',
+    'deviceRegister.forgetDevice(',
     'deviceSecretStore.clearDeviceSecret(dir)',
+    'return stillListedOn',
   ]);
 });
 

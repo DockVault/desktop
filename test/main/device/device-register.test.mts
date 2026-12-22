@@ -4,6 +4,7 @@ import os from 'node:os';
 import {
   registerDevice,
   forgetDevice,
+  leaveServer,
   mayRegisterHere,
   checkDeviceSyncSupported,
   validateDeviceLabel,
@@ -942,4 +943,67 @@ test('nextUnreadableStreak: advances only on an unreadable read while UNLOCKED; 
     1,
     'a nonsense prev counts as zero',
   );
+});
+
+// What the server switch tells the person afterwards rests on this answer: null means no server still lists this
+// computer, a server means "it may still be listed there".
+test('leaving a server: which server may still list this computer, for every answer forgetDevice can give', async () => {
+  const OTHER = 'https://other.example';
+  const gone = (o: Partial<Awaited<ReturnType<typeof forgetDevice>>>) => async () => ({
+    cleared: true,
+    revoked: false,
+    deviceId: null,
+    ...o,
+  });
+  assert.strictEqual(
+    await leaveServer(gone({ revoked: true, deviceId: DEVICE_ID }), ORIGIN),
+    null,
+    'revoked: listed nowhere',
+  );
+  assert.strictEqual(
+    await leaveServer(gone({ deviceId: DEVICE_ID, hintKept: true }), ORIGIN),
+    ORIGIN,
+    'the revoke did not go through: the server being left may still list it',
+  );
+  assert.strictEqual(
+    await leaveServer(gone({ otherOrigin: OTHER }), ORIGIN),
+    OTHER,
+    'bound to another server: that one still lists it',
+  );
+  assert.strictEqual(
+    await leaveServer(gone({}), ORIGIN),
+    null,
+    'nothing to forget: listed nowhere',
+  );
+  const throws = async (): Promise<Awaited<ReturnType<typeof forgetDevice>>> => {
+    throw new Error('boom');
+  };
+  assert.strictEqual(
+    await leaveServer(throws, ORIGIN),
+    ORIGIN,
+    'a forget that throws: the cautious answer, and no throw',
+  );
+  assert.strictEqual(
+    await leaveServer(throws, null),
+    null,
+    'with no server there is nothing to name',
+  );
+});
+
+test('leaving a server with the real forget: a refused revoke reads as "may still be listed"', async () => {
+  const run = (status: number) =>
+    leaveServer(
+      () =>
+        forgetDevice(
+          { serverOrigin: ORIGIN, accountToken: ACCOUNT, dir: '/x', safeStorage: mockSafe(true) },
+          {
+            fetchFn: mockFetch({ [DEL]: () => jsonRes(status, null) }),
+            store: forgetStore({ status: 'ok', deviceId: DEVICE_ID, secret: SECRET, epoch: 3 })
+              .store,
+          },
+        ),
+      ORIGIN,
+    );
+  assert.strictEqual(await run(204), null, 'the server removed it');
+  assert.strictEqual(await run(500), ORIGIN, 'the server did not');
 });

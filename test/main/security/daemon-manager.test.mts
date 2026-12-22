@@ -856,3 +856,20 @@ test('need-sftp-cred: the per-run request budget resets at the start of each run
     'a fresh run resets the per-step credential budget',
   );
 });
+
+// A sync killed mid-run makes bisync ask for a Repair once its lock expires (bisync-lock-check.mts). Restart sync
+// ends the stray rclone with its helper; a quit ends only the helper and lets the sync finish.
+test('Restart sync ends the helper with its rclone; a quit ends only the helper', () => {
+  const src = require('node:fs')
+    .readFileSync(new URL('../../../src/main/ipc/daemon-manager.ts', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n');
+  const methodBody = (head: string): string => {
+    const at = src.indexOf(`\n  ${head} {\n`);
+    assert.ok(at > 0, head);
+    return src.slice(at, src.indexOf('\n  }\n', at));
+  };
+  assert.match(methodBody('restart(): true'), /killHelper\(old\)/);
+  const stop = methodBody('stop(): void');
+  assert.doesNotMatch(stop, /killHelper/);
+  assert.match(stop, /this\.child\.kill\(\)/);
+});

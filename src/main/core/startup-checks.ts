@@ -15,18 +15,50 @@ import { appStamp } from './about';
 import { appState } from './app-state';
 import * as syncConfigStore from '../sync/sync-config-store';
 import * as devicePending from '../device/device-pending-grant';
-import { SMOKE, TRAY_SELFTEST } from './shell-constants';
+import { SMOKE, TRAY_SELFTEST, SECURE_WEB_PREFERENCES } from './shell-constants';
 import { status } from './app-state';
 import { messageOf } from './dialogs';
 import { DEVICE_UNREADABLE_RESET_THRESHOLD, invalidateMigrationView } from '../device/device-setup';
 import { refreshTray, handleMustAct } from '../views/tray';
 
+// The compiled preload really ran, in the sandbox: the page sees the API it exposes, and the window was created
+// sandboxed and context-isolated. A preload that requires anything a sandbox does not offer throws before it
+// exposes the API, so a page without `window.dockvault` is that failure. The API is read live from the window the
+// smoke run opened; sandbox and isolation are read from the frozen preferences every window is created with
+// (Electron offers no public way to read them back from a live window). No window, or a probe that throws, fails.
+interface PreloadProbe {
+  ok: boolean;
+  api: boolean;
+  sandbox: boolean;
+  contextIsolation: boolean;
+}
+async function probePreload(): Promise<PreloadProbe> {
+  const win = appState.mainWindow;
+  const failed: PreloadProbe = { ok: false, api: false, sandbox: false, contextIsolation: false };
+  if (!win || win.isDestroyed()) return failed;
+  try {
+    const api =
+      (await win.webContents.executeJavaScript(
+        "typeof window.dockvault === 'object' && window.dockvault !== null && Object.keys(window.dockvault).length > 0",
+        true,
+      )) === true;
+    const sandbox = SECURE_WEB_PREFERENCES.sandbox === true;
+    const contextIsolation = SECURE_WEB_PREFERENCES.contextIsolation === true;
+    return { ok: api && sandbox && contextIsolation, api, sandbox, contextIsolation };
+  } catch {
+    return failed;
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 export async function finishSmokeIfNeeded(): Promise<void> {
   if (!SMOKE) return;
+  // Only once the window loaded: a boot that failed earlier has its own failCode and no page to ask.
+  const preload = status.shown ? await probePreload() : null;
   const result = {
-    ok: !!status.shown && !status.failCode,
+    ok: !!status.shown && !status.failCode && !!preload && preload.ok,
     status,
+    preload,
     origin: APP_ORIGIN,
     electron: process.versions.electron,
     utc: new Date().toISOString(),
