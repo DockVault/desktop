@@ -13,6 +13,9 @@
   },
   "main": "built/main/index.js",
   "desktopName": "dockvault.desktop",
+  "engines": {
+    "node": ">=22.18"
+  },
   "imports": {
     "#built/*": "./built/*"
   },

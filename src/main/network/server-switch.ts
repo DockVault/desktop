@@ -223,10 +223,15 @@ async function forgetDeviceOn(
   accountToken: string | null,
 ): Promise<string | null> {
   const dir = app.getPath('userData');
-  const gone = await deviceRegister.forgetDevice(
-    { serverOrigin: origin, accountToken, dir, safeStorage },
-    { fetchFn: createHttpJson(net, { timeoutMs: LEAVE_SERVER_TIMEOUT_MS }) },
-  );
+  let gone: Awaited<ReturnType<typeof deviceRegister.forgetDevice>> | null = null;
+  try {
+    gone = await deviceRegister.forgetDevice(
+      { serverOrigin: origin, accountToken, dir, safeStorage },
+      { fetchFn: createHttpJson(net, { timeoutMs: LEAVE_SERVER_TIMEOUT_MS }) },
+    );
+  } catch {
+    /* forgetDevice is not meant to throw; if it does, the local clear below still runs */
+  }
   // forgetDevice keeps the id of a computer it could not remove, for another try on the same server. There is no
   // other try here, and on the next server the leftover id would read as an identity that cannot be opened.
   deviceSecretStore.clearDeviceSecret(dir);
@@ -246,6 +251,7 @@ async function forgetDeviceOn(
   appState.deviceMigrateSupport = null;
   invalidateMigrationView();
   if (appState.syncHub) appState.syncHub.setDeviceLive(false);
+  if (!gone) return origin; // unknown whether the server removed it, so it may still list this computer
   if (gone.revoked) return null;
   if (gone.otherOrigin) return gone.otherOrigin;
   return gone.deviceId ? origin : null;

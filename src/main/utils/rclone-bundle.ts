@@ -11,8 +11,8 @@
  * binary. A packaged app ignores those variables and never looks anywhere else: there is no PATH
  * lookup and no fallback.
  *
- * Returns { bin, version, sha256 }, or null when the manifest has no usable entry for this platform
- * (the daemon then simply offers no standard sync — never fatal). A binary that is missing or altered
+ * Returns { bin, version, sha256 }, or null when the manifest has no usable entry for this platform, or
+ * a packaged app has no absolute resources folder (the daemon then simply offers no standard sync — never fatal). A binary that is missing or altered
  * is NOT null here: the runner reports it as not ready, so it surfaces as a damaged installation.
  */
 
@@ -78,8 +78,11 @@ function resolveBundledRclone({
   )
     return null;
   if (t.binary.includes('/') || t.binary.includes('\\') || t.binary.includes('..')) return null; // a bare file name, nothing else
+  // A packaged app without an absolute resources folder has no place to look: a relative path would resolve
+  // against whatever the working directory happens to be.
+  if (isPackaged && !(resourcesPath && path.isAbsolute(resourcesPath))) return null;
   const bin = isPackaged
-    ? path.join(resourcesPath ?? '', 'rclone', t.binary)
+    ? path.join(resourcesPath as string, 'rclone', t.binary)
     : path.join(devRoot, target, t.binary);
   return { bin, version: manifest.version, sha256: t.binarySha256 };
 }

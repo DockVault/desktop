@@ -16,6 +16,10 @@
  *   - the idle trigger fires the same purge mid-transfer;
  *   - the return (machine resumed) lifts the account-tier pause and kicks a catch-up sync.
  *
+ * The two mid-transfer rows need the run still in flight once the lock settles, so they depend on the machine's
+ * speed: a fast machine can finish the transfer first and fail them (stillInFlight: false). That is a failed
+ * row, never a pass by accident; raise BULK_FILES if it happens.
+ *
  *   DOCKVAULT_PROOF_API            the vault's API origin (required, e.g. http://127.0.0.1:8360)
  *   DOCKVAULT_PROOF_ADMIN_PW_FILE  a file holding the admin password (required)
  *
@@ -414,7 +418,7 @@ app
     const lockMark = lockEvents.length;
     power.emit('lock-screen'); // the OS says: screen locked
     // the purge is a request and acknowledgement with the busy daemon; wait for it to settle either way
-    await waitFor(
+    const purgeSettled = await waitFor(
       () =>
         lockEvents.slice(lockMark).some((e) => e.state === 'locked' || e.state === 'lock-error'),
       10000,
@@ -430,10 +434,11 @@ app
       'lock-fired-mid-transfer',
       running === true &&
         zkBefore === true &&
+        purgeSettled === true && // a purge that never settled within 10s fails here, not by chance later
         lockedDuringTransfer.stillInFlight === true &&
         lockedDuringTransfer.accountUsable === false &&
         lockedDuringTransfer.zkUnlocked === false,
-      { request: verdictA, running, zkBefore, ...lockedDuringTransfer },
+      { request: verdictA, running, zkBefore, purgeSettled, ...lockedDuringTransfer },
     );
     row(
       'lock-still-purges-the-zero-knowledge-key',

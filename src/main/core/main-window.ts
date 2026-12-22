@@ -122,11 +122,15 @@ export async function showOrCreateWindow(): Promise<BrowserWindow> {
     return appState.mainWindow;
   }
 
-  const { width, height, ...position }: Partial<Rectangle> = readState().bounds || {};
+  // Only the four numbers, each only when it is one: shell-state.json is a file on disk, and nothing else in it
+  // may reach the window's options (kiosk, frame, alwaysOnTop and the like).
+  const saved: Partial<Rectangle> = readState().bounds || {};
+  const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   const win = new BrowserWindow({
-    width: width || 1280,
-    height: height || 860,
-    ...position,
+    width: finite(saved.width) && saved.width > 0 ? saved.width : 1280,
+    height: finite(saved.height) && saved.height > 0 ? saved.height : 860,
+    ...(finite(saved.x) ? { x: saved.x } : {}),
+    ...(finite(saved.y) ? { y: saved.y } : {}),
     show: false,
     icon: APP_ICON, // taskbar + minimized (+ title-bar on Windows/Linux) show the DockVault icon
     backgroundColor: '#0a0f18',

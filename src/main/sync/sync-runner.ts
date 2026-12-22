@@ -100,7 +100,7 @@ export function vaultRequiresPassword(vaultId: string): boolean {
 //   - typed:      main accepts only a non-empty string within a sane length bound; anything else -> null.
 //   - fresh:      main independently enforces the 15-minute freshness from the renderer's timestamp, so a
 //                 stale password (the UI's own expiry not yet swept) is refused here too.
-//   - single-use: pulled fresh for THIS mint and never stashed in main; the caller zeroizes after use.
+//   - per-mint:   pulled fresh for THIS mint and never stashed in main; nothing keeps it after the call.
 //   - lifecycle:  nothing is retained, so a lock/sign-out purge has nothing to clear here.
 // Returns the password string, or null when none is validly available (the caller then refuses to mint
 // and surfaces 'needs-unlock' WITHOUT calling the server — so no attempt is spent on the shared limiter).

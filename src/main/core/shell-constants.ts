@@ -32,8 +32,8 @@ export const TRAY_SELFTEST = process.env.DOCKVAULT_TRAY_SELFTEST === '1';
 // full quit/relaunch. Durable session persistence is handled separately by the encrypted store.
 export const UI_PARTITION = 'dockvault-ui';
 // The web preferences every first-party window opens with: the shared UI partition and preload, an isolated
-// sandboxed renderer without Node, and no insecure content.
-export const SECURE_WEB_PREFERENCES: WebPreferences = {
+// sandboxed renderer without Node, and no insecure content. Frozen, because every window shares this one object.
+export const SECURE_WEB_PREFERENCES: Readonly<WebPreferences> = Object.freeze({
   partition: UI_PARTITION,
   preload: PRELOAD,
   contextIsolation: true,
@@ -43,4 +43,4 @@ export const SECURE_WEB_PREFERENCES: WebPreferences = {
   webSecurity: true,
   allowRunningInsecureContent: false,
   spellcheck: false,
-};
+});

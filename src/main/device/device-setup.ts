@@ -729,7 +729,7 @@ export function buildDeviceEnableIo(): DeviceSetupIo {
       let vaultPassword: string | null | undefined;
       if (hasPassword) {
         // The one place the vault password is proven for the device grant: pulled from the renderer's unlock
-        // state (vault open + <15min fresh), single-use. Not open → a calm deferred, never a password box.
+        // state (vault open + <15min fresh), pulled for this grant only. Not open → a calm deferred, never a password box.
         vaultPassword = await pullVaultPasswordForMint(vaultId);
         if (!vaultPassword) return { granted: false, deferred: true };
       }
