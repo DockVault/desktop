@@ -22,7 +22,7 @@ import * as sftpEndpoint from './sftp-endpoint';
 import * as hostName from '../core/host-name';
 import { SETUP_PAGE } from '../core/shell-constants';
 import { showMessageBox, infoBox } from '../core/dialogs';
-import { mainHttpJson, resolveAccountToken } from '../core/main-io';
+import { mainHttpJson, resolveAccountToken, storedConfig } from '../core/main-io';
 import { showOrCreateWindow } from '../core/main-window';
 import { syncIdentityChanged, invalidateMigrationView } from '../device/device-setup';
 import { refreshTray } from '../views/tray';
@@ -184,6 +184,12 @@ async function forgetServerRelationship(origin: string | null): Promise<string |
   } catch {
     /* best effort */
   }
+  let vaultIds: string[] = [];
+  try {
+    vaultIds = storedConfig().map((e) => e.vaultId); // read before the list is emptied below
+  } catch {
+    /* best effort */
+  }
   try {
     syncConfigStore.saveConfig(safeStorage, dir, []);
   } catch {
@@ -193,6 +199,15 @@ async function forgetServerRelationship(origin: string | null): Promise<string |
     if (appState.syncHub) appState.syncHub.setVaults([]);
   } catch {
     /* best effort */
+  }
+  // Each vault's run history and listings go with the server. Kept, a later set-up of the same vault against a
+  // copy that lacks newer files would bisync against them and delete those files on the server.
+  for (const vaultId of vaultIds) {
+    try {
+      if (appState.daemon) appState.daemon.forgetVault(vaultId);
+    } catch {
+      /* best effort */
+    }
   }
   try {
     if (appState.uiSession) await appState.uiSession.clearStorageData();

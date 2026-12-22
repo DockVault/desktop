@@ -601,7 +601,8 @@ class DaemonManager {
 
   /**
    * Forget one vault's run history in the helper (a sync stopped here): its next set-up starts with a fresh
-   * baseline. Fire-and-forget; best-effort — a dead helper simply means the history is gone with it.
+   * baseline. Fire-and-forget; best-effort: one asked for during a run waits for it to end (vault-forget.ts), and
+   * with no helper running the history stays on disk.
    */
   forgetVault(vault: string): void {
     if (!this.child || typeof vault !== 'string' || !vault) return;

@@ -127,6 +127,10 @@ test('switching servers removes this computer from the old server', () => {
   inOrder(bodyOf('forgetServerRelationship'), [
     'await resolveAccountToken()',
     'tokenStore.clearSession(dir)',
+    'storedConfig().map(',
+    'syncConfigStore.saveConfig(safeStorage, dir, [])',
+    'for (const vaultId of vaultIds)',
+    'appState.daemon.forgetVault(vaultId)',
     'await forgetDeviceOn(origin, token)',
   ]);
   inOrder(bodyOf('forgetDeviceOn'), [

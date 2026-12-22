@@ -73,7 +73,7 @@ The scheduler then runs `secureFolder` and `classify` on the resolved path befor
    matches. A refusal says why and offers another try.
 4. Stop: asks for confirmation, removes the marker where the folder is known to be, removes the entry,
    and calls `forgetVaultHistory`, which tells the daemon to drop the vault's run history and listings
-   (`daemon.forgetVault`).
+   (`daemon.forgetVault`). A forget asked for during a run waits for that run to end.
 
 ### Watching for changes
 

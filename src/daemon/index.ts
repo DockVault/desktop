@@ -47,6 +47,7 @@ import * as ephemeralConfig from './ephemeral-config';
 import { deriveCredSub } from './helper-sub';
 import * as syncEngine from './sync-engine';
 import { runVaultSync } from './sync-run';
+import { createVaultForget } from './vault-forget';
 import fs from 'node:fs';
 import type { ChildMessage, ParentMessage, RunStateEntry, SafeDetail } from './protocol';
 import type { RunnerError } from './rclone-runner';
@@ -243,13 +244,19 @@ function onSftpCredClear(m: Message<'sftp-cred-clear'>) {
 
 // A sync stopped on this computer: forget the vault's run history and its bisync listings, so a later set-up
 // (into the same folder or another) starts with a fresh baseline instead of a repair against stale state.
-// Never while a run for it is in flight; never any file of the person's.
+// Never while a run is in flight: the forget then waits for it to end (vault-forget.ts). Never any file of the person's.
 function onSyncForget(m: Message<'sync-forget'>) {
   const vault = m && typeof m.vault === 'string' ? m.vault : null;
-  if (!vault || syncInFlight) {
+  if (!vault) {
     reply({ type: 'sync-forget-result', id: m.id, ok: false });
     return;
   }
+  // ok for a queued forget too: it will be carried out when the run ends.
+  const answer = vaultForget.request(vault, syncInFlight);
+  reply({ type: 'sync-forget-result', id: m.id, ok: answer !== 'failed' });
+}
+
+function forgetVaultNow(vault: string): boolean {
   let ok = true;
   if (db) {
     try {
@@ -265,8 +272,9 @@ function onSyncForget(m: Message<'sync-forget'>) {
       ok = false;
     }
   }
-  reply({ type: 'sync-forget-result', id: m.id, ok });
+  return ok;
 }
+const vaultForget = createVaultForget(forgetVaultNow);
 
 // Report each requested vault's run-state so the scheduler (in main) can tell a never-run vault from a
 // blocked one without opening the state DB itself (the daemon stays its single owner). This is OPERATIONAL
@@ -495,6 +503,7 @@ async function onSyncRun(m: Message<'sync-run'>) {
   } finally {
     syncInFlight = false;
     sftpConfig = null; // a single-use credential is spent after its run — never leave one held between runs
+    vaultForget.runEnded(); // after the run wrote its history, so a forget that waited for it is not undone
   }
 }
 

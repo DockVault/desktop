@@ -82,8 +82,9 @@ and the tray says so when it does.
    confirm button stops here.
 2. It remembers the old host and SFTP address for the setup screen to show.
 3. `forgetServerRelationship(origin)` reads the account token first, then clears the session, the
-   credential cache, the daemon's credential, the sync configuration, the hub's vault list, the UI
-   session's storage and the saved server.
+   credential cache, the daemon's credential, the sync configuration, the hub's vault list, each
+   vault's run history and listings (`daemon.forgetVault`, which waits for a run in flight to end), the
+   UI session's storage and the saved server.
 4. `forgetDeviceOn(origin, token)` calls `deviceRegister.forgetDevice` to remove this computer from the
    old server, with a 5-second limit. Then it clears the device secret, the pending grants and the grant
    records, and marks the identity not live. `syncIdentityChanged` follows.
