@@ -259,9 +259,11 @@ test('no environment can put a portable run inside the installed profile', () =>
     ['spelled with a trailing separator', installed + path.sep],
     ['spelled through a dot segment', path.join(installed, '.')],
     ['spelled through a parent segment', path.join(installed, 'x', '..')],
-    ['spelled in the long-path form', `\\\\?\\${path.resolve(installed)}`],
     ['spelled in upper case', installed.toUpperCase()],
   ];
+  // The \\?\ prefix is a Windows spelling of a local path; elsewhere it is an ordinary folder name, not this one.
+  if (process.platform === 'win32')
+    exeDirs.push(['spelled in the long-path form', `\\\\?\\${path.resolve(installed)}`]);
   for (const [name, exeDir] of exeDirs) {
     const d = chooseDataDir({ exeDir, installedDir: installed, localAppData: mk('dv-local-'), fs });
     // The real question, asked of the filesystem rather than of the string.

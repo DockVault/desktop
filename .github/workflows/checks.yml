@@ -1,0 +1,52 @@
+name: Checks
+
+# The checks a change has to pass before it reaches main: build, type check, lint, formatting and the unit tests.
+# The tests read the vault's web interface from the vendor/vault submodule, so it is checked out too.
+# The functional checks (*-check.mts) need Electron and a server, and the packaged app is started by
+# build-installers.yml; neither runs here.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Type check, lint, format, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Before the type check: the test project reads the built modules' types from built/.
+      - name: Build
+        run: npm run build
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Formatting
+        run: npm run format:check
+
+      - name: Test
+        run: npm test
