@@ -38,7 +38,9 @@ Windows, macOS, and Linux are treated as first-class targets.
     later: against an older server it says it could not load, so use the server's own web page in a browser
     for the audit log there.
   - **Chat and calls.** They work while the main window is open. Closing it to the tray ends the page, so
-    a call does not ring and a new message does not show until you open the window again. Calls use the
+    a call does not ring and a new message does not show until you open the window again. Closing the
+    window during a call asks first and ends the call if you go ahead, and locking the app ends any call.
+    Calls use the
     microphone and the camera; on macOS the system asks the first time, and if it was refused there, allow
     DockVault under Privacy & Security in System Settings (the vault's message speaks of an address bar,
     which the app does not have). Showing your screen in a call is not available in the app yet, and

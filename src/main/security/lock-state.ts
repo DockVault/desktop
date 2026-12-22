@@ -35,9 +35,13 @@
  *      is surfaced and "safe" is never reported while a key might live.
  */
 
+import { END_CALLS_SNIPPET } from '../core/call-guard';
+
 // Run in the page's own world: the reused UI exposes zkResetKeys() and a `state` holding the vault
-// passphrase. Reset the key material and clear the remembered passphrase; tolerate their absence.
+// passphrase. End any call first, so no microphone or camera stays on behind the lock (call-guard.ts), then
+// reset the key material and clear the remembered passphrase; tolerate their absence.
 const RENDERER_PURGE_JS =
+  END_CALLS_SNIPPET +
   'try{if(typeof zkResetKeys==="function")zkResetKeys();}catch(e){}' +
   'try{if(typeof state!=="undefined"){state.vaultPassword=null;state.vaultPasswordTimestamp=null;}}catch(e){}' +
   'true;';

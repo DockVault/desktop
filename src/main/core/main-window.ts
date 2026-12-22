@@ -18,6 +18,7 @@ import { status } from './app-state';
 import type { RendererProbe } from './app-state';
 import { messageOf } from './dialogs';
 import { serverConfigState } from '../network/server-switch';
+import { closeDuringCall } from './call-guard';
 
 // The keys the reused UI keeps its account session under in localStorage; only the bearer is secret, the
 // rest is session metadata. The bundle they make up is appState.sessionBundle.
@@ -246,6 +247,7 @@ export function pushLockState(state: LockEvent, reason: string | null | undefine
 }
 
 function wireCloseToTray(win: BrowserWindow): void {
+  let closing = false; // a second close while the first is still deciding does nothing
   win.on('close', (e) => {
     if (appState.isQuitting) return;
     e.preventDefault();
@@ -253,13 +255,42 @@ function wireCloseToTray(win: BrowserWindow): void {
       win.minimize();
       return;
     } // no tray: keep the app reachable
-    maybeExplainCloseToTray();
-    // Mirror the session to the encrypted store before the renderer is reclaimed, then destroy.
-    captureSession().finally(() => {
-      if (!win.isDestroyed()) win.destroy(); // reclaim the renderer; the tray "Open" item recreates it
-      appState.mainWindow = null;
-    });
+    if (closing) return;
+    closing = true;
+    // Destroying the page skips its own goodbye to a call, so a call is asked about and ended here first.
+    void closeDuringCall(win.webContents, () => askToEndCall(win))
+      .then((answer) => {
+        if (answer === 'keep' || win.isDestroyed()) return;
+        maybeExplainCloseToTray();
+        // Mirror the session to the encrypted store before the renderer is reclaimed, then destroy.
+        return captureSession().finally(() => {
+          if (!win.isDestroyed()) win.destroy(); // reclaim the renderer; the tray "Open" item recreates it
+          appState.mainWindow = null;
+        });
+      })
+      .finally(() => {
+        closing = false;
+      });
   });
+}
+
+async function askToEndCall(win: BrowserWindow): Promise<boolean> {
+  try {
+    const r = await dialog.showMessageBox(win, {
+      type: 'question',
+      title: "You're in a call",
+      message: "You're in a call",
+      detail:
+        'Closing this window ends the call. DockVault keeps running in the tray, but a call needs the window open.',
+      buttons: ['Keep the call', 'End the call and close'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    return r.response === 1;
+  } catch {
+    return false; // no answer: the call is kept
+  }
 }
 
 function maybeExplainCloseToTray(): void {

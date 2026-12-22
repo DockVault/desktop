@@ -42,8 +42,8 @@ identity is live.
    - `suspend` fires `sleep`, and `lock-screen` fires `os-lock`.
    - "Lock now" calls `lock('manual')`.
 2. `lock()` closes both gates at once and reports `locking`.
-3. `_purgeRenderer` runs a short script in the main window that drops the zero-knowledge keys and the
-   vault password. If it does not answer within 2 seconds, the window is destroyed instead.
+3. `_purgeRenderer` runs a short script in the main window that ends any call (`Calls.end` and
+   `GroupCalls.end`, see `core/call-guard.ts`), then drops the zero-knowledge keys and the vault password. If it does not answer within 2 seconds, the window is destroyed instead.
 4. `_purgeDaemon` calls `daemon.zkLock()` up to three times and waits for the acknowledgement.
 5. Both purges confirmed: `onChange('locked')`. Otherwise `onChange('lock-error')`.
 6. For an unattended reason (`idle`, `sleep`, `os-lock`), `AutoLock._armEscalation` starts a two-minute
@@ -73,6 +73,7 @@ The callback passed to `new LockState(...)` in `src/main/index.ts`:
 ## Rules the code enforces
 
 - A lock reports `locked` only after both the window and the daemon confirm the purge.
+- A lock ends any call, so no microphone or camera stays on behind it.
 - A lock clears every minted SFTP credential.
 - Returning input lifts only an idle lock. A manual lock waits for the person.
 - Resuming lifts the holds but keeps the per-vault refusal back-off. A server that is turning this

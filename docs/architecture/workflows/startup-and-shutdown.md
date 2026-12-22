@@ -77,7 +77,9 @@ A second launch does not start a second copy. It shows the window of the copy th
 
 ### Shutdown
 
-Closing the window hides it (`wireCloseToTray`). "Quit" in the tray calls `app.quit()`. `before-quit`
+Closing the window destroys its page and keeps the app in the tray (`wireCloseToTray`). During a call it
+asks first, and ends the call before the page goes (`core/call-guard.ts`); a page that does not answer
+never holds the close up. "Quit" in the tray calls `app.quit()`. `before-quit`
 stops `AutoLock` and calls `daemon.stop()`, which sends `shutdown` to the daemon and then kills the child process.
 
 ## Rules the code enforces

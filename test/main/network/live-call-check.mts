@@ -14,6 +14,8 @@
  *   - frame-is-refused         the same request from a frame inside the page is refused
  *   - screen-is-refused        getDisplayMedia is refused (no picker in the app yet)
  *   - other-window-is-refused  the vault page in another window of the same session is refused
+ *   - page-offers-call-api     the vault page has Calls and GroupCalls, and the shell's in-call and end
+ *                              scripts run against them (call-guard.ts)
  *
  * With a real server (npm run test-server) and a token signed in on it, one more row runs against it:
  *   - real-server-says-connected  the page's socket reaches that server, signs in, and is answered "connected"
@@ -33,6 +35,7 @@ import schemeMod from '#built/main/network/scheme.js';
 import { buildCsp } from '#built/main/security/csp.js';
 import { socketOrigin } from '#built/main/network/live-socket.js';
 import { hardenSession } from '#built/main/security/session-hardening.js';
+import { IN_CALL_JS, END_CALLS_JS } from '#built/main/core/call-guard.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const STATIC_ROOT = path.join(ROOT, 'vendor', 'vault', 'static');
@@ -149,6 +152,18 @@ app
     );
     row('screen-is-refused', typeof screen === 'string' && screen.startsWith('refused'), screen);
 
+    const api = await inPage(
+      main,
+      `return ['Calls', 'GroupCalls'].map((n) => typeof window[n] === 'object' && typeof window[n].inCall === 'function' && typeof window[n].end === 'function');`,
+    );
+    const inCall = await main.webContents.executeJavaScript(IN_CALL_JS, true);
+    const ended = await main.webContents.executeJavaScript(END_CALLS_JS, true);
+    row(
+      'page-offers-call-api',
+      JSON.stringify(api) === '[true,true]' && inCall === false && ended === true,
+      { api, inCall, ended },
+    );
+
     const other2 = new BrowserWindow({ show: false, webPreferences: prefs });
     await other2.loadURL(`${APP_ORIGIN}/`);
     const otherMedia = await inPage(other2, MEDIA);
@@ -193,7 +208,7 @@ app
       real.destroy();
     }
 
-    out.ok = out.rows.length === (realServer && token ? 8 : 7) && out.rows.every((r) => r.ok);
+    out.ok = out.rows.length === (realServer && token ? 9 : 8) && out.rows.every((r) => r.ok);
     clearTimeout(watchdog);
     dump();
     server.close();

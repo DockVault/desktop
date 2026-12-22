@@ -67,7 +67,8 @@ the session still cancels anything else at `ws://app/*`. The content policy's `c
 server's socket origin exactly. The socket needs no cookie: the page sends its token in the first message.
 
 Chat, calls and the Activity page use this socket. It is open only while the main window is: closing the
-window destroys the page, so calls ring and messages arrive only while it is open.
+window destroys the page, so calls ring and messages arrive only while it is open. A close during a call
+asks first and ends the call cleanly, and a lock ends any call (`core/call-guard.ts`).
 
 ### Keeping the session
 
