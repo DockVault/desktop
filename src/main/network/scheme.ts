@@ -8,6 +8,8 @@
  *     injected on the HTML document;
  *   - the interface's download worker ('/download-sw.js') is served from the same pinned tree, never
  *     forwarded, and it is the only service worker script the scheme ever answers;
+ *   - the shell's live-socket script (live-socket.ts) is generated here, never forwarded, and the vault page
+ *     loads it first;
  *   - every other path is forwarded to the configured server through the transparent proxy (the UI
  *     computes its API base from its own origin, so its API/auth calls arrive here). With no server
  *     configured yet, those paths return a clean 404.
@@ -20,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { APP_SCHEME } from '../core/config';
 import * as proxy from './proxy';
+import { LIVE_SOCKET_PATH, liveSocketScript, withLiveSocket } from './live-socket';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -112,19 +115,21 @@ function registerPrivileged(): void {
 
 /**
  * @param {string} staticRoot absolute path to the bundled web-UI root
- * @param {string} cspHeader  the policy string from buildCsp()
+ * @param {string|(() => string)} cspHeader  the policy from buildCsp(), or a function that builds it per document
  * @param {() => (string|null)} [resolveServerOrigin] returns the configured server origin, or null
  * @param {Electron.Session} [ses] register on this session's protocol (e.g. the in-memory UI
  *   partition); defaults to the app-level protocol (the default session)
  */
 function installHandler(
   staticRoot: string,
-  cspHeader: string,
+  cspHeader: string | (() => string),
   resolveServerOrigin?: (() => string | null) | null,
   ses?: { protocol?: Protocol } | null,
 ): void {
   const target = ses && ses.protocol ? ses.protocol : protocol;
   const ROOT = path.resolve(staticRoot);
+  // Built per document, so it names the server configured when the page loads.
+  const policy = (): string => (typeof cspHeader === 'function' ? cspHeader() : cspHeader);
 
   function resolveFile(urlPath: string): string | null {
     let p = decodeURIComponent(urlPath.split('?')[0] ?? '');
@@ -146,7 +151,10 @@ function installHandler(
     const type = contentType(file);
     const headers: Record<string, string> = { 'content-type': type };
     // The shell owns the policy for the UI document (the bundled UI ships none of its own).
-    if (type.startsWith('text/html')) headers['Content-Security-Policy'] = cspHeader;
+    if (type.startsWith('text/html')) headers['Content-Security-Policy'] = policy();
+    // The vault page loads the shell's live-socket script before its own.
+    if (file === path.join(ROOT, 'index.html'))
+      return new Response(withLiveSocket(fs.readFileSync(file, 'utf8')), { headers });
     return new Response(fs.readFileSync(file), { headers });
   }
 
@@ -184,6 +192,11 @@ function installHandler(
         headers: { 'content-type': 'text/plain; charset=utf-8' },
       });
     }
+    if (pathname === LIVE_SOCKET_PATH) {
+      return new Response(liveSocketScript(resolveServerOrigin ? resolveServerOrigin() : null), {
+        headers: { 'content-type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
     // A minimal, script-free page on the app origin. The main process loads this first when it has a
     // stored session, seeds the session into the origin's storage, then loads the real UI — so the
     // storage is populated before the UI's own boot script reads it (same origin, so it carries over).
@@ -191,7 +204,7 @@ function installHandler(
       return new Response('<!doctype html><meta charset="utf-8"><title>DockVault</title>', {
         headers: {
           'content-type': 'text/html; charset=utf-8',
-          'Content-Security-Policy': cspHeader,
+          'Content-Security-Policy': policy(),
         },
       });
     }
@@ -206,7 +219,7 @@ function installHandler(
       }
       const type = contentType(file);
       const headers: Record<string, string> = { 'content-type': type };
-      if (type.startsWith('text/html')) headers['Content-Security-Policy'] = cspHeader;
+      if (type.startsWith('text/html')) headers['Content-Security-Policy'] = policy();
       return new Response(fs.readFileSync(file), { headers });
     }
 

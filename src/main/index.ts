@@ -35,11 +35,13 @@ import {
   powerMonitor,
   Notification,
 } from 'electron';
-import type { IpcMainInvokeEvent, Session } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
 import fs from 'node:fs';
 import { APP_ORIGIN } from './core/config';
 import * as schemeMod from './network/scheme';
 import { buildCsp } from './security/csp';
+import { hardenSession } from './security/session-hardening';
+import * as liveSocket from './network/live-socket';
 import * as selftest from './security/selftest';
 import * as serverConfig from './network/server-config';
 import * as tokenStore from './utils/token-store';
@@ -286,7 +288,11 @@ async function boot(): Promise<void> {
     }
   }
   appState.uiSession = session.fromPartition(UI_PARTITION); // in-memory; created once, reused by every window
-  hardenSession(appState.uiSession);
+  hardenSession(appState.uiSession, () =>
+    appState.mainWindow && !appState.mainWindow.isDestroyed()
+      ? appState.mainWindow.webContents
+      : null,
+  );
   // Restore the account session from the encrypted store (null on a non-secure keychain or none):
   // the preload seeds it into the UI's storage at document-start on a fresh launch.
   appState.sessionBundle = tokenStore.loadSession(safeStorage, app.getPath('userData'));
@@ -306,10 +312,12 @@ async function boot(): Promise<void> {
   // safe to leave in place; there is no override that weakens protection.
   if (process.env.DOCKVAULT_FORCE_MODE_C === '1') appState.keyMode = keyProtect.MODE.NONE;
   status.keyMode = appState.keyMode;
+  const serverOrigin = () => serverConfig.readServerOrigin(app.getPath('userData'));
   schemeMod.installHandler(
     STATIC_ROOT,
-    buildCsp(),
-    () => serverConfig.readServerOrigin(app.getPath('userData')),
+    // Per document: connect-src names the configured server's socket origin, for the page's live socket.
+    () => buildCsp({ serverWssOrigin: liveSocket.socketOrigin(serverOrigin()) }),
+    serverOrigin,
     appState.uiSession,
   );
   registerIpc();
@@ -440,19 +448,6 @@ async function boot(): Promise<void> {
   // later in boot, and refreshTray's pre-hub early return draws buildTrayMenu([], null), which is itself the
   // failure mode (a) exists to catch (a false red). By here syncHub and the tray both exist.
   await finishTraySelftestIfNeeded();
-}
-
-function hardenSession(ses: Session): void {
-  // No renderer-initiated permission (camera, geolocation, notifications, etc.) is granted.
-  ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  ses.setPermissionCheckHandler(() => false);
-  // The reused UI derives its live-monitor WebSocket URL from the origin, which over this scheme is
-  // an unreachable host (ws://app/...). Cancel it deterministically so it fails fast to the UI's
-  // own "disconnected" state instead of churning host lookups; live push is simply unavailable in
-  // the shell (data still loads over the request path), which the UI shows honestly.
-  ses.webRequest.onBeforeRequest({ urls: ['ws://app/*', 'wss://app/*'] }, (_details, cb) =>
-    cb({ cancel: true }),
-  );
 }
 
 function registerIpc(): void {

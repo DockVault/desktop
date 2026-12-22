@@ -10,8 +10,9 @@
  * holds no token; a request that arrives without one is forwarded without one and the server answers
  * with a 401. The Host header is dropped so the network stack sets it for the real target.
  *
- * Because the renderer only ever talks to its own origin, the shell is the single point that reaches
- * the network — which is what lets the content policy keep connect-src to 'self'.
+ * Every request the renderer makes goes to its own origin, so the shell is the single point that sends
+ * them. The one exception is the page's live socket, which a custom scheme cannot carry: it goes to the
+ * server's exact socket origin, the only other entry in connect-src (live-socket.ts).
  */
 
 // Headers that must not be copied verbatim to the upstream request.

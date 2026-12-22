@@ -4,8 +4,9 @@
  * The web UI is served from a shell-controlled custom privileged secure scheme: a secure context so
  * `crypto.subtle` is defined, with no TLS certificate and nothing added to the OS trust store, and
  * no listening TCP port. The origin the renderer sees is `dockvault://app`; `'self'` in the policy
- * therefore means the locally bundled UI and crypto, never the remote server (which is reached only
- * through a pinned connect-src, wired when the session/auth layer is added).
+ * therefore means the locally bundled UI and crypto, never the remote server. The page reaches the
+ * server through the shell's forwarder, and its live socket through the server's exact socket origin in
+ * connect-src (network/live-socket.ts).
  */
 
 const APP_SCHEME = 'dockvault';

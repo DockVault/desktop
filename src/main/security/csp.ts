@@ -11,7 +11,8 @@
  *     JavaScript can never have it executed in the renderer.
  *   - connect-src is pinned, never a bare `ws:`/`wss:` scheme wildcard (which script running in the
  *     page could use to open a socket to any host). With no server configured yet it is 'self' only;
- *     once a server is configured, its exact https and wss origins are appended — nothing wider.
+ *     once a server is configured, main appends its exact socket origin, for the page's live socket
+ *     (network/live-socket.ts) — nothing wider.
  */
 
 function buildCsp(
@@ -33,6 +34,7 @@ function buildCsp(
     "frame-src 'self' blob:",
     "object-src 'self' blob:",
     "font-src 'self'",
+    "worker-src 'self'",
     `connect-src ${connect.join(' ')}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",

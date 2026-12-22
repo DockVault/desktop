@@ -1,7 +1,7 @@
 /*
  * Functional check (run under Electron, not part of `npm test`): confirm the shell cancels the
  * unreachable live-monitor WebSocket (ws://app/...) so it fails FAST rather than hanging on
- * "connecting". Mirrors the real network cancel from src/main hardenSession. Writes
+ * "connecting". Mirrors the real network cancel in src/main/security/session-hardening.ts. Writes
  * .local/ws-degradation-check.json.
  *
  *   node_modules/electron/dist/electron.exe test/main/network/ws-degradation-check.mts

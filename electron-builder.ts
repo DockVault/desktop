@@ -123,8 +123,8 @@ module.exports = {
   // No update feed in this release: installers only.
   publish: null,
 
-  // macOS: one .dmg per architecture. Hardened runtime with the smallest entitlement set Electron
-  // needs (JIT for V8). Signing and notarization credentials come only from the environment of the
+  // macOS: one .dmg per architecture. Hardened runtime with the smallest entitlement set the app
+  // needs (JIT for V8; the microphone and camera for calls). Signing and notarization credentials come only from the environment of the
   // build (CI secrets); with none present the build is produced unsigned for local testing. The
   // bundled helper is listed explicitly so it is signed (hardened runtime, timestamped) with the app;
   // notarization rejects a bundle carrying an unsigned executable.
@@ -140,6 +140,13 @@ module.exports = {
     gatekeeperAssess: false,
     entitlements: 'build/entitlements.mac.plist',
     entitlementsInherit: 'build/entitlements.mac.plist',
+    // What macOS shows when a call first asks for the microphone or the camera.
+    extendInfo: {
+      NSMicrophoneUsageDescription:
+        'DockVault uses the microphone for calls you make or take in your vault.',
+      NSCameraUsageDescription:
+        'DockVault uses the camera for video calls you make or take in your vault.',
+    },
     notarize: true,
     // Relative entries resolve against the .app bundle root, hence the Contents/ prefix.
     binaries: ['Contents/Resources/rclone/rclone'],

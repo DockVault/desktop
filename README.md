@@ -21,7 +21,7 @@ Windows, macOS, and Linux are treated as first-class targets.
 
 ## Server requirements
 
-- **The main window** runs the web interface of DockVault vault 0.38.2, bundled with the app. Against vault
+- **The main window** runs the web interface of DockVault vault 0.40.0, bundled with the app. Against vault
   0.33.2 or later it works as it does in a browser, including the changes to a zero-knowledge vault's keys:
   creating one, sharing it, rotating its key, and removing a member (which rotates it). From 0.33.2 the
   server accepts those changes only with a proof the interface makes on this computer, so earlier previews
@@ -37,10 +37,12 @@ Windows, macOS, and Linux are treated as first-class targets.
   - **Activity.** The Activity page, which holds the audit log since vault 0.33.0, needs vault 0.33.0 or
     later: against an older server it says it could not load, so use the server's own web page in a browser
     for the audit log there.
-  - **The live connection.** The app does not open the server's live connection. Activity shows
-    "Connecting…" and picks up new events within about 15 seconds instead of at once; the notification
-    bell catches up within about a minute; and the message that a temporary credential you created has
-    just signed in does not pop up (its notification still reaches the bell).
+  - **Chat and calls.** They work while the main window is open. Closing it to the tray ends the page, so
+    a call does not ring and a new message does not show until you open the window again. Calls use the
+    microphone and the camera; on macOS the system asks the first time, and if it was refused there, allow
+    DockVault under Privacy & Security in System Settings (the vault's message speaks of an address bar,
+    which the app does not have). Showing your screen in a call is not available in the app yet, and
+    neither are notices of calls and messages through the browser's push service.
   - **PDF preview.** A PDF shows as a blank page in the file preview, because the app's window has no PDF
     viewer. Download the file to read it.
 - **Folder sync** for Standard vaults requires vault 0.28.0 or later, the first release that lets a computer

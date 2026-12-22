@@ -41,17 +41,33 @@ DockVault", from `second-instance` and from `activate`.
 The responder that `schemeMod.installHandler` registers in `src/main/network/scheme.ts` answers every
 request from the window, in this order:
 
-1. The download worker path serves `js/download-sw.js` with the headers a service worker needs.
-2. `SEED_PATH` (`/__dv_session_seed__`) serves a blank page. It exists only so the session can be
+1. The download worker path serves `js/download-sw.js` with the headers a service worker needs. Any
+   other request for a service worker script is refused.
+2. `LIVE_SOCKET_PATH` (`/__dv_live_socket__.js`) serves the shell's live-socket script, made for the
+   configured server (`network/live-socket.ts`).
+3. `SEED_PATH` (`/__dv_session_seed__`) serves a blank page. It exists only so the session can be
    written into storage for the right origin.
-3. Paths that resolve to a file under `vendor/vault/static` are served from disk. HTML gets the content
-   security policy from `security/csp.ts`. A path that leaves the folder is refused.
-4. `SHELL_PATH` (`/__dv_shell__/`) serves DockVault's own pages from `src/renderer`, also with the
+4. Paths that resolve to a file under `vendor/vault/static` are served from disk. HTML gets the content
+   security policy from `security/csp.ts`. The vault page (`index.html`) gets the live-socket script as
+   the first element of its `<head>`. A path that leaves the folder is refused.
+5. `SHELL_PATH` (`/__dv_shell__/`) serves DockVault's own pages from `src/renderer`, also with the
    policy.
-5. Every other path goes to `proxy.proxyRequest` (`network/proxy.ts`) when a server is configured. The
+6. Every other path goes to `proxy.proxyRequest` (`network/proxy.ts`) when a server is configured. The
    proxy forwards to the server with `net.fetch`, drops hop-by-hop headers, keeps redirects manual, and
    answers 502 when the server cannot be reached.
-6. With no server configured, those paths answer 404.
+7. With no server configured, those paths answer 404.
+
+### The live connection
+
+The vault page opens its live socket at its own origin, `ws://app/ws/monitor`. A custom scheme cannot carry
+a WebSocket, and Electron does not follow a redirect of one, so the live-socket script replaces
+`window.WebSocket` with a subclass that opens that one address at the server's own socket instead
+(`wss://` for an https server, `ws://` for a loopback http one). Every other address opens as asked, and
+the session still cancels anything else at `ws://app/*`. The content policy's `connect-src` names the
+server's socket origin exactly. The socket needs no cookie: the page sends its token in the first message.
+
+Chat, calls and the Activity page use this socket. It is open only while the main window is: closing the
+window destroys the page, so calls ring and messages arrive only while it is open.
 
 ### Keeping the session
 
@@ -74,11 +90,15 @@ request from the window, in this order:
 - The session is stored only through `safeStorage`. It is never logged.
 - Signing out clears every credential that came from the session.
 - Every HTML response carries the content security policy.
+- Only the vault page in the main window's top frame gets the microphone, the camera and speaker
+  selection. Screen sharing and every other permission are refused.
 
 ## Tests
 
 - `test/main/network/proxy.test.mts`, `test/main/security/csp.test.mts`,
   `test/main/security/token-store.test.mts`, `test/main/security/session-visible-on-sign-in.test.mts`,
-  `test/main/core/bundled-ui.test.mts`, `test/main/device/scheme-worker.test.mts`.
+  `test/main/core/bundled-ui.test.mts`, `test/main/device/scheme-worker.test.mts`,
+  `test/main/network/live-socket.test.mts`, `test/main/security/media-permission.test.mts`.
 - By hand under Electron: `test/main/core/session-restore-check.mts`, `test/main/network/proxy-check.mts`,
-  `test/main/network/partition-check.mts`, `test/web-ui/spa-boot-check.mts`.
+  `test/main/network/partition-check.mts`, `test/web-ui/spa-boot-check.mts`,
+  `test/main/network/live-call-check.mts`.

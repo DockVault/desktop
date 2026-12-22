@@ -42,15 +42,17 @@ A second launch does not start a second copy. It shows the window of the copy th
    remembered and the window later loads the failure page instead of the app.
 2. `installApplicationMenu` (`security/app-menu.ts` builds the template).
 3. The portable demotion notice, if `reportDemotion` produced one.
-4. `session.fromPartition(UI_PARTITION)` and `hardenSession`. The session refuses every permission
-   request and cancels `ws://app/*`.
+4. `session.fromPartition(UI_PARTITION)` and `hardenSession` (`security/session-hardening.ts`). The
+   session grants the microphone, the camera and speaker selection to the vault page in the main window
+   alone (`security/media-permission.ts`), refuses every other permission, and cancels `ws://app/*`.
 5. `tokenStore.loadSession` (`utils/token-store.ts`) reads the saved account session from the keychain.
 6. A 30-second interval runs `captureSession`. See
    [the vault interface and the account session](vault-ui-and-session.md).
 7. `keyProtect.detectMode` (`security/key-protection.ts`) decides how secrets are protected on this
    computer.
-8. `schemeMod.installHandler(STATIC_ROOT, buildCsp(), origin reader, uiSession)` installs the
-   `dockvault://` responder on the UI session.
+8. `schemeMod.installHandler(STATIC_ROOT, policy builder, origin reader, uiSession)` installs the
+   `dockvault://` responder on the UI session. The policy is built for each document, so its
+   `connect-src` names the configured server's socket origin.
 9. `registerIpc()` registers every `ipcMain.handle` with its sender gate.
 10. `setupTray` (`views/tray.ts`) builds the tray icon and menu.
 11. `maybeRegisterLoginItem` (`core/start-at-login.ts`) registers start at login on the first launch of
