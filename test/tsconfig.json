@@ -1,0 +1,17 @@
+{
+  // The tests run through Node's type stripping, so this project only checks them. It reads the types of the
+  // built modules from built/, so `npm run build` comes first. Loose on purpose: the tests build fakes by hand.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noImplicitAny": false,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["./**/*.mts"]
+}

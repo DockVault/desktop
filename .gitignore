@@ -5,6 +5,7 @@ node_modules/
 dist/
 out/
 build/*
+built
 !build/icon.png
 !build/entitlements.mac.plist
 !build/installer.nsh

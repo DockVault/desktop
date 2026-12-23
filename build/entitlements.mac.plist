@@ -4,13 +4,19 @@
   <!--
     Hardened-runtime entitlements for the DockVault app and its helper processes.
 
-    Only the JIT exception is granted: V8 needs it to run JavaScript. Nothing here allows unsigned
+    The JIT exception: V8 needs it to run JavaScript. Nothing here allows unsigned
     executable memory, dyld environment variables, or unvalidated libraries. The native state
     database module is signed with the same identity as the app, so library validation stays on.
+    The microphone and the camera: calls in the vault page use them, and the app grants them to that
+    page alone (src/main/security/media-permission.ts). macOS still asks the person first.
     Any addition must be justified by the specific binary that needs it.
   -->
   <dict>
     <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <key>com.apple.security.device.camera</key>
     <true/>
   </dict>
 </plist>

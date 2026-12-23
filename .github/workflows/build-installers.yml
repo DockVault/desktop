@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - "v*"
+      - 'v*'
 
 permissions:
   contents: read
@@ -147,12 +147,16 @@ jobs:
             echo "### ${{ matrix.name }}: signed build" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Build the app
+        shell: bash
+        run: node scripts/build.mts
+
       # Fetch and electron-builder run as SEPARATE steps, not chained with `&&` inside one npm
       # script: on the Windows runner npm ran the script string through cmd.exe and dropped the
       # command after `&&`, so electron-builder never started (mac/Linux, on bash, were fine).
       - name: Fetch the rclone binary
         shell: bash
-        run: node scripts/fetch-rclone.js ${{ matrix.rclone }}
+        run: node scripts/fetch-rclone.mts ${{ matrix.rclone }}
 
       - name: Build installers
         shell: bash
@@ -167,7 +171,7 @@ jobs:
         # Invoke electron-builder's node entry point directly rather than through `npx`. On the
         # Windows runner under git-bash, `npx electron-builder` exited 0 in under two seconds with
         # NO output and produced no dist/ — npx never actually ran the binary there (the macOS and
-        # Linux legs, running the identical command, built normally). `node scripts/fetch-rclone.js`
+        # Linux legs, running the identical command, built normally). `node scripts/fetch-rclone.mts`
         # runs fine in that same shell, so the node entry does too; this matches the working pattern
         # and removes npx from the path on every OS. The post-build check turns a silent no-output
         # build into a loud, correctly-attributed failure instead of a missing-file error two steps

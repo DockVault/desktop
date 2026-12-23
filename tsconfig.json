@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "outDir": "./built",
+
+    // Gradual JS → TS migration
+    "allowJs": false,
+    "checkJs": false,
+
+    // Modern Node / Electron support
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // scripts/*.mts run directly under Node, which needs the real file extension in imports
+    "allowImportingTsExtensions": true,
+
+    // Compatibility
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // TypeScript safety
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*", "scripts/**/*"],
+  "exclude": ["node_modules", "built", "dist", "src/renderer"]
+}
